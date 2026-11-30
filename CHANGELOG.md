@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-11-30
+
+- Release carries the site bundle.
+
 ## 0.1.1 — 2026-11-26
 
 Gauge is agency operations for owner-led design, marketing and software agencies of about 5 to 40 people. It runs in your own Cloudflare account.

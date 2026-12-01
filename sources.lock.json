@@ -2030,7 +2030,7 @@
       "executable": false
     },
     "src/gauge/proposals.ts": {
-      "sha256": "7bb90d38a2c2f7a07250d08c79731c01b8aa22bb733bdb2f4ab761dd701cae48",
+      "sha256": "caba6d9f03b6c437b3e9190d89932ed63c3eea22efff9c0f694ace01a3eb06d4",
       "executable": false
     },
     "src/gauge/provider-custody.ts": {
@@ -2714,7 +2714,7 @@
       "executable": false
     },
     "src/gauge/ui-time.ts": {
-      "sha256": "2f04813473e3c482bfca00f93a54687eea7f67d9ee334d2770cff8f03333a79c",
+      "sha256": "b5580a5cb4bf465c891b5e800b3cbc322f939b6b6c2485c94e0539d7e42e4a98",
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
@@ -4946,7 +4946,7 @@
       "executable": false
     },
     "tests/gauge-toggl.mjs": {
-      "sha256": "23ccdda1b137ba446818c9573ef2276380ccceb79f3969660cf9f9414b5c07f2",
+      "sha256": "1cd7cdd55d30add38ebd883b404183f850c0e246690842ea226380518c75bb69",
       "executable": false
     },
     "tests/gauge-utilization.mjs": {

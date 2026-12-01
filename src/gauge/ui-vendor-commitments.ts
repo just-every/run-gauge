@@ -33,7 +33,7 @@ export function vendorSection(a:Actor,report:Report,engagementId:string) {
   const candidates=report.data.expenses.filter(x=>!matchedIds.has(x.id)&&matchableVendorExpense(c.value,x.value))
   const forms=candidates.map(x=>{
    const label=expenseLink(x.id,x.value.description)+` · ${money(x.value.amountMinor,x.value.currency)} · ${e(x.value.date)}`
-   const fields=hidden('commitmentId',c.id)+hidden('commitmentRevision',c.revision)
+   const fields=hidden('engagementId',engagementId)+hidden('commitmentId',c.id)+hidden('commitmentRevision',c.revision)
    return `<li>${label}${x.value.amountMinor<=reservation.remainingMinor?decision('expense:match','Match expense',x,true,'secondary',fields):' · Exceeds remaining commitment'}</li>`
   }).join('')
   return `${matches?`<p>Matched expenses</p><ul>${matches}</ul>`:''}<details><summary>Match approved expenses</summary>${forms?`<ul>${forms}</ul>`:'<p>No unmatched approved expenses for this vendor, phase and period.</p>'}</details>`

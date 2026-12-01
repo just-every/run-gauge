@@ -85,6 +85,8 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  need(a.role!=='accountant','Accountants have read-only access',403)
  // An agent grant prepares and withdraws proposals; every other effect needs a person.
  need(a.role!=='agent'||['proposal:prepare','proposal:withdraw'].includes(action),'Agents prepare proposals; a person approves them',403)
+ // A request receipt is still a private vendor read after the grant changes.
+ if(action==='expense:match')need(finance(a),'Finance access required to match vendor expenses',403)
  // GOVERN-005: earlier commands' audit rows join the chain before this one writes.
  await seal(env,action.startsWith('import:'))
  if(action.startsWith('stripe:'))return stripeCommand(env,a,action,input)
@@ -121,8 +123,16 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action.startsWith('import:')){const result=await importCommand(env,a,action,input);await seal(env,true);return result}
  const followupProof=action==='providerJob:apply-followup'?await verifyProviderFollowup(env,a,input):null
  const digestInput=followupProof?{...input,signature:'verified-workflow-proof'}:input
- const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action})),previous=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
- if(previous){need(previous.actor===a.session.operator.id && previous.digest===digest,'Request key already used for different work',409);await fence(env,a);return JSON.parse(previous.result)}
+ const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action}))
+ const replayReceipt=async()=>{
+  const receipt=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
+  if(!receipt)return null
+  need(receipt.actor===a.session.operator.id&&receipt.digest===digest,'Request key already used for different work',409)
+  await fence(env,a)
+  return JSON.parse(receipt.result)
+ }
+ const previous=await replayReceipt()
+ if(previous)return previous
  const tx=followupProof?.tx??new Transaction(env,a)
  tx.key=key;tx.action=action
  if(['save:clients','save:people','save:engagements','save:tasks'].includes(action))tx.customWrite={scope:action.slice(5),id:input.id,values:input.customFields}
@@ -185,14 +195,26 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await catalog(env,a,tx,action,input)
  if(!result&&['budget:approve','milestone:approve'].includes(action))result=await approveTerms(env,a,tx,action==='budget:approve'?'budgets':'milestones',input)
  if(!result)result=await timeCommand(env,a,tx,action,input)
- if(!result)result=await expenseCommand(env,a,tx,action,input)
+ if(!result){
+  try{result=await expenseCommand(env,a,tx,action,input)}
+  catch(error){
+   // A concurrent replay can first see the other request's match during validation.
+   if(action==='expense:match'){
+    const receipt=await replayReceipt()
+    if(receipt)return receipt
+   }
+   throw error
+  }
+ }
  if(!result)result=await billingCommand(env,a,tx,action,input)
  if(!result)result=await proposalCommand(env,a,tx,action,input)
  need(result,'Unknown action')
  await recordBudgetAlerts(tx,alertInputs,action,result)
  const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true};
  tx.sql('INSERT INTO g_receipts(key,actor,digest,result) VALUES(?,?,?,?)',key,a.session.operator.id,digest,JSON.stringify(acknowledgement))
- try {await tx.commit()}catch(error){const retry=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>();if(retry?.actor===a.session.operator.id&&retry.digest===digest){await fence(env,a);return JSON.parse(retry.result)}
+ try {await tx.commit()}catch(error){
+  const receipt=await replayReceipt()
+  if(receipt)return receipt
   // Distinct received-bill drafts can race the table observation. The failed D1
   // batch is atomic: rebuild once against current rows with the same request key,
   // retaining every duplicate, source-revision and authority check. Approvals

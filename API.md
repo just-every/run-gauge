@@ -45,9 +45,9 @@ connection, payment instruction or provider verification.
   `key`. The expense must have a positive amount and share the commitment's
   project, phase, currency, vendor name and date range. Vendor names are
   compared without case or surrounding whitespace. The match preserves the
-  approved expense and records both source revisions. Replaying the same
-  request returns the original acknowledgment. A different request for an
-  already matched expense conflicts.
+  approved expense and records both source revisions. An exact replay returns
+  the original acknowledgment while the operator still has finance access.
+  A different request for an already matched expense conflicts.
 - Approved records cannot be edited. A new draft with `previousId` and
   `previousRevision` prepares a linked correction of the current approved
   record. A bill correction retains its commitment and cannot predate the

@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "8fc1f1b2030deb576fc5a7f716bd18cc65c154447cf6527848cdbdbb8e37b3d0",
+      "sha256": "1fe96af7a7b123ecec7fcecbbb361955d30c6b96229eabf55cf5489582c03db3",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -1699,7 +1699,7 @@
       "executable": false
     },
     "src/gauge/commands.ts": {
-      "sha256": "d7a755c33bebdc17a448ba1c9078462b1a0c94157588ef07a18413479ac958c1",
+      "sha256": "25eb1ed2a7f0edf6e22c936034554ed5b0b64f8e3c465d3ca2e3ec38a8b92f0e",
       "executable": false
     },
     "src/gauge/commercial-client.ts": {
@@ -1775,7 +1775,7 @@
       "executable": false
     },
     "src/gauge/expenses.ts": {
-      "sha256": "e03602ec1836d0e58756768f18cac7c3f68c8b01a54299b8cf6cb94e42450ab7",
+      "sha256": "d4705175775946bf2137fd3272c1a4ba4ce53181e06e875bfe241afe0f353eaa",
       "executable": false
     },
     "src/gauge/finance-forecast.ts": {
@@ -1863,7 +1863,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "d353ee6881be9ce4e2f9f6f5dcfcb383754252b7a20a1e858adcc0c9bed3e3f3",
+      "sha256": "791eb2e11e981b78f3576fdeab00551106f95203c283dee48cf93b7504f254da",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2723,7 +2723,7 @@
       "executable": false
     },
     "src/gauge/ui-vendor-commitments.ts": {
-      "sha256": "cc634751999d59b4c65cfb7fa8ddaec5bbdbf5014c8ce8d4c1b8a2826f47182b",
+      "sha256": "05a599cc3f3777b817b21774ee2f0fa0bf60217e2c8aac888f0e5111bb61199c",
       "executable": false
     },
     "src/gauge/ui.ts": {
@@ -4939,7 +4939,7 @@
       "executable": false
     },
     "tests/gauge-vendor-commitments.mjs": {
-      "sha256": "3c14c879cdc25812ade6766353555b9f5007f4c71f474e4ae2721f0472b32b4f",
+      "sha256": "f4f34ca0e524795ab3a6b3d1b8a60f190ef1237331606220b842142f911fe22b",
       "executable": false
     },
     "tests/gauge.mjs": {

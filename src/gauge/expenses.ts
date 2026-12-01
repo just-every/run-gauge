@@ -7,7 +7,6 @@ import { currencies } from './agency'
 import { matchVendorExpense } from './vendor-commitments'
 export async function expenseCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value) {
  if (!action.startsWith('expense:')) return null
- if(action==='expense:match')need(finance(a),'Finance access required to match vendor expenses',403)
  if(action==='expense:rate'){
   need(finance(a),'Finance sets expense unit rates',403)
   need(['mileage','per-diem'].includes(input.unit),'Choose mileage or per-diem')

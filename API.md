@@ -454,6 +454,28 @@ Finance corrects an issued invoice only with linked documents (INVOICE-004). `in
 Download `/api/gauge/receivables.csv` with the same filters and the returned `fingerprint`. Changed dated inputs return 409 and require a fresh read. CSV row types are `invoice`, `receipt`, `credit`, `void`, `client total` and `aging`; sum only one row type at a time. Invoice rows include cumulative paid amounts; receipt rows itemize those same allocations. Every row names its currency, and all amounts are integer minor units. JSON/CSV are internal statement preparation: no client delivery or provider settlement is claimed. INVOICE-004 credit notes and voids issued through the as-of day reduce each invoice's open amount (`creditedMinor`, `voidedMinor`; invoiced = paid + credited + voided + open) and itemize as `credit` and `void` rows. Client receipts (`receipts`: client, date, reference, `amountMinor`, `allocatedMinor`, `unappliedMinor`, each allocation) and disputes (`disputedMinor`, `dispute` on each invoice) are in the same report and CSV (`client receipt` rows; sum only one row type at a time). Other roles receive 403, signed-out requests 401; scoped utilization keys cannot use this door.
 
 
+### Review reminder drafts (INVOICE-007, partial)
+
+`/app/review#invoice-follow-up` lists issued invoices with an open overdue
+balance for native finance users and the owner. It uses today in the agency
+timezone and starts follow-up one calendar day after the invoice's frozen due
+date. A standing dispute or the latest payment promise through its promised day
+holds the whole invoice. A recorded dispute holds immediately and releases on
+its resolution date. An expired promise allows fresh preparation. Review uses
+the posted balance, including payments and issued credits or voids with later
+ledger dates. Payment in full, full credit and void remove the invoice and its
+draft from Review immediately. Dated receivables statements retain their as-of
+cutoff.
+
+The Review form posts `invoice:reminder-draft` with the invoice `id`,
+`revision`, the form's `fingerprint` and a request `key`. The fingerprint
+binds the balance, reminder date and source revisions. Changed inputs require
+a fresh Review read. An eligible invoice has one draft per basis. The draft's
+subject, body and attribution are retained in finance-only
+`data.invoiceReminderDrafts` and the history and audit doors. When a draft
+loses eligibility, Review clears it and preserves that record as evidence.
+Preparation does not approve or send a reminder.
+
 ### Native late-fee drafts (INVOICE-007, partial)
 
 Owner and finance record existing agreed terms on a client with `save:clients`:

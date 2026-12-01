@@ -23,6 +23,27 @@ export async function prepareCurrentPortability(h,{importJob}) {
  assert.equal(recoveryProof.eligible,true)
  const recoveryClosed=await cmd('case:close-recovery',{...recoveryInput,fingerprint:recoveryProof.fingerprint,confirm:'close-native-recovery',reason:'Portable verified recovery closure'})
  const portableLateFee=await prepareLateFeePortability(h)
+ const reminderState=await state()
+ const reminderInvoice=reminderState.data.invoices.find(row=>row.id===reminderState.data.lateFeeDrafts[0].value.invoiceId)
+ const reminderPayment=await cmd('payment:record',{id:reminderInvoice.id,revision:reminderInvoice.revision,date:'2020-09-03',amountMinor:1000,reference:'Portable reminder partial receipt'})
+ const reminderCard=async app=>{
+  const review=await app.request('/app/review',app.owner)
+  assert.equal(review.status,200)
+  const card=(await review.text()).split(`id="invoice-follow-up-${reminderInvoice.id}"`)[1]?.split('</article>')[0]
+  assert(card,'The overdue invoice appears in Review')
+  return card
+ }
+ const fingerprint=(await reminderCard(h)).match(/name="fingerprint" value="([a-f0-9]{64})"/)?.[1]
+ assert(fingerprint,'Review offers a finance draft for the open balance')
+ const reminderInput={id:reminderInvoice.id,revision:reminderInvoice.revision,fingerprint}
+ const reminder=await cmd('invoice:reminder-draft',reminderInput)
+ const reminderDraft=(await state()).data.invoiceReminderDrafts.find(row=>row.id===reminder.id)
+ assert.deepEqual(reminderDraft.value.sourceRevisions.payments,[[reminderPayment.id,reminderPayment.revision]])
+ const reminderAuditPath='/api/gauge/audit?'+new URLSearchParams({kind:'invoiceReminderDrafts',recordId:reminder.id})
+ const reminderAudit=await request(reminderAuditPath,owner)
+ assert.equal(reminderAudit.status,200)
+ const {entries: reminderAuditEntries}=await reminderAudit.json()
+ assert.deepEqual(reminderAuditEntries.map(entry=>entry.result),[reminderDraft.value])
  const portableVendor=await prepareVendorPortability(h)
  const learning=await seedLearningProjects(h),learningPreview=await cmd('learning:preview',learning.input)
  const portableLearning=await cmd('learning:save',{...learning.input,sourceDigest:learningPreview.sourceDigest})
@@ -425,6 +446,13 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.deepEqual(restoredBrowserTime,portableBrowserTime,'Timer entry and issue link travel with the exact revision')
    assert.equal((await restored.request(browserTimerPath,'',{headers:browserHeaders})).status,401,'Browser timer credentials stay with the original installation')
    await portableLateFee(restored)
+   assert.deepEqual((await restored.state()).data.invoiceReminderDrafts.find(row=>row.id===reminder.id),reminderDraft)
+   const restoredReminderAudit=await restored.request(reminderAuditPath,restored.owner)
+   assert.equal(restoredReminderAudit.status,200)
+   assert.deepEqual((await restoredReminderAudit.json()).entries,reminderAuditEntries,'Restored drafts retain their exact audit and source revisions')
+   assert.match(await reminderCard(restored),/Awaiting finance approval[\s\S]*View reminder draft/)
+   await restored.cmd('invoice:reminder-draft',reminderInput,restored.owner,409)
+   console.log('PROBE INVOICE-007 reminder restore: draft, receipt revision, audit and Review status retained; duplicate refused')
    await restored.cmd('recovery:outcome-compare',outcomeCapture,h.owner,401)
    const restoredOutcome=await restored.cmd('recovery:outcome-compare',await restored.cmd('recovery:outcome-capture',portableOutcome.adopted))
    assert.deepEqual(restoredOutcome.before,portableObserved.before)

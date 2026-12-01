@@ -103,7 +103,8 @@
           "migrations/core/0096_gauge_delivery_notices.sql",
           "migrations/core/0097_gauge_calendar_evidence.sql",
           "extensions/browser-timer",
-          "migrations/core/0098_gauge_browser_timer.sql"
+          "migrations/core/0098_gauge_browser_timer.sql",
+          "migrations/core/0099_gauge_invoice_reminders.sql"
         ]
       }
     },

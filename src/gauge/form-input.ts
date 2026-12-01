@@ -36,21 +36,22 @@ export function localValue(ms: number | string | null | undefined, timeZone: str
 }
 
 /** Resolve a confirmed wall time without guessing during a repeated clock hour. */
-export function confirmedWallTime(value: unknown, offset: unknown, timezone: string) {
+export function confirmedWallTime(value: unknown, offset: unknown, timezone: string, previous?: number, label = 'stop') {
  const local = String(value ?? '')
- need(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(local), 'Enter the actual stop date and time')
+ need(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(local), `Enter the actual ${label} date and time`)
  const clock = local.length === 16 ? `${local}:00` : local
+ if (!offset && previous !== undefined && localValue(previous, timezone, true) === clock) return previous
  const wall = Date.parse(`${clock}Z`)
- need(Number.isFinite(wall), 'Enter a valid stop date and time')
+ need(Number.isFinite(wall), `Enter a valid ${label} date and time`)
  if (offset) {
   need(typeof offset === 'string' && /^[+-]\d{2}:\d{2}$/.test(offset), 'Enter a UTC offset such as -05:00')
   const stop = Date.parse(`${clock}${offset}`)
-  need(Number.isFinite(stop) && localValue(stop, timezone, true) === clock, 'That stop time and offset do not match the work timezone')
+  need(Number.isFinite(stop) && localValue(stop, timezone, true) === clock, `That ${label} time and offset do not match the work timezone`)
   return stop
  }
  const offsets = new Set([wall - 86400000, wall, wall + 86400000].map(at => offsetMinutes(at, timezone)))
  const matches = [...offsets].map(minutes => wall - minutes * 60000).filter(at => localValue(at, timezone, true) === clock)
- need(matches.length > 0, 'That stop time does not exist in the work timezone')
+ need(matches.length > 0, `That ${label} time does not exist in the work timezone`)
  need(matches.length === 1, 'That clock time occurs twice. Enter the UTC offset for the occurrence you worked')
  return matches[0]
 }

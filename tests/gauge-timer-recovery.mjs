@@ -4,7 +4,7 @@ import { chromium, expect } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
 
 const timezone = 'America/New_York'
-const h = await harness({ currency:'USD', timezone, now:'2026-10-31T23:58:30-04:00' })
+const h = await harness({ currency:'USD', timezone, now:'2026-10-31T23:58:30.375-04:00' })
 const { cmd, post, request, state } = h
 let browser
 try {
@@ -48,7 +48,7 @@ try {
  await startForm.getByRole('button',{name:'Save',exact:true}).click()
  await expect(desktop.getByRole('heading',{name:'Running timer',exact:true})).toBeVisible()
  const [timer] = await rows()
- assert.equal(timer.value.start,Date.parse('2026-11-01T03:58:30Z'))
+ assert.equal(timer.value.start,Date.parse('2026-11-01T03:58:30.375Z'))
 
  await mobile.goto(timeUrl)
  const recovery = mobile.locator('[data-timer-recovery]')
@@ -109,7 +109,7 @@ try {
  assert.equal(saved.length,2)
  assert.equal(saved[0].id,timer.id)
  assert.deepEqual(saved.map(({value:v})=>[new Date(v.start).toISOString(),new Date(v.end).toISOString(),v.workDate,v.durationSeconds,v.status]),[
-  ['2026-11-01T03:58:30.000Z','2026-11-01T04:00:00.000Z','2026-10-31',90,'draft'],
+  ['2026-11-01T03:58:30.375Z','2026-11-01T04:00:00.000Z','2026-10-31',90,'draft'],
   ['2026-11-01T04:00:00.000Z','2026-11-01T06:15:19.000Z','2026-11-01',8119,'draft'],
  ])
  assert(saved.every(({value:v})=>v.personId===worker.id&&v.engagementId===project.id&&v.taskId===task.id&&v.notes===startInput.notes&&v.billable&&!v.economics))
@@ -118,6 +118,22 @@ try {
  await cmd('timer:recover',{id:timer.id,revision:timer.revision,mode:'keep',end:'2026-11-01T06:15:19Z'},staff.cookie,409)
  await desktop.reload()
  await expect(desktop.locator('[data-timer-recovery]')).toHaveCount(0)
+
+ // Editing notes preserves the subsecond start and the actual occurrence of the repeated hour.
+ for (const entry of saved) {
+  await mobile.goto(`${timeUrl}?edit=${entry.id}`)
+  const edit = mobile.locator('form.g-form')
+   .filter({has:mobile.locator('[name=action][value="time:save"]')})
+   .filter({has:mobile.locator(`[name=id][value="${entry.id}"]`)})
+  await edit.getByLabel('Work notes').fill('Reviewed design notes')
+  await edit.getByRole('button',{name:'Save',exact:true}).click()
+  await expect(mobile.getByText('Saved.',{exact:true})).toBeVisible()
+  const corrected = (await rows()).find(r=>r.id===entry.id).value
+  assert.deepEqual(
+   [corrected.start,corrected.end,corrected.durationSeconds,corrected.notes],
+   [entry.value.start,entry.value.end,entry.value.durationSeconds,'Reviewed design notes'],
+  )
+ }
 
  // Keep a different overnight timer as one actual interval and discard another.
  await h.setNow('2026-11-01T23:50:00-05:00')
@@ -132,11 +148,25 @@ try {
 
  const discarded = await cmd('timer:start',startInput,staff.cookie)
  await h.setNow('2026-11-03T08:00:00-05:00')
- await desktop.reload()
- const discardPanel = desktop.locator('[data-timer-recovery]')
+ await mobile.goto(timeUrl)
+ const discardPanel = mobile.locator('[data-timer-recovery]')
  await discardPanel.getByText('Discard this timer',{exact:true}).click()
- await discardPanel.getByRole('button',{name:'Confirm discard'}).click()
- await expect(desktop.getByText('Saved.',{exact:true})).toBeVisible()
+ const confirmDiscard = discardPanel.getByRole('button',{name:'Confirm discard'})
+ await phone.setOffline(true)
+ await confirmDiscard.click()
+ await expect(status).toContainText('Discard choice held in this tab')
+ await phone.setOffline(false)
+ await mobile.reload()
+ await expect(confirmDiscard).toBeVisible()
+ assert((await rows()).some(r=>r.id===discarded.id&&r.value.end===null),'Reconnection leaves the discard decision to the worker')
+ intercepted.length=0
+ await mobile.route(`**${commandPath}`,loseFirstReply)
+ await confirmDiscard.click()
+ await expect(status).toContainText('Confirm discard again')
+ await confirmDiscard.click()
+ await expect(mobile.getByText('Saved.',{exact:true})).toBeVisible()
+ assert.deepEqual(intercepted,Array.from({length:2},()=>({status:200,receipt:{id:discarded.id,revision:null,saved:true}})))
+ await mobile.unroute(`**${commandPath}`,loseFirstReply)
  assert.deepEqual((await rows()).map(r=>r.id).sort(),[...saved.map(r=>r.id),kept.id].sort())
  const replacement = await cmd('timer:start',startInput,staff.cookie)
  assert.notEqual(replacement.id,discarded.id,'Discard releases the per-worker running timer slot')

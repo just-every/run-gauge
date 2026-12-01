@@ -33,10 +33,21 @@ function runningTimer(a: Actor, report: Report, row: Row) {
   <p>If you stopped while offline or forgot the timer, enter when work actually ended in ${e(v.timezone)}.</p>
   ${form('timer:recover','Confirm actual time',fields,row,'Confirm and save draft time','g-bare')}
   <p role="status" data-timer-status hidden></p>
-  <details class="g-reveal"><summary>Discard this timer</summary><p>Discarding ends the timer and removes the interval.</p>
+  <details class="g-reveal" data-timer-discard><summary>Discard this timer</summary><p>Discarding ends the timer and removes the interval.</p>
    ${decision('timer:recover','Confirm discard',row,false,'secondary','<input type="hidden" name="mode" value="discard">')}
   </details>
  </section>`
+}
+
+function entryTimes(t: Value, zone: string, editing: boolean) {
+ if (t.source?.clockInstants === 'not-supplied') return i('workDate', 'Work date', t.workDate, 'date') + duration('durationHours', 'Actual duration (hours)', t.durationSeconds)
+ if (!editing) return i('startLocal', 'Start', '', 'datetime-local') + i('endLocal', 'End', '', 'datetime-local')
+ return `<label class="g-field"><span>Start</span><input name="startWallTime" type="datetime-local" step="1" value="${e(localValue(t.start,zone,true))}" required></label>
+  <label class="g-field"><span>End</span><input name="endWallTime" type="datetime-local" step="1" value="${e(localValue(t.end,zone,true))}" required></label>
+  <details class="g-reveal g-field--wide"><summary>UTC offsets for a repeated clock hour</summary>
+   ${i('startOffset','Start UTC offset (optional)','','text',false)}
+   ${i('endOffset','End UTC offset (optional)','','text',false)}
+  </details>`
 }
 
 export function timeSection(a: Actor, report: Report, options: Value) {
@@ -47,9 +58,8 @@ export function timeSection(a: Actor, report: Report, options: Value) {
  let body = '<div class="g-titlebar"><h1>Time and approvals</h1></div><p class="g-lede">Record actual duration in an explicit work timezone. Approval fixes rates, rounding and the exact revision. Correct an approved entry with a reason before editing it.</p>'
  const zone = t.timezone ?? report.agency.timezone
  // Start and End are wall-clock times in the Work timezone below; the server adds its UTC offset.
- const interval = t.source?.clockInstants === 'not-supplied' ? i('workDate', 'Work date', t.workDate, 'date') + duration('durationHours', 'Actual duration (hours)', t.durationSeconds) : i('startLocal', 'Start', localValue(t.start, zone), 'datetime-local') + i('endLocal', 'End', localValue(t.end, zone), 'datetime-local')
  const forms = []
- if (editable) forms.push(form('time:save', row ? 'Correct time entry' : 'Manual time', s('engagementId', 'Engagement', d.engagements, t.engagementId) + s('personId', 'Person', people, t.personId ?? a.personId) + s('taskId', 'Task', d.tasks, t.taskId) + i('service', 'Service', t.service ?? 'Delivery') + interval + i('timezone', 'Work timezone', zone) + area('notes', 'Work notes', t.notes) + check('billable', 'Billable', t.billable ?? reviewSettings(d.timePolicies[0]).serviceBillability[t.service??'Delivery'] ?? true), row, 'Save', 'g-card--form'))
+ if (editable) forms.push(form('time:save', row ? 'Correct time entry' : 'Manual time', s('engagementId', 'Engagement', d.engagements, t.engagementId) + s('personId', 'Person', people, t.personId ?? a.personId) + s('taskId', 'Task', d.tasks, t.taskId) + i('service', 'Service', t.service ?? 'Delivery') + entryTimes(t,zone,!!row) + i('timezone', 'Work timezone', zone) + area('notes', 'Work notes', t.notes) + check('billable', 'Billable', t.billable ?? reviewSettings(d.timePolicies[0]).serviceBillability[t.service??'Delivery'] ?? true), row, 'Save', 'g-card--form'))
  const available = people.filter(person => !running.some(r => r.value.personId === person.id))
  if (!running.length || available.length) forms.push(form('timer:start', 'Start persistent timer', s('engagementId', 'Engagement', d.engagements) + s('personId', 'Person', available, a.personId) + s('taskId', 'Task', d.tasks) + i('service', 'Service', 'Delivery') + i('timezone', 'Work timezone', report.agency.timezone) + area('notes', 'Work notes') + check('billable', 'Billable', reviewSettings(d.timePolicies[0]).serviceBillability.Delivery??true), undefined, 'Save', 'g-card--form'))
  if (running.length) body += running.map(r => runningTimer(a,report,r)).join('') + '<script defer src="/gauge-timer-recovery.js"></script>'

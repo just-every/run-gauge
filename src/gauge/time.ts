@@ -11,6 +11,14 @@ import { confirmedWallTime } from './form-input'
 
 export const timerRunning = (v: Value) => v.start != null && v.end === null && v.status === 'draft'
 
+function entryInstant(input: Value, field: 'start' | 'end', timezone: string, old?: Row) {
+ const wallTime = input[`${field}WallTime`]
+ if (wallTime === undefined) return instant(input[field])
+ // A note edit must keep the exact saved instant, including its offset and milliseconds.
+ const previous = old?.value.timezone === timezone ? old.value[field] ?? undefined : undefined
+ return confirmedWallTime(wallTime,input[`${field}Offset`],timezone,previous,field)
+}
+
 function recoveredIntervals(v: Value, end: number, split: boolean) {
  const intervals: Value[] = []
  let start = v.start as number
@@ -82,9 +90,11 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
   need(e.value.type !== 'internal' || !billable,'Internal time cannot be billable')
   const task = await get(env,'tasks',text(input.taskId,'Task')); need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task); need(task.value.billable!==false||!billable,'This task is nonbillable')
-  const dateOnly=old?.value.source?.clockInstants==='not-supplied'; const start = dateOnly ? null : action === 'timer:start' ? Date.now() : instant(input.start), end = dateOnly ? null : action === 'timer:start' ? null : instant(input.end)
-  need(end === null || end > start!,'End must follow start'); need(end === null || end <= Date.now()+60000,'Time cannot end in the future')
   const timezone = zone(input.timezone)
+  const dateOnly=old?.value.source?.clockInstants==='not-supplied'
+  const start = dateOnly ? null : action === 'timer:start' ? Date.now() : entryInstant(input,'start',timezone,old)
+  const end = dateOnly || action === 'timer:start' ? null : entryInstant(input,'end',timezone,old)
+  need(end === null || end > start!,'End must follow start'); need(end === null || end <= Date.now()+60000,'Time cannot end in the future')
   await assertTimeUnlocked(env,tx,[dateOnly?date(input.workDate):workDate(start!,timezone)])
   const phase=await phaseFor(env,tx,e.id,task.value.phaseKey)
   if(phase)need(String(input.service).toLowerCase()===phase.service.toLowerCase(),'Use the approved phase service for this task')

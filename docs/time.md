@@ -8,7 +8,7 @@ On **Time**, **Manual time** records an interval: the engagement, the person, th
 
 If you stopped offline or forgot to stop, enter the actual stop date and time in the timer’s work timezone. If clocks moved back and that time occurred twice, enter the UTC offset for the occurrence you worked. Choose **Keep one interval**, **Split at work-timezone midnight**, or **Discard this timer**. Keeping or splitting saves draft time for you to review and submit.
 
-If the Time page is already open when you go offline, **Confirm and save draft time** holds the choice and stop time in that tab. After reconnecting, confirm again to save. If you switched devices, enter the actual stop time in the new browser session.
+If the Time page is already open when you go offline, **Confirm and save draft time** or **Confirm discard** holds your choice in that tab. After reconnecting, confirm again. If you switched devices, enter the actual stop time in the new browser session.
 
 ## Submit, return and approve
 

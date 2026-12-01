@@ -7,7 +7,8 @@ import { changeClientResponse } from './scope-review'
 import { intakeResponse } from './intake-http'
 import { previewWebhook } from './provider-jobs'
 import { clientPortalResponse } from './client-portal'
-import { clientDeliveryResponse, clientDeliveryPage } from './ui-client-delivery'
+import { clientDeliveryResponse, clientDeliveryPage, proofImageResponse } from './ui-client-delivery'
+import { proofActions } from './milestone-delivery'
 import { escape as escapeHtml } from './ui-forms'
 import { stripeWebhook } from './stripe'
 import { milestoneClientResponse } from './milestone-review'
@@ -55,6 +56,7 @@ const pageHeaders = (section: string) => ({
 export async function gaugeResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname;if(path!=='/api/gauge'&&!path.startsWith('/api/gauge/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  if(path.startsWith('/app/client-intake/')||path.startsWith('/api/gauge/intake-files/'))return intakeResponse(request,runtimeBindings(original))
+ if(path.startsWith('/api/gauge/deliverable-images/'))return proofImageResponse(request,runtimeBindings(original))
  if(path==='/api/gauge/stripe/webhook')return stripeWebhook(request,runtimeBindings(original))
  if(path==='/app/client-projects'||path==='/api/gauge/client-projects'||path.startsWith('/app/client-projects/')||path.startsWith('/api/gauge/client-projects/'))return clientPortalResponse(request,runtimeBindings(original))
  if(path.startsWith('/app/client-milestones/'))return clientDeliveryResponse(request,runtimeBindings(original))
@@ -75,7 +77,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
  if((!mutation&&!vendorFileRoute&&!invoiceDocumentRoute&&!historyRoute&&!resourceRoute&&!savedRoute&&!download&&!path.startsWith('/api/gauge/v1/')&&!['/api/gauge/analyst','/api/gauge/accountant','/api/gauge/privacy/journal','/api/gauge/receivables','/api/gauge/receivables.csv','/api/gauge/state','/api/gauge/clients','/api/gauge/report.csv','/api/gauge/rates/explain','/api/gauge/keys/revoke','/api/gauge/audit','/api/gauge/audit/export','/api/gauge/audit/verify','/app/audit'].includes(path)&&!page)||(historyRoute&&!kinds.includes(historyRoute[1] as Kind)))return new Response('Not found',{status:404,headers})
  const env=runtimeBindings(original)
  // A refused page form shows its reason on the page it came from; programs keep the JSON answer.
- let refused:{a:Actor,action:string}|undefined
+ let refused:{a:Actor,action:string,edit?:string}|undefined
  try{
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   // CONNECT-020: a scoped key can read aggregate state and revoke only itself.
@@ -115,7 +117,9 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
     need(!extra.length&&csv instanceof File&&csv.size>0&&csv.size<=togglMaxBytes,'Upload one Toggl Track CSV up to 2 MiB')
     input.package={account:input.account,leadEmail:input.leadEmail,timezone:input.timezone,sourceAdmin:form.has('sourceAdmin'),from:input.from,to:input.to,controls:{rows:input.expectedRows,worked:input.expectedWorked,billable:input.expectedBillable},filename:csv.name,base64:Buffer.from(await csv.arrayBuffer()).toString('base64')}
    }else if(input.package)input.package=JSON.parse(input.package);else if(input.manifest){const files:Record<string,string>={},archives:any[]=[];let workbook:undefined|{base64:string};for(const file of form.getAll('files'))if(file instanceof File&&file.size){if(file.name==='time.xlsx'){need(!workbook,'Supply only one time.xlsx');need(file.size<=2*1024*1024,'Workbook is limited to 2 MiB');workbook={base64:Buffer.from(await file.arrayBuffer()).toString('base64')}}else if(file.type==='application/pdf')archives.push({name:file.name,mediaType:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')});else{need(file.name.endsWith('.csv')||['forecast.json','forecast-metadata.json','finance.json'].includes(file.name),'Use CSV, time.xlsx, forecast.json, forecast-metadata.json, finance.json or PDF source files');need(!Object.hasOwn(files,file.name),'Duplicate source filename');files[file.name]=await file.text()}}input.package={manifest:JSON.parse(input.manifest),files,archives,...(workbook?{workbook}:{})}} }
-   const action=String(input.action??'');need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403);let result:any; if(action==='invite'){need(a.role==='owner','Only the owner invites operators',403);result=await operatorAuth(env).invite(request,{email:input.email,displayName:input.displayName,role:'member'})}else if(action==='providerJob:preview-webhook')result=await previewWebhook(env,a,input);else if(action.startsWith('appkey:'))result=await appKeyCommand(env,a,action,input);else if(action.startsWith('apikey:'))result=await apiKeyCommand(env,a,action,input);else result=publicResult(await command(env,a,action,input))
+   const action=String(input.action??'')
+   if(refused&&proofActions.includes(action)&&typeof input.engagementId==='string')refused.edit=input.engagementId
+   need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403);let result:any; if(action==='invite'){need(a.role==='owner','Only the owner invites operators',403);result=await operatorAuth(env).invite(request,{email:input.email,displayName:input.displayName,role:'member'})}else if(action==='providerJob:preview-webhook')result=await previewWebhook(env,a,input);else if(action.startsWith('appkey:'))result=await appKeyCommand(env,a,action,input);else if(action.startsWith('apikey:'))result=await apiKeyCommand(env,a,action,input);else result=publicResult(await command(env,a,action,input))
    if(path.startsWith('/api/'))return Response.json(result,{headers})
    if(action==='providerJob:preview-webhook')return new Response(await appPage(env,a,'access',{webhookPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='milestone:release-review'){const row=await get(env,'milestones',result.id),review=row.value.delivery.clientReviews.at(-1);return clientDeliveryPage(`<section class="g-card"><h2>Share this review key once</h2><p>Share the link and key only with ${escapeHtml(review.contact)}. Gauge sends no notification.</p><p><a href="/app/client-milestones/${escapeHtml(row.id)}/${escapeHtml(review.id)}">Open client delivery review</a></p>${result.token?`<label class="g-field"><span>Review key (shown once)</span><input readonly value="${escapeHtml(result.token)}"></label>`:'<p>The key was already shown. Revoke this release and create another if it was lost.</p>'}<p><a href="/app/engagements?edit=${escapeHtml(row.value.engagementId)}">Return to delivery</a></p></section>`)}
@@ -157,6 +161,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='import:preview')return new Response(await appPage(env,a,'imports',{preview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action.startsWith('import:clockify:'))return new Response(null,{status:303,headers:{...headers,location:'/app/imports?saved=1#clockify-import'}})
    if(action==='template:apply')return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#delivery-schedule`}})
+   if(proofActions.includes(action))return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#deliverable-proofing`}})
    if(action==='cash:approve')return new Response(null,{status:303,headers:{...headers,location:`/app/review?${new URLSearchParams({from:String(input.from),to:String(input.to),asOf:String(input.asOf),saved:'1'})}#cash-forecast`}})
    if(action==='target:set')return new Response(null,{status:303,headers:{...headers,location:`/app/capacity?${new URLSearchParams({saved:'1',from:String(input.utilizationFrom??''),utilizationFrom:String(input.utilizationFrom??''),utilizationTo:String(input.utilizationTo??'')})}#performance`}})
    if((action.startsWith('retainer:')||action==='agency:calendar')&&input.engagementId)return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#retainers`}})
@@ -221,7 +226,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   return new Response('Not found',{status:404,headers})
  }catch(error){
   const message=error instanceof Fault?error.message:error instanceof Error&&/IMPORT_|NATIVE_EDIT|SOURCE_|PLAN_|RECONCIL|CONFLICT/.test(error.message)?error.message:'Operation refused: data changed, overlaps, dependencies or unavailable storage. Reload and review before retrying.',status=error instanceof Fault?error.status:409
-  if(refused){const section=tabsFor(refused.a).includes(sectionFor(refused.action))?sectionFor(refused.action):'review';return new Response(await appPage(env,refused.a,section,{error:message}),{status,headers:pageHeaders(section)})}
+  if(refused){const section=tabsFor(refused.a).includes(sectionFor(refused.action))?sectionFor(refused.action):'review';return new Response(await appPage(env,refused.a,section,{error:message,edit:refused.edit}),{status,headers:pageHeaders(section)})}
   return Response.json({error:message},{status,headers})
  }
 }

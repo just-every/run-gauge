@@ -98,7 +98,8 @@
           "migrations/core/0091_gauge_app_draft_reads.sql",
           "migrations/core/0092_gauge_clockify_requests.sql",
           "migrations/core/0093_gauge_budget_risk_rules.sql",
-          "migrations/core/0094_gauge_staffing_recoveries.sql"
+          "migrations/core/0094_gauge_staffing_recoveries.sql",
+          "migrations/core/0095_gauge_deliverable_proofs.sql"
         ]
       }
     },

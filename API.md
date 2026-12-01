@@ -377,6 +377,18 @@ Native finance/owner sessions use `POST /api/gauge/command`; leads, staff, agent
 
 8. A scope change is `{type: "scope", id: engagementId, revision, scope, allocations?: [{id: bookingId, revision, effectiveFrom, dailySeconds, service?, billable?}], tasks?: [{id: taskId, revision, remainingSeconds}], terms?: {mode, amountMinor, effortSeconds, roundingSeconds, reason, expenseBudgetMinor?, expenseDate?}}`. Scope is explicit native remaining work, never an inferred percentage. Booking quantities change only on inclusive dates strictly after `asOf`; prior portions are preserved. Tasks must be open and start after `asOf`; their dates stay unchanged. Terms are an approved new whole-budget version on human adoption; old terms remain. A billing-mode change refuses when approved actuals exist, preserving their revenue classification. Existing approved fixed milestones cannot be reduced/erased through replacement terms; an increased unscheduled fixed fee remains incomplete rather than creating cash. Splitting delivery-baseline bookings uses the schedule door first. Scope and other alternatives that edit the same source must be compared separately. Other projects whose overtime fees change are included even without a source edit. Future BUDGET-002, RETAINER-005, SALES-002/005 and INVOICE-001/004 records inherit scenario comparison/adoption before shipping.
 
+## Versioned deliverable proofing (DELIVERY-004)
+
+On an engagement, assigned project members and native finance can upload and annotate milestone images. Each proof command takes a unique `key`, the `engagementId` and its `projectRevision`, the `milestoneId` and its `milestoneRevision`, and the current proof record `revision`. For the first upload, pass a blank proof revision. The proof record is keyed by milestone ID and appears in authorized state and history as `deliverableProofs`.
+
+- `proof:upload` takes a multipart `file` (PNG or JPEG, up to 512 KiB) at `/api/gauge/command`. Each upload appends a new numbered revision with immutable bytes.
+- `proof:annotate` takes an `imageId`, `note`, and `x`, `y`, `width` and `height` as integer percentages. Coordinates start at the top-left corner and the rectangle must fit inside the image. Annotations remain within the project team and stay on the selected revision.
+- `proof:release` takes an `imageId` and `reason`. The owner or assigned lead can release one exact revision per milestone to currently invited project clients. A later upload starts private. Releasing another revision replaces the previous client-visible image and preserves the release history.
+
+Each milestone supports up to 30 image revisions and 100 annotations. Changing the project client hides the old release from the new client until the owner or assigned lead explicitly releases a revision for that client.
+
+The client project API returns the released images under `deliverableProofs`. `GET /api/gauge/deliverable-images/:milestoneId/:imageId` serves an attachment, or a raster preview with `?preview=1`. Both modes recheck the native session, project scope and, for clients, current invitation and exact release.
+
 ## Milestone delivery and recorded client decisions (DELIVERY-005)
 
 The engagement lead or finance posts `milestone:health|issue|dependency|deliver|decision` with the milestone's exact `id`, `revision` and request `key`. State and the ordinary milestone history door retain `value.delivery`; authority and revisions are fenced again at commit. Staff, other projects' leads and agents cannot write. Reserved/billed sources cannot be changed through these commands: cancel a draft first or use linked billing correction.

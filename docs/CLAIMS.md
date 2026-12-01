@@ -47,7 +47,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `DELIVERY-001` | done | `src/gauge/tasks.ts`; `src/gauge/ui-tasks.ts`; `src/gauge/expenses.ts`; `tests/gauge-tasks.mjs`; `tests/gauge-base-portability.mjs` |
 | `DELIVERY-002` | done | `src/gauge/delivery-engine.ts`; `src/gauge/delivery-schedule.ts`; `src/gauge/ui-delivery-schedule.ts`; `tests/gauge-delivery.mjs`; `tests/gauge-base-portability.mjs` |
 | `DELIVERY-003` | done | `src/gauge/delivery-templates.ts`; `src/gauge/ui-delivery-templates.ts`; `src/gauge/delivery-engine.ts`; `migrations/core/0026_gauge_delivery_templates.sql`; `tests/gauge-delivery-templates.mjs`; `tests/gauge-delivery.mjs`; `tests/gauge-base-portability.mjs` |
-| `DELIVERY-004` | partial | `src/gauge/catalog.ts`; `src/gauge/harvest.ts` |
+| `DELIVERY-004` | partial | `src/gauge/catalog.ts`; `src/gauge/harvest.ts`; `tests/gauge-milestone-delivery.mjs`; `tests/gauge-delivery.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` |
 | `DELIVERY-005` | done | `tests/gauge-milestone-delivery.mjs`; `tests/gauge-delivery.mjs`; `tests/gauge-base-portability.mjs` |
 | `DELIVERY-006` | done | `tests/gauge-delivery-templates.mjs`; `tests/gauge-delivery.mjs`; `tests/gauge-milestone-delivery.mjs` |
 | `TIME-003` | done | `src/gauge/timesheets.ts`; `src/gauge/time-favorites.ts`; `src/gauge/time-policy.ts`; `src/gauge/ui-timesheets.ts`; `src/gauge/import-targets.ts`; `tests/gauge-timesheets.mjs`; `tests/gauge-base-portability.mjs` |

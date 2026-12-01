@@ -1,7 +1,10 @@
 import { operatorAuth, type Bindings } from '../auth.server'
-import { Fault, need, uuid } from './model'
-import { escape as e, input, area } from './ui-forms'
+import { Buffer } from 'node:buffer'
+import { Fault, decode, type Row, need, uuid } from './model'
+import { escape as e, input, area, form } from './ui-forms'
 import { milestoneClientResponse } from './milestone-review'
+import { type Actor, actor, authority, fence, get } from './store'
+import { proofMember, proofPublisher, proofRows, releasedProof } from './milestone-delivery'
 
 const headers={'cache-control':'no-store','referrer-policy':'same-origin','x-content-type-options':'nosniff','x-robots-tag':'noindex,nofollow','content-security-policy':"default-src 'self'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
 export function clientDeliveryPage(body:string,status=200,title='Client delivery review') {
@@ -36,4 +39,85 @@ export async function clientDeliveryResponse(request:Request,env:Bindings):Promi
   return clientDeliveryPage(`<section class="g-card"><h2>${e(document.name)}</h2><p>Delivered ${e(document.date)}</p><p>${e(document.description)}</p><p>Your decision applies to this exact delivered work. Billing requires separate agency finance authorization.</p>${document.decision?`<div role="status"><h3>Response saved: ${e(document.decision.outcome)}</h3><p>${e(document.decision.reason)}</p><p>${e(document.decision.notice)}</p></div>`:`<form method="post" class="g-form"><input type="hidden" name="token" value="${e(token)}"><input type="hidden" name="key" value="${uuid()}"><input type="hidden" name="revision" value="${e(document.revision)}"><label class="g-field"><span>Your decision</span><select name="outcome" required><option value="">Choose a decision</option><option value="accepted">Accept delivered work</option><option value="rejected">Reject delivered work</option></select></label>${area('reason','Decision reason')}<button class="g-btn g-btn--primary">Submit decision</button></form>`}</section>`)
  }catch(error){status=error instanceof Fault?error.status:409;return clientDeliveryPage(`<section class="g-card" role="alert"><h2>Review unavailable</h2><p>${e(error instanceof Fault?error.message:'Reopen your review and try again')}</p></section>`,error instanceof Fault?error.status:409)}
  finally{if(match&&!delegated){const session=await operatorAuth(env).getSession(request);await env.DB.prepare("INSERT INTO g_audit(at,actor,action,kind,record_id,data) SELECT ?,?,'milestone:review-access','milestones',m.id,? FROM g_milestones m WHERE m.id=? AND EXISTS(SELECT 1 FROM json_each(json_extract(m.data,'$.delivery.clientReviews')) r WHERE json_extract(r.value,'$.id')=?)").bind(Date.now(),session?.operator.id??'anonymous',JSON.stringify({reviewId:match[2],method:request.method,status,notice:'Recipient review form access'}),match[1],match[2]).run()}}
+}
+
+type ProofRow = Awaited<ReturnType<typeof proofRows>>[number]
+const proofFile=(proofId:string,imageId:string)=>`/api/gauge/deliverable-images/${encodeURIComponent(proofId)}/${encodeURIComponent(imageId)}`
+const hidden=(name:string,value:unknown)=>`<input type="hidden" name="${name}" value="${e(value)}">`
+const percent=(name:string,label:string,min:number,max:number)=>`<label class="g-field"><span>${label} (%)</span><input type="number" name="${name}" min="${min}" max="${max}" required></label>`
+const preview=(href:string,name:string,regions='')=>`<div class="g-proof-image"><img src="${e(href)}?preview=1" alt="${e(name)}" loading="lazy">${regions}</div>`
+
+export async function projectProofSection(env:Bindings,a:Actor,project:Row){
+ if(!proofMember(a,project))return ''
+ const current=await get(env,'engagements',project.id)
+ if(!proofMember(a,current))return ''
+ const records=await env.DB.prepare("SELECT id,revision,data FROM g_milestones WHERE json_extract(data,'$.engagementId')=? ORDER BY rowid").bind(project.id).all<{id:string;revision:string;data:string}>()
+ if(!records.results.length)return ''
+ const proofs=new Map((await proofRows(env,project.id)).map(row=>[row.id,row]))
+ const articles=records.results.map(decode).map(milestone=>{
+  const proof=proofs.get(milestone.id),released=proof&&releasedProof(proof,current)
+  const basis=hidden('engagementId',project.id)+hidden('projectRevision',current.revision)+hidden('milestoneId',milestone.id)+hidden('milestoneRevision',milestone.revision)+hidden('revision',proof?.revision)
+  const upload=form('proof:upload','Upload image revision',basis+`<label class="g-field"><span>PNG or JPEG image (up to 512 KiB)</span><input name="file" type="file" accept="image/png,image/jpeg" required></label>`,undefined,'Upload revision','g-bare')
+  const images=(proof?.value.images??[]).slice().reverse().map(image=>{
+   const href=proofFile(milestone.id,image.id),selected=basis+hidden('imageId',image.id)
+   const annotations=proof?.value.annotations.filter(annotation=>annotation.imageId===image.id)??[]
+   const regions=annotations.length?`<svg class="g-proof-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${annotations.map(({region:{x,y,width,height}},index)=>{
+    const rectangle=`x="${e(x)}" y="${e(y)}" width="${e(width)}" height="${e(height)}" vector-effect="non-scaling-stroke"`
+    return `<rect class="g-proof-region-outline" ${rectangle}/><rect class="g-proof-region" ${rectangle}/><text x="${Math.min(x+1,92)}" y="${Math.min(y+1,94)}" dominant-baseline="hanging">${index+1}</text>`
+   }).join('')}</svg>`:''
+   const notes=annotations.map(({region,note})=>`<li>${e(note)} <small>· Left ${e(region.x)}%, top ${e(region.y)}%, width ${e(region.width)}%, height ${e(region.height)}%</small></li>`).join('')
+   const annotate=form('proof:annotate','Add a region annotation',selected+`<p class="g-field--wide">Measure from the top-left corner as percentages of the image.</p>`+percent('x','Left',0,99)+percent('y','Top',0,99)+percent('width','Width',1,100)+percent('height','Height',1,100)+area('note','Annotation'),undefined,'Save annotation','g-bare')
+   const publish=proofPublisher(a,current)&&current.value.clientId&&released?.id!==image.id
+    ?`<details><summary>Release revision ${image.number}</summary>${form('proof:release','Release to invited clients',selected+`<p class="g-field--wide">Invited clients will see this image revision in place of any earlier release.</p>`+area('reason','Release reason'),undefined,'Release to clients','g-bare')}</details>`:''
+   return `<details class="g-proof-revision" data-image-id="${e(image.id)}"><summary>Revision ${image.number} · ${e(image.name)} · ${released?.id===image.id?'Released to clients':'Project only'}</summary>${preview(href,image.name,regions)}<p><a href="${e(href)}">Download revision ${image.number}</a></p>${notes?`<ol>${notes}</ol>`:''}<details><summary>Annotate revision ${image.number}</summary>${annotate}</details>${publish}</details>`
+  }).join('')
+  return `<article class="g-proof-revision"><h3>${e(milestone.value.name)}</h3>${images}<details><summary>Upload a revision</summary>${upload}</details></article>`
+ }).join('')
+ return `<section id="deliverable-proofing" class="g-card"><h2>Deliverable proofing</h2>${articles}</section>`
+}
+
+export function clientProofs(proofs:ProofRow[],project:Row,milestones:Row[]){
+ return proofs.flatMap(proof=>{
+  const image=releasedProof(proof,project),milestone=milestones.find(row=>row.id===proof.id)
+  return image&&milestone?[{milestone:milestone.value.name,number:image.number,name:image.name,href:proofFile(proof.id,image.id)}]:[]
+ })
+}
+
+export function clientProofSection(proofs:ReturnType<typeof clientProofs>){
+ if(!proofs.length)return ''
+ return `<section id="deliverable-proofing" class="g-card"><h2>Released deliverables</h2>${proofs.map(proof=>`<article class="g-proof-revision"><h3>${e(proof.milestone)} · Revision ${e(proof.number)}</h3>${preview(proof.href,proof.name)}<p><a href="${e(proof.href)}">Download ${e(proof.name)}</a></p></article>`).join('')}</section>`
+}
+
+export async function proofImageResponse(request:Request,env:Bindings){
+ const imageHeaders={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"}
+ try{
+  const url=new URL(request.url),match=url.pathname.match(/^\/api\/gauge\/deliverable-images\/([^/%]+)\/([^/%]+)$/)
+  need(match,'Image revision not found',404)
+  need(request.method==='GET','Use GET',405)
+  need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
+  const session=await operatorAuth(env).getSession(request)
+  need(session?.kind==='native','Sign in to access the image revision',401)
+  let a=await actor(env,session)
+  const milestone=await get(env,'milestones',match[1]),project=await get(env,'engagements',milestone.value.engagementId)
+  if(a.role==='none'){
+   const grant=await env.DB.prepare('SELECT id,revision FROM g_client_portal_authority WHERE engagement_id=? AND recipient_id=?').bind(project.id,session.operator.id).first<{id:string;revision:string}>()
+   need(grant,'Project is not invited',403)
+   a={...a,role:'client',clientPortal:grant}
+  }else need(proofMember(a,project),'Project membership required',403)
+  await fence(env,a)
+  const proof=await get(env,'deliverableProofs',milestone.id) as ProofRow
+  const image=a.clientPortal?releasedProof(proof,project):proof.value.images.find(image=>image.id===match[2])
+  need(image?.id===match[2],'Image revision is unavailable',403)
+  // Check the current grant, project membership and exact release alongside the image read.
+  const live=authority(a)
+  const file=await env.DB.prepare(`SELECT hex(i.bytes) AS bytes FROM g_deliverable_proof_images i
+   JOIN g_deliverableProofs f ON f.id=i.proof_id AND f.revision=?
+   JOIN g_engagements p ON p.id=json_extract(f.data,'$.engagementId') AND p.revision=?
+   WHERE i.id=? AND f.id=? AND p.id=? AND (${live.sql})`).bind(proof.revision,project.revision,image.id,proof.id,project.id,...live.params).first<{bytes:string}>()
+  need(file,'Image revision is unavailable',403)
+  const inline=url.searchParams.get('preview')==='1',name=`deliverable-r${image.number}.${image.mediaType==='image/png'?'png':'jpg'}`
+  return new Response(Buffer.from(file.bytes,'hex'),{headers:{...imageHeaders,'content-type':inline?image.mediaType:'application/octet-stream','content-disposition':`${inline?'inline':'attachment'}; filename="${name}"`}})
+ }catch(error){
+  return Response.json({error:error instanceof Fault?error.message:'Image revision unavailable'},{status:error instanceof Fault?error.status:409,headers:imageHeaders})
+ }
 }

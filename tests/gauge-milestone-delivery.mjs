@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 
 // Run the public portal handler with the real database and native session. Only
 // the D1 transport is wrapped to renew authority after its initial read fence.
@@ -77,8 +77,190 @@ function milestoneAudit(h) {
  return {...h,cmd,deliveryAudit:{remember,form,verify}}
 }
 
+// DELIVERY-004: native image upload and regional proofing stay scoped to one exact client release.
+async function deliverableProofingJourney(h,browser,{lead,worker,manager,staff,outsider}){
+ const {cmd,state,request,invite}=h,timezone='America/New_York'
+ const client=await cmd('save:clients',{name:'Proofing client'})
+ const otherClient=await cmd('save:clients',{name:'Separate proofing client'})
+ const project=await cmd('save:engagements',{name:'Campaign proofing',clientId:client.id,leadId:lead.id,members:[worker.id],scope:'Campaign artwork',timezone})
+ const other=await cmd('save:engagements',{name:'Other campaign',clientId:otherClient.id,leadId:lead.id,scope:'Separate campaign',timezone})
+ const milestone=await cmd('save:milestones',{engagementId:project.id,name:'Campaign artwork',amountMinor:0,due:'2026-10-21'})
+ const recipient=await invite('proofing-recipient'),unrelated=await invite('proofing-other-recipient')
+ const invitation=await cmd('client:invite-project',{engagementId:project.id,contact:'proofing-recipient@example.test',days:7,reason:'Campaign sponsor'})
+ await cmd('client:invite-project',{engagementId:other.id,contact:'proofing-other-recipient@example.test',days:7,reason:'Separate campaign sponsor'})
+ const current=async(cookie)=>(await state(cookie)).data.deliverableProofs.find(row=>row.id===milestone.id)
+ const file=id=>`/api/gauge/deliverable-images/${milestone.id}/${id}`
+ const portalPath=`/api/gauge/client-projects/${project.id}`
+ const portal=async()=>(await(await request(portalPath,recipient.cookie)).json()).deliverableProofs
+ const projectPath=`/app/engagements?edit=${project.id}`
+ const [firstBytes,secondBytes]=await Promise.all([readFile('public/brand/icon-192.png'),readFile('public/site/share.jpg')])
+ const basis={engagementId:project.id,projectRevision:project.revision,milestoneId:milestone.id,milestoneRevision:milestone.revision}
+ const region={x:20,y:30,width:40,height:25},note='Align the logo in this region <strong>before release</strong>'
+ const upload=(revision,bytes,key=randomUUID(),name='campaign-final.png',mime='image/png')=>{
+  const data=new FormData()
+  for(const [field,value] of Object.entries({...basis,action:'proof:upload',revision,key}))data.set(field,value)
+  data.set('file',new Blob([bytes],{type:mime}),name)
+  return data
+ }
+ const postFile=(body,cookie=staff.cookie)=>request('/api/gauge/command',cookie,{method:'POST',headers:{origin:h.origin},body})
+ const assertDownload=async(path,cookie,expected)=>{
+  const response=await request(path,cookie)
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('content-type'),'application/octet-stream')
+  assert.match(response.headers.get('content-disposition'),/^attachment;/)
+  assert.equal(response.headers.get('x-content-type-options'),'nosniff')
+  assert.equal(response.headers.get('cache-control'),'no-store')
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),expected)
+ }
+ const withPage=async(cookie,width,visit)=>{
+  const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height:1000}})
+  try{
+   await context.addCookies(cookie.split('; ').map(part=>{const at=part.indexOf('=');return {name:part.slice(0,at),value:part.slice(at+1),url:h.origin}}))
+   await visit(await context.newPage())
+  }finally{await context.close()}
+ }
+ const saveForm=async(page,section,name)=>{
+  const [response]=await Promise.all([
+   page.waitForResponse(r=>new URL(r.url()).pathname==='/app/action'&&r.request().method()==='POST'),
+   section.getByRole('button',{name,exact:true}).click()
+  ])
+  assert.equal(response.status(),303,`${name} redirects to the proofing section`)
+  assert.equal(new URL(page.url()).hash,'#deliverable-proofing')
+ }
+ assert.deepEqual(await portal(),[])
+ assert.equal((await postFile(upload('',firstBytes),outsider.cookie)).status,403)
+ assert.equal((await postFile(upload('',firstBytes),recipient.cookie)).status,403)
+ assert.equal((await postFile(upload('',Buffer.from('<svg/>'),randomUUID(),'art.png'))).status,400)
+ assert.equal((await postFile(upload('',firstBytes.subarray(0,8)))).status,400,'A PNG signature alone is not an image')
+ assert.equal((await postFile(upload('',secondBytes.subarray(0,64),randomUUID(),'art.jpg','image/jpeg'))).status,400)
+ assert.equal((await postFile(upload('',Buffer.alloc(512*1024+1)))).status,413)
+ assert.equal(await current(),undefined,'Refused uploads create no proof')
+ let first,firstId,annotated
+ await withPage(staff.cookie,390,async page=>{
+  await page.goto(h.origin+'/app/engagements')
+  await page.getByRole('link',{name:'Campaign proofing',exact:true}).click()
+  const section=page.locator('#deliverable-proofing')
+  await section.getByText('Upload a revision',{exact:true}).click()
+  await section.getByLabel('PNG or JPEG image (up to 512 KiB)').setInputFiles({name:'campaign-draft.png',mimeType:'image/png',buffer:firstBytes})
+  await saveForm(page,section,'Upload revision')
+  first=await current(staff.cookie);firstId=first.value.images[0].id
+  assert.equal(first.value.images[0].number,1)
+  await section.getByText('Revision 1 · campaign-draft.png · Project only',{exact:true}).click()
+  await section.getByText('Annotate revision 1',{exact:true}).click()
+  for(const [label,value] of Object.entries({'Left (%)':20,'Top (%)':30,'Width (%)':40,'Height (%)':25}))await section.getByLabel(label,{exact:true}).fill(String(value))
+  await section.getByLabel('Annotation',{exact:true}).fill(note)
+  await saveForm(page,section,'Save annotation')
+  annotated=await current()
+  const annotation=annotated.value.annotations[0]
+  assert.deepEqual({imageId:annotation.imageId,region:annotation.region,note:annotation.note,by:annotation.by},{imageId:firstId,region,note,by:staff.id})
+  await section.getByText('Revision 1 · campaign-draft.png · Project only',{exact:true}).click()
+  assert.equal(await section.getByText(note,{exact:false}).count(),1)
+  assert.equal(await section.getByText('Release revision 1',{exact:true}).count(),0)
+  const box=section.locator('.g-proof-region')
+  assert.equal(await box.getAttribute('width'),'40')
+  const image=section.getByRole('img',{name:'campaign-draft.png'})
+  await image.scrollIntoViewIfNeeded()
+  assert(await image.evaluate(async image=>{await image.decode();return image.naturalWidth>0}))
+  const frame=await image.evaluate(el=>el.getBoundingClientRect().toJSON())
+  const marker=await box.evaluate(el=>el.getBoundingClientRect().toJSON())
+  assert(Math.abs(marker.x-frame.x-frame.width*.2)<1&&Math.abs(marker.width-frame.width*.4)<1)
+  assert(Math.abs(marker.y-frame.y-frame.height*.3)<1&&Math.abs(marker.height-frame.height*.25)<1,'The rectangle uses image-relative coordinates')
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Proofing fits the phone viewport')
+ })
+ await cmd('proof:annotate',{...basis,revision:annotated.revision,imageId:firstId,...region,x:90,note},staff.cookie,400)
+ await assertDownload(file(firstId),staff.cookie,firstBytes)
+ assert.equal((await request(file(firstId),recipient.cookie)).status,403)
+ const releasedFirst=await cmd('proof:release',{...basis,revision:annotated.revision,imageId:firstId,reason:'Owner shares the draft for review'})
+ const firstProjection={milestone:'Campaign artwork',number:1,name:'campaign-draft.png',href:file(firstId)}
+
+ const key=randomUUID(),uploadSecond=()=>upload(releasedFirst.revision,secondBytes,key,'campaign-final.jpg','image/jpeg')
+ const added=await postFile(uploadSecond());assert.equal(added.status,200)
+ const receipt=await added.json(),replay=await postFile(uploadSecond())
+ assert.equal(replay.status,200);assert.deepEqual(await replay.json(),receipt)
+ assert.equal((await postFile(upload(releasedFirst.revision,firstBytes,key,'campaign-final.jpg','image/jpeg'))).status,409,'A request key binds the uploaded bytes')
+ const second=await current(),secondId=second.value.images[1].id
+ assert.deepEqual(second.value.images.map(image=>image.number),[1,2])
+ assert.notEqual(firstId,secondId)
+ assert.deepEqual(await portal(),[firstProjection],'An upload stays private and preserves the existing release')
+ await assertDownload(file(firstId),recipient.cookie,firstBytes)
+ assert.equal((await request(file(secondId),recipient.cookie)).status,403)
+ await cmd('proof:release',{...basis,revision:annotated.revision,imageId:secondId,reason:'stale page'},manager.cookie,409)
+ await cmd('proof:release',{...basis,revision:second.revision,imageId:firstId,reason:'staff cannot release'},staff.cookie,403)
+ const releaseReason='Approved campaign artwork for the sponsor'
+ await withPage(manager.cookie,1440,async page=>{
+  await page.goto(h.origin+projectPath)
+  const section=page.locator('#deliverable-proofing')
+  const revision=section.locator(`[data-image-id="${secondId}"]`)
+  await section.getByText('Revision 2 · campaign-final.jpg · Project only',{exact:true}).click()
+  await revision.getByText('Release revision 2',{exact:true}).click()
+  await revision.getByLabel('Release reason',{exact:true}).fill(releaseReason)
+  await saveForm(page,revision,'Release to clients')
+  assert.equal(await section.getByText('Revision 2 · campaign-final.jpg · Released to clients',{exact:true}).count(),1)
+  await section.getByText('Revision 1 · campaign-draft.png · Project only',{exact:true}).click()
+  assert.equal(await section.locator(`[data-image-id="${firstId}"]`).getByText(note,{exact:false}).count(),1)
+  await section.getByText('Revision 2 · campaign-final.jpg · Released to clients',{exact:true}).click()
+  assert.equal(await revision.locator('.g-proof-region').count(),0)
+ })
+ const published=await current()
+ assert.deepEqual(published.value.images,second.value.images)
+ assert.deepEqual(published.value.annotations,annotated.value.annotations,'Publishing revision two preserves the exact revision-one annotation')
+ assert.deepEqual(pick(published.value.release,['imageId','clientId','reason','by']),{imageId:secondId,clientId:client.id,reason:releaseReason,by:manager.id})
+ assert.deepEqual(await portal(),[{milestone:'Campaign artwork',number:2,name:'campaign-final.jpg',href:file(secondId)}])
+ await withPage(recipient.cookie,390,async page=>{
+  await page.goto(h.origin+`/app/client-projects/${project.id}`)
+  const section=page.locator('#deliverable-proofing')
+  assert.equal(await section.getByRole('heading',{name:'Campaign artwork · Revision 2'}).count(),1)
+  assert.equal(await section.getByRole('link',{name:'Download campaign-final.jpg'}).getAttribute('href'),file(secondId))
+  const image=section.getByRole('img',{name:'campaign-final.jpg'})
+  await image.scrollIntoViewIfNeeded()
+  assert.equal(await image.evaluate(async image=>{await image.decode();return image.naturalWidth}),1200)
+  const html=await section.innerHTML()
+  for(const privateValue of [firstId,'campaign-draft.png',note,releaseReason])assert(!html.includes(privateValue))
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Released proof fits the phone viewport')
+ })
+ await assertDownload(file(secondId),recipient.cookie,secondBytes)
+ await assertDownload(file(firstId),manager.cookie,firstBytes)
+ assert.equal((await request(file(firstId),recipient.cookie)).status,403)
+ assert.equal((await request(file(firstId)+'?preview=1',recipient.cookie)).status,403)
+ for(const cookie of [outsider.cookie,unrelated.cookie]){
+  for(const imageId of [firstId,secondId])assert.equal((await request(file(imageId),cookie)).status,403)
+ }
+ assert.equal((await request(file(secondId))).status,401)
+ assert.equal(await current(outsider.cookie),undefined)
+ assert.equal((await request(`/api/gauge/history/deliverableProofs/${milestone.id}`,outsider.cookie)).status,403)
+ assert.equal((await request(`/app/client-projects/${project.id}`,unrelated.cookie)).status,403)
+ const replacement=await cmd('proof:release',{...basis,revision:published.revision,imageId:firstId,reason:'Sponsor requested earlier design'},manager.cookie)
+ assert.deepEqual(await portal(),[firstProjection],'Replacing a release exposes only the newly selected revision')
+ assert.equal((await request(file(secondId),recipient.cookie)).status,403)
+ await assertDownload(file(firstId),recipient.cookie,firstBytes)
+ const finalRelease=await cmd('proof:release',{...basis,revision:replacement.revision,imageId:secondId,reason:'Return to final design'},manager.cookie)
+ await cmd('client:revoke-project',{...invitation,reason:'Campaign complete'})
+ assert.equal((await request(file(secondId),recipient.cookie)).status,403)
+ const projectRow=(await state()).data.engagements.find(row=>row.id===project.id)
+ const reassigned=await cmd('save:engagements',{...projectRow.value,...projectRow,members:[],clientId:otherClient.id})
+ await cmd('client:invite-project',{engagementId:project.id,contact:'proofing-other-recipient@example.test',days:7,reason:'New client for the reassigned project'})
+ const releaseInput={...basis,revision:finalRelease.revision,imageId:secondId,reason:'Publish the selected version'}
+ const staleForm=new FormData()
+ for(const [field,value] of Object.entries({...releaseInput,action:'proof:release',key:randomUUID()}))staleForm.set(field,value)
+ const refused=await request('/app/action',manager.cookie,{method:'POST',headers:{origin:h.origin},body:staleForm})
+ assert.equal(refused.status,409,'A stale release form cannot publish to a different company')
+ const refusalPage=await refused.text()
+ assert.match(refusalPage,/Project changed; reload before saving/)
+ assert.match(refusalPage,/id="deliverable-proofing"/)
+ assert.deepEqual((await current()).value.release.clientId,client.id)
+ assert.deepEqual((await(await request(portalPath,unrelated.cookie)).json()).deliverableProofs,[])
+ assert.equal((await request(file(secondId),unrelated.cookie)).status,403)
+ await cmd('proof:release',{...releaseInput,projectRevision:reassigned.revision},manager.cookie)
+ await assertDownload(file(secondId),unrelated.cookie,secondBytes)
+ assert.equal((await request(file(secondId),recipient.cookie)).status,403)
+ assert.equal((await request(file(firstId),staff.cookie)).status,403)
+ assert.equal((await postFile(uploadSecond())).status,403,'A former member cannot replay an upload')
+ console.log('PASS DELIVERY-004: scoped image revisions, version-specific regions, exact portal release, direct download and preview fences')
+}
+
 // DELIVERY-005: every acceptance point through native forms and HTTP, at both widths.
 export async function milestoneDeliveryJourney(h,browser,{lead,worker,manager,staff,outsider}) {
+ await deliverableProofingJourney(h,browser,{lead,worker,manager,staff,outsider})
  h=milestoneAudit(h)
  const {cmd,state,request}=h
  const financePerson=await h.invite('delivery-finance')

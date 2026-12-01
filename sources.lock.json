@@ -4674,7 +4674,7 @@
       "executable": false
     },
     "tests/fresh-clone.mjs": {
-      "sha256": "9317c4775a3c29f0f13cd7f71a6d5770ebf4237ca3e721a88c53a3a48403810c",
+      "sha256": "c0191317560b1fd6a77b0cdd3e82ba2c44d8abf75b796982ffe7f3042481fb23",
       "executable": false
     },
     "tests/gauge-agency.mjs": {

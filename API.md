@@ -866,6 +866,27 @@ Native owner only: `case:open` takes `type` (scope-risk, blocked-input, staffing
 
 `case:preview-close` takes case id/revision and returns the current server-computed projection/fingerprint and whether its economics changed from the baseline. `case:close` requires that fingerprint, an exact native client `acceptanceId`, `confirm: "close-verified-case"` and reason. Acceptance must be current, live-authorized, after case opening, from the same proposal/opportunity and reflected in a converted engagement. Every forecast input is fenced again in the closing transaction; a changed input refuses closure. Closed cases are immutable. No case command sends mail or invokes an external provider; use the existing explicit approved request door and link its actual attempt. Case data remains owner-only in state, pages, history and audit (ct, 22 Oct). Verified closure of noncommercial cases without a linked proposal/opportunity is not built.
 
+## Budget-risk rules (FOLLOWUP-003, partial)
+
+The native owner configures one rule per project on Review or through
+`budgetRisk:save` with `engagementId`, a `metric` of `hours`, `fee` or
+`expenses`, a whole-number `threshold` from 1 to 1000, optional `ownerId`
+and `reason`. Omit `ownerId` to assign the case to the owner. Editing uses
+the exact rule `id` and `revision` and requires new approval. To start or
+resume the rule, use `budgetRisk:approve` with its `id` and `revision`,
+the current `budgetId` and `budgetRevision`,
+`confirm: "approve-budget-risk"` and `reason`. `budgetRisk:pause` takes the
+exact rule `id` and `revision` and a `reason`.
+
+Recorded time, expense and milestone changes use the project-level BUDGET-002
+usage calculation. A move from below the threshold to at or above it opens
+one case per rule and approved budget revision, with the crossing's sources
+and a 24-hour due time. New approved terms require fresh approval. Crossings
+missed while a rule was paused or awaiting approval are skipped. Review, state,
+record history and audit keep rule and case details owner-only. Archives
+preserve the rule, approval history and cases. A restored rule requires a
+fresh owner approval on that installation.
+
 ## Kantata historical evidence (MIGRATE-004, partial)
 
 Finance/owner uses `kantata:preview` with `package: {manifest, files?, workbooks?, zip?}`. The manifest explicitly names `flavor: "ox"|"sx"`, account/org, administrator attestation, IANA timezone, consecutive complete year windows, per-object permissions, an independent count and client/month/currency financial control report, and `mapping: {flavor, version: "kantata-ox-v1"|"kantata-sx-v1", objects, fieldScopes}`. Object roles are clients, people, skills, projects, estimates, tasks, schedules, time, expenses, rates, invoices, payments, wip, customFields and customValues. Every role has an explicit artifact, format (CSV/JSON; OX time may be XLSX), stable ID column and semantic-column map. JSON declares its top-level array; XLSX declares its exact worksheet. No flavor borrows the other map.

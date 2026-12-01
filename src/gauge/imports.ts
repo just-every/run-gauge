@@ -1,3 +1,5 @@
+import { togglImportCommand } from './toggl-import'
+import { togglDestination } from './toggl-report'
 import { moveInCommand,moveInSpecs } from './scoro-import'
 import type { Bindings } from '../auth.server'
 import { planD1Import, createD1ImportJob, applyD1ImportBatches, resumeD1Import, rollbackD1Import, undoD1Import, readD1ImportJob, readD1ImportOriginals, type D1ImportContext } from '../modules/import-kit/src/d1/index'
@@ -12,8 +14,16 @@ export async function importCommand(env: Bindings,a: Actor,action:string,input:V
  need(finance(a),'Finance access required',403)
  const sourceAction=/^import:([a-z]+):([a-z-]+)$/.exec(action)
  if(sourceAction?.[1]==='clockify')return clockifyCommand(env,a,sourceAction[2],input)
+ if(sourceAction?.[1]==='toggl')return togglImportCommand(env,a,sourceAction[2],input)
  if(sourceAction)return moveInCommand(env,a,sourceAction[1],sourceAction[2],input)
- if(input.id){const job=await env.DB.prepare('SELECT destination FROM ik_jobs WHERE id=? AND principal_id=?').bind(input.id,a.session.operator.id).first<{destination:string}>();if(job?.destination===clockifyDestination)return clockifyCommand(env,a,action.replace(/^import:/,''),input);const provider=job?.destination.replace(/^gauge-/, '');if(provider&&moveInSpecs[provider])return moveInCommand(env,a,provider,action.replace(/^import:/,''),input)}
+ if(input.id){
+  const job=await env.DB.prepare('SELECT destination FROM ik_jobs WHERE id=? AND principal_id=?').bind(input.id,a.session.operator.id).first<{destination:string}>()
+  const operation=action.replace(/^import:/,'')
+  if(job?.destination===clockifyDestination)return clockifyCommand(env,a,operation,input)
+  if(job?.destination===togglDestination)return togglImportCommand(env,a,operation,input)
+  const provider=job?.destination.replace(/^gauge-/, '')
+  if(provider&&moveInSpecs[provider])return moveInCommand(env,a,provider,operation,input)
+ }
  if(action==='import:preview'||action==='import:create') {
   const source=input.package as HarvestInput;need(source?.files,'Upload a Harvest package');const parsed=harvest(source,a.currency),ctx=importContext(env,a,parsed.namespace),plan=await planD1Import(parsed.bundle,parsed.mapping,ctx)
   const required=(await all(env,'customFields')).filter(f=>f.value.required&&!f.value.retired),fieldFindings:Value[]=[]

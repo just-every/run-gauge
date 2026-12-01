@@ -233,6 +233,46 @@ and is proved at 1440 and 390 pixels. No provider action, live feed or financial
 cutover is authorized; CONNECT-013 and MIGRATE-010 retain those obligations.
 
 
+## Toggl Track move-in
+
+In Toggl Track, set your profile duration to **Improved** and your date format to
+`YYYY-MM-DD`. As a workspace administrator, go to **Reports → Detailed**, choose
+the workspace and date range, clear filters, turn off rounding, and download the
+**Detailed Report CSV**. Record the report's entry count and total duration, then
+filter to billable entries to get the billable duration for the same dates. If your
+export offers a column picker, include the email, client, project, description,
+billable flag, start date, start time and duration, plus user, task and tags when
+available. The legacy CSV export includes the standard columns. [Toggl Track export guide](https://support.toggl.com/en-us/article/detailed-report-k9bzy2/)
+
+As the Gauge owner, go to **Imports → Toggl Track move-in** and upload the CSV
+unchanged. Enter the Toggl workspace ID (from the report URL), the report's IANA
+timezone, and the email of the Toggl user who should lead the imported engagements.
+That user must appear in the first report and can be reused for later periods from
+the same workspace. Enter the report's dates and the totals recorded in Toggl
+Track. Preview compares the CSV with these controls, shows source totals by client
+and month, and lists duplicate rows, existing mappings and any conflicts. Apply
+and continue until the job completes. Use the same workspace ID, lead and timezone
+across files. Split dates into files of up to 1,000 rows and 2 MiB. Gauge reconciles
+each reviewed date window using the administrator's declaration and supplied totals. [Toggl Track workspace IDs](https://support.toggl.com/en-us/article/introduction-to-workspaces-lgrnnx/)
+
+Gauge creates the clients, people, engagements, tasks, and time drafts present in
+the report. Clientless work is internal. Blank projects and tasks are grouped
+under “Unassigned Toggl Track time” and “Unspecified task.” People are matched by
+email within the source workspace, and projects by client and project name.
+The CSV has no stable entry ID. Gauge matches on the normalized person, client,
+project, task, start date and time, duration, billability, description and tags.
+Export consecutive date windows. Source edits to those fields can create distinct
+identities if you import overlapping windows. Use Roll back for a partial import
+or Undo for an untouched completed import before replacing a corrected report.
+Gauge keeps local work dates, start clock text, durations and source billable flags.
+The preview names CSV columns held only in the original, including end clocks,
+tags and financial or custom columns when present. Clientless billable entries
+are flagged in preview and become nonbillable internal work with their original
+billable flag retained. Imported time is held from billing and retainers because
+invoice status is unknown. The owner can download the exact CSV and review settings.
+The report creates no rates, invoices, approvals, or user access. The fixture in
+`tests/fixtures/toggl` uses synthetic agency data.
+
 ## Original source custom-field exports
 
 After importing core records, the native owner can use **Source custom fields** on Imports to review original definitions and values against exact existing native relationships. The `field:import-preview` and `field:import` doors accept `format: "source-custom-fields-v1"` for Harvest, Forecast, Kantata OX, Kantata SX, Scoro, Teamwork, Productive, Rocketlane and Float. This is a documented bounded original-export carrier; it does not claim live provider access or native financial cutover.

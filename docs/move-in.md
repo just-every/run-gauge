@@ -36,3 +36,20 @@ The repository's `MOVE-IN.md` gives every manifest field, and `tests/fixtures/ha
 **Download retained originals and manifest** gives back the exact files you uploaded.
 
 Forecast source periods stay labeled on Imports, including unresolved aggregates and placeholders. Reviewed day distributions are planning allocations, not original daily facts. Team totals overlap project totals and are never added to them. See the [complete manifest and API capture mapping](https://github.com/just-every/run-gauge/blob/main/MOVE-IN.md).
+
+
+## Toggl Track time history
+
+In Toggl Track, set your profile to **Improved** duration and `YYYY-MM-DD` dates.
+As a workspace administrator, open **Reports → Detailed**, clear filters, turn off
+rounding, select your date range, and download the CSV with the standard columns.
+Record the source row count, worked total and billable total. In Gauge, the owner uploads it under **Imports → Toggl Track
+move-in**. Enter the workspace ID from the report URL, the report timezone, and
+the source email of the person who should lead the imported engagements. Enter the
+report dates and source totals. Preview reconciliation and duplicate lines, then
+apply and continue until the import completes.
+Keep the same workspace ID, lead and timezone across files. [Toggl Track export guide](https://support.toggl.com/en-us/article/detailed-report-k9bzy2/)
+
+Gauge brings in clients, people, engagements, tasks and time drafts from the
+report. The drafts preserve historical durations and billability, and remain
+excluded from billing and retainers because the export omits invoice status.

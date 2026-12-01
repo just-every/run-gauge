@@ -1,3 +1,4 @@
+import { togglSection } from './ui-toggl'
 import { vendorSection } from './ui-vendor-commitments'
 import { learningPanel } from './ui-learning'
 import { intakeSection } from './intake'
@@ -76,7 +77,7 @@ export async function appPage(env:Bindings,a:Actor,section:string,options:Value=
  if(section==='imports')body+=customImportSection(a,options)
  body+=await operations(env,a,section,{...options,today,zone},report)
  if(section==='access')body+=privacySection(a,report,options)
- if(section==='imports')body+=await consolidationSection(env,a)
+ if(section==='imports')body+=await togglSection(env,a,options.togglPreview)+await consolidationSection(env,a)
  if(section==='review')body+=casesSection(a,report,options)
  if(section==='imports')body+=await kantataSection(env,a,report,options)+await scoroSection(env,a,options)+await teamworkSection(env,a,options)+await productiveSection(env,a,options)+await rocketlaneSection(env,a,options)+await floatSection(env,a,options)
  if(section==='imports')body+=await clockifySection(env,a,options)

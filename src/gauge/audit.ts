@@ -67,7 +67,7 @@ export async function verifyAudit(env: Bindings, checkpoint?: { seq: number; has
 }
 
 export interface AuditQuery { kind?: string | null; recordId?: string | null; actor?: string | null; action?: string | null; text?: string | null; from?: string | null; to?: string | null }
-const decisions = /:(approve|return|decline|withdraw|correct|reopen|adjust|close|cancel|revoke|limit|assign|apply|convert|undo)\b|^grant$|^apikey:|^import:/
+const decisions = /:(approve|return|decline|withdraw|correct|reopen|adjust|close|cancel|revoke|limit|assign|apply|convert|undo)\b|^grant$|^reportfeed:grant$|^apikey:|^import:/
 const referenceKeys = ['reviewId','method','status','notice','source', 'sourceId', 'sourceIdentity', 'externalId', 'importJobId', 'provenance', 'results', 'result', 'receiver', 'proposalId', 'opportunityId', 'correctsPacketId']
 const policyKeys = ['policyId', 'policyRevision', 'policy', 'reviewAboveMinor', 'approvalPolicyId', 'approvalPolicyRevision', 'rules', 'ruleVersion']
 const pick = (value: Value | null, keys: string[]) => value ? Object.fromEntries(keys.filter(k => value[k] !== undefined && value[k] !== null).map(k => [k, value[k]])) : {}
@@ -83,7 +83,7 @@ async function present(env: Bindings, a: Actor, r: AuditRow, names: Map<string, 
  const approval = internalApproval ?? (result.approvedBy && result.approvedBy !== previous?.approvedBy ? { by: result.approvedBy, byName: names.get(result.approvedBy) ?? null, at: result.approvedAt ?? null } : null)
  return {
   seq: r.seq, at: new Date(r.at).toISOString(), atMs: r.at, actor: { id: r.actor, name: names.get(r.actor) ?? (r.actor.startsWith('key:') ? `API key ${r.actor.slice(4)}` : null), role: r.role ?? (r.action.startsWith('import:') || r.action==='stripe:webhook' ? 'import job' : null), personId: r.person_id },
-  automated: r.role === 'agent' || r.actor.startsWith('key:') || r.action.startsWith('import:') || r.action==='stripe:webhook',
+  automated: r.role === 'agent' || r.actor.startsWith('key:') || r.action.startsWith('import:') || r.action==='stripe:webhook' || r.action==='reportfeed:read',
   action: r.action, decision: decisions.test(r.action), kind: r.kind, recordId: r.record_id, previousRevision: r.previous_revision, revision: r.revision,
   previous, result, changes: changed(previous, result), approval, policy: pick(result, policyKeys), requestKey: r.request_key,
   references: { ...pick(result, referenceKeys), ...(r.reference ? { importEffect: r.reference } : {}) }, hash: r.hash,

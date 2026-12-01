@@ -1349,7 +1349,7 @@ own request key plus the grant's returned `id` and `revision`, or revoke it in
 
 `GET /api/gauge/v1/saved-reports/:id/feed` requires the feed credential in the
 `Authorization: Bearer <credential>` header. It returns `version`, report
-metadata, the source fingerprint and the same `table` as the on-screen saved
+metadata, a fingerprint of the returned report metadata and table, and the same `table` as the on-screen saved
 report. The table contains `headers`, `formulas`, `rows` and the overlap warning.
 Rows contain calculated cohort totals, exact minor units and seconds, separate
 currency buckets and JSON `null` for unknown values. Use the saved definition
@@ -1359,7 +1359,10 @@ Each poll recomputes the permitted table for the author. The grant covers one
 report revision and stops when revoked, when that revision changes or when the
 issuer or author's captured authority changes. Current project access and both
 current and original custom-field visibility apply on every poll. Responses are
-non-cacheable, and business archives exclude feed credentials.
+non-cacheable. Repeating a grant or revoke with the same request key returns its
+original acknowledgement. Only the first successful grant shows the credential.
+The business audit records grants, successful polls and revocations. Business
+archives carry those audit entries and exclude feed credential records.
 
 ## Invoice collection assumptions
 

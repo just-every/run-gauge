@@ -16,6 +16,7 @@ export async function portability(source,{verifyRestored}={}){
   assert(expected[0].tables.some(t=>t.name==='g_files'&&t.count>0));assert(expected[0].tables.some(t=>t.name==='ik_jobs'&&t.count>0));assert(!expected[0].tables.some(t=>t.name==='oa_sessions'))
   assert((await proxy.env.DB.prepare('SELECT COUNT(*) n FROM g_api_keys').first()).n>0);assert(!expected[0].tables.some(t=>t.name==='g_api_keys'),'utilization keys never leave');assert(expected[0].tables.some(t=>t.name==='g_api_key_audit'&&t.count>0),'key audit history travels')
   assert((await proxy.env.DB.prepare('SELECT COUNT(*) n FROM g_app_keys').first()).n>0);assert(!expected[0].tables.some(t=>t.name==='g_app_keys'),'app credentials never leave')
+  assert((await proxy.env.DB.prepare('SELECT COUNT(*) n FROM g_saved_report_feeds').first()).n>0);assert(!expected[0].tables.some(t=>t.name==='g_saved_report_feeds'),'feed credential records never leave')
   await service.exports.abort(id)
   const occupied=await service.imports.create(expected[0]);for(const part of expected.filter(r=>r.kind==='part'))await service.imports.uploadPart(occupied,part.index,part);await assert.rejects(()=>service.imports.finalize(occupied,{contentHash:expected.at(-1).contentHash,archiveHash:expected.at(-1).archiveHash}),/destination|empty|occupied/);await service.imports.abort(occupied)
  }finally{await proxy.dispose()}

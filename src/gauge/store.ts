@@ -15,7 +15,7 @@ export async function actor(env: Bindings, session: Session): Promise<Actor> {
 export function authority(a: Actor, privileged = false):{sql:string;params:any[]} {
  if(a.savedFeed)return {
   sql:`EXISTS(SELECT 1 FROM g_saved_report_feeds f
-   JOIN g_savedReports r ON r.id=f.report_id AND r.revision=f.report_revision
+   JOIN g_savedReports r ON r.id=f.report_id AND r.revision=f.report_revision AND json_extract(r.data,'$.createdBy')=f.operator_id
    JOIN oa_operators issuer ON issuer.id=f.issued_by AND issuer.status='active' AND issuer.role='owner' AND issuer.version=f.issuer_version
    JOIN oa_operators o ON o.id=f.operator_id AND o.status='active' AND o.version=f.operator_version
    LEFT JOIN g_grants g ON g.operator_id=o.id AND g.enabled=1

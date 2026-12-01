@@ -761,6 +761,27 @@ without installation release authority or message replay. After restore,
 again with id/revision and a reason; it sends nothing. Verified provider-signature intake and mailbox-delivery readback are described below.
 
 
+### Signed scope delivery plans
+
+For one fixed-fee phase with one payment and no expense lines, the owner can
+include `statementOfWork: {}` in `commercial:prepare`. An optional
+`statementOfWork.retainerFeeMinor` adds a competing retainer clause for the
+same delivery in the calendar month when work starts. The proposal requires
+signature verification. The statement of work is included in both the exact
+proposal fingerprint and Gauge's original PDF.
+
+After client acceptance, the estimate page shows the signed excerpts, proposed
+staffing, fee budget and billing trigger for each interpretation. The assigned
+lead and a separate owner or finance operator each submit
+`proposal:review-signed-scope` with the estimate `id` and `revision`, a
+`resolution` of `milestone` or `retainer`, the displayed plan `digest`, a
+`reason` and the current `reviewRevision` when replacing their prior review.
+The finance conversion submits that digest as `scopeDigest` to
+`estimate:convert`. It creates one engagement with open staffing requests,
+draft budget terms and the selected billing plan. The milestone choice
+prepares a draft milestone. The retainer choice retains the covered dates,
+service and period-start fee in the plan for separate native setup.
+
 ### Provider custody and durable jobs
 
 Only the owner with a native email-confirmed browser session can use these

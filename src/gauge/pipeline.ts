@@ -1,3 +1,4 @@
+import { hasSignedScope } from './commercial-proposals'
 import { projectBillingData } from './consolidated-billing'
 import type { Bindings } from '../auth.server'
 import { liveInvoices } from './invoice-standing'
@@ -25,6 +26,7 @@ export async function opportunityCommand(env: Bindings, a: Actor, tx: Transactio
  need(input.stage !== 'lost' || probability === 0, 'Lost work has 0% probability')
  const engagementId = input.engagementId || null
  if (engagementId) {
+  if (previous && previous.value.engagementId !== engagementId) need(!await hasSignedScope(env,tx,previous.id), 'Use signed scope review on the accepted estimate to link this opportunity', 409)
   need(input.stage === 'won', 'Only won work links to signed delivery')
   const engagement = await access(env, a, text(engagementId, 'Engagement'), true)
   need(engagement.value.clientId === client.id, 'Opportunity and engagement must have the same client')

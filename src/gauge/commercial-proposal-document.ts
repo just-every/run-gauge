@@ -21,6 +21,7 @@ export interface CommercialProposalInput {
  expiry:string
  signatureRequired:boolean
  paymentSchedule:CommercialProposalPayment[]
+ statementOfWork?: { retainerFeeMinor?: number }
 }
 interface CustomerPhase {
  key:string;name:string;service:string;mode:'fixed'|'hourly';from:string;to:string
@@ -43,6 +44,11 @@ export interface CommercialProposalDocument {
  readonly from:string
  readonly to:string
  readonly expiry:string
+ readonly statementOfWork?: Readonly<{
+  roles: readonly string[]
+  milestone: Readonly<Required<CommercialProposalPayment>>
+  retainer?: Readonly<{ start: string; end: string; service: string; feeMinor: number }>
+ }>
  readonly signatureRequired:boolean
  readonly currency:string
  readonly effortSeconds:number
@@ -110,7 +116,24 @@ export async function commercialProposalDocument(estimate:Row,input:CommercialPr
  })
  need(sum(paymentSchedule.map(p=>p.amountMinor))===totalMinor,'Scheduled payments must equal the exact estimate total')
  need(paymentSchedule.every((p,i)=>!i||p.due>=paymentSchedule[i-1].due),'List scheduled payments in due-date order')
- const document=freeze<CommercialProposalDocument>({schema:'gauge-commercial-proposal-v1',notice:'Proposal for client review',agencyName:text(input.agencyName,'Agency name',200),title:text(input.title,'Proposal title',200),estimate:{id:text(estimate.id,'Estimate ID',200),revision:text(estimate.revision,'Estimate revision',200),number:integer(v.number,'Estimate version',1),name:text(v.name,'Estimate name',200)},recipient:{name:text(input.recipientName,'Reported recipient name',200),contact:text(input.recipientContact,'Reported recipient contact',500)},scope:text(input.scope,'Scope',10000),deliverables:items(input.deliverables,'Deliverables'),exclusions:items(input.exclusions,'Exclusions'),from,to,expiry:day(input.expiry,'proposal expiry'),signatureRequired:input.signatureRequired,currency,effortSeconds,feeMinor,expenseMinor,totalMinor,pricing:{baseMinor,contingencyBasisPoints,contingencyMinor:grossMinor-baseMinor,discountBasisPoints,discountMinor},phases,lines,paymentSchedule})
+ let statementOfWork: CommercialProposalDocument['statementOfWork']
+ if(input.statementOfWork!==undefined){
+  need(input.statementOfWork && typeof input.statementOfWork==='object' && !Array.isArray(input.statementOfWork),'Provide structured statement of work terms')
+  need(input.signatureRequired,'The statement of work must be included in the verified signature')
+  need(phases.length===1 && phases[0].mode==='fixed' && lines.every(l=>l.kind!=='expense') && totalMinor>0 && paymentSchedule.length===1,
+   'Signed delivery planning requires one fixed-fee phase, one payment and no expense lines')
+  need(paymentSchedule[0].due>=to,'The milestone payment must be due on or after the planned delivery date')
+  const roles=v.lines.map((line:Value,index:number)=>`${text(line.role,'Delivery role',200)} · ${lines[index].name} · ${lines[index].effortSeconds} seconds`)
+  const retainerFee=input.statementOfWork.retainerFeeMinor
+  const start=from.slice(0,7)+'-01',last=new Date(start+'T00:00:00Z')
+  last.setUTCMonth(last.getUTCMonth()+1,0)
+  const end=last.toISOString().slice(0,10)
+  if(retainerFee!==undefined)need(to<=end,'The work must fit within the single signed retainer month')
+  statementOfWork={roles,milestone:paymentSchedule[0],...(retainerFee===undefined?{}:{retainer:{
+   start,end,service:phases[0].service,feeMinor:integer(retainerFee,'Retainer fee',1,Number.MAX_SAFE_INTEGER),
+  }})}
+ }
+ const document=freeze<CommercialProposalDocument>({schema:'gauge-commercial-proposal-v1',notice:'Proposal for client review',agencyName:text(input.agencyName,'Agency name',200),title:text(input.title,'Proposal title',200),estimate:{id:text(estimate.id,'Estimate ID',200),revision:text(estimate.revision,'Estimate revision',200),number:integer(v.number,'Estimate version',1),name:text(v.name,'Estimate name',200)},recipient:{name:text(input.recipientName,'Reported recipient name',200),contact:text(input.recipientContact,'Reported recipient contact',500)},scope:text(input.scope,'Scope',10000),deliverables:items(input.deliverables,'Deliverables'),exclusions:items(input.exclusions,'Exclusions'),from,to,expiry:day(input.expiry,'proposal expiry'),signatureRequired:input.signatureRequired,currency,effortSeconds,feeMinor,expenseMinor,totalMinor,pricing:{baseMinor,contingencyBasisPoints,contingencyMinor:grossMinor-baseMinor,discountBasisPoints,discountMinor},phases,lines,paymentSchedule,...(statementOfWork?{statementOfWork}:{})})
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonicalJson(document)))
  const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')
  return Object.freeze({document,fingerprint})

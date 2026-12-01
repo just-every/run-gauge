@@ -1,3 +1,4 @@
+import { scopeReviewType } from './signed-scope'
 import { vendorCosts } from './vendor-commitments'
 import { resourceData } from './resource-manager'
 import type { Bindings } from '../auth.server'
@@ -46,6 +47,19 @@ export function redact(a: Actor, k: Kind, value: Value): Value {
  if(['fxRates','invoiceSettings','invoiceAccess','invoiceViews'].includes(k)&&!finance(a))return {}
  if(k==='agencyProfiles'){if(a.role==='owner')return value;if(!finance(a))return {};const {einReference,...profile}=value;return profile}
  if(k==='commercialEvents'&&a.role!=='owner'&&String(value.type).startsWith('signature-'))return {}
+ if(a.role==='lead'&&k==='commercialProposals'){
+  const {document,fingerprint,estimateId,estimateRootId,opportunityId,number,status}=value
+  return {document,fingerprint,estimateId,estimateRootId,opportunityId,number,status}
+ }
+ if(a.role==='lead'&&k==='commercialEvents'){
+  const {type,proposalId,proposalRevision}=value
+  if(type===scopeReviewType){
+   const {reviewRole,resolution,digest,reason}=value
+   return {type,proposalId,proposalRevision,reviewRole,resolution,digest,reason}
+  }
+  const {fingerprint,signatureEvidenceId}=value
+  return {type,proposalId,proposalRevision,fingerprint,signatureEvidenceId}
+ }
  if(k==='estimates')return estimatePublic(a,value)
  if(k==='customFields'&&!canField(a,{id:'',revision:'',value}))return {}
  value=visibleCustom(a,k,value)
@@ -85,8 +99,15 @@ export async function visible(env: Bindings,a: Actor,favoritePersonId?:string) {
  data.invoiceSettings=finance(a)?data.invoiceSettings:[];data.fxRates=finance(a)?data.fxRates:[];data.agencyProfiles=finance(a)?data.agencyProfiles.map(r=>({...r,value:redact(a,'agencyProfiles',r.value)})):[]
  data.opportunities = data.opportunities.filter(r => finance(a) || (a.role === 'lead' && r.value.ownerId === a.personId))
  for(const k of ['providerConnections','providerUses','providerJobs','providerSyncs','providerFollowups','githubRepos','githubEvidence','githubEffects','githubFollowups','paymentLinks','processorPayments','processorEvents','stripeAccounts'] as const)data[k]=a.role==='owner'?data[k]:[]
- data.commercialProposals=finance(a)?data.commercialProposals:[];data.commercialEvents=finance(a)?data.commercialEvents.filter(r=>a.role==='owner'||!String(r.value.type).startsWith('signature-')):[]
- const opportunityIds=new Set(data.opportunities.map(r=>r.id));data.estimates=data.estimates.filter(r=>finance(a)||opportunityIds.has(r.value.opportunityId));data.estimateApprovals=finance(a)?data.estimateApprovals:[];data.estimateConversions=data.estimateConversions.filter(r=>finance(a)||opportunityIds.has(r.value.opportunityId))
+ const opportunityIds=new Set(data.opportunities.map(r=>r.id))
+ if(finance(a))data.commercialEvents=data.commercialEvents.filter(r=>a.role==='owner'||!String(r.value.type).startsWith('signature-'))
+ else {
+  const latest=new Map(data.commercialProposals.filter(p=>opportunityIds.has(p.value.opportunityId)).map(p=>[p.value.estimateRootId,p]))
+  data.commercialProposals=[...latest.values()].filter(p=>p.value.document.statementOfWork)
+  const proposalIds=new Set(data.commercialProposals.map(p=>p.id))
+  data.commercialEvents=data.commercialEvents.filter(r=>proposalIds.has(r.value.proposalId)&&(r.value.type===scopeReviewType||r.value.type==='accepted'))
+ }
+ data.estimates=data.estimates.filter(r=>finance(a)||opportunityIds.has(r.value.opportunityId));data.estimateApprovals=finance(a)?data.estimateApprovals:[];data.estimateConversions=data.estimateConversions.filter(r=>finance(a)||opportunityIds.has(r.value.opportunityId))
  // Agents use their own closed purpose projection; ordinary visibility follows person and finance rights.
  if(a.role==='agent'){const scoped=agentData(a,data);await fence(env,a);return scoped}
  const today=workDate(Date.now(),a.timezone),delegatedIds=new Set(data.engagements.filter(e=>data.timeDelegations.some(d=>activeDelegation(d,e,a,today))).map(e=>e.id))

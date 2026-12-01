@@ -5,6 +5,7 @@ import fontUrl from './assets/proposal-font.ttf?inline'
 import { sha256 } from '../modules/import-kit/src/d1/index'
 import { proposalMoney,type CommercialProposalDocument } from './commercial-proposal-document'
 import { need } from './model'
+import { scopeBillingClauses } from './signed-scope'
 
 /** Customer-only deterministic original. These exact bytes, not a user-attested
  * rendering, must be the original retained by the signature provider. */
@@ -43,6 +44,11 @@ export async function nativeProposalPdf(d:CommercialProposalDocument,number:numb
  for(const item of d.lines){paragraph(item.name+' | '+item.service+' | '+item.kind);paragraph((item.kind==='expense'?item.quantity+' units at '+money(item.baseMinor/item.quantity):hours(item.effortSeconds)+' at '+money(item.billRateMinor!)+' per hour')+' | Customer amount '+money(item.amountMinor))}
  paragraph('Price summary',13);paragraph('Subtotal '+money(d.pricing.baseMinor));paragraph('Contingency '+(d.pricing.contingencyBasisPoints/100).toFixed(2)+'% | '+money(d.pricing.contingencyMinor));paragraph('Discount '+(d.pricing.discountBasisPoints/100).toFixed(2)+'% | '+money(d.pricing.discountMinor));paragraph('Fees '+money(d.feeMinor)+' | Expense allowance '+money(d.expenseMinor));paragraph('Total '+money(d.totalMinor)+' | '+hours(d.effortSeconds),13)
  paragraph('Payment schedule',13);for(const payment of d.paymentSchedule)paragraph(payment.name+' | Due '+payment.due+' | '+money(payment.amountMinor))
+ if(d.statementOfWork){
+  paragraph('Statement of work',13)
+  d.statementOfWork.roles.forEach((role,index)=>paragraph('Role '+(index+1)+' | '+role))
+  for(const clause of scopeBillingClauses(d))paragraph(clause.quote)
+ }
  paragraph('Review and acceptance',13);paragraph(d.signatureRequired?'Provider signature evidence and a deliberate exact-version client response are required.':'Client acceptance is recorded separately.')
  paragraph('Complete proposal fingerprint: '+fingerprint,8)
  pdf.getPages().forEach((p,i)=>p.drawText('Gauge | Proposal '+number+' | Page '+(i+1)+' of '+pdf.getPageCount(),{x:48,y:30,size:8,font}))

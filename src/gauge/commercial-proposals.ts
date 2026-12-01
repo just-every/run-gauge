@@ -47,6 +47,8 @@ export async function commercialCommand(env:Bindings,a:Actor,tx:Transaction,acti
   const versions=(await all(env,'commercialProposals')).filter(r=>r.value.estimateRootId===estimate.value.rootId),previous=versions.at(-1)
   tx.guard("(SELECT COUNT(*) FROM g_commercialProposals WHERE json_extract(data,'$.estimateRootId')=?)=?",estimate.value.rootId,versions.length)
   if(previous)need(input.previousId===previous.id,'Revise the latest proposal version',409)
+  need(input.statementOfWork!==undefined||!versions.some(p=>p.value.document.statementOfWork&&p.value.releasedAt),
+   'Keep a statement of work in revisions of a released signed scope',409)
   const {document,fingerprint}=await commercialProposalDocument(estimate,input as unknown as CommercialProposalInput),id=uuid()
   need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(document.recipient.contact),'Use the invited recipient email address')
   need(document.expiry>=workDate(Date.now(),a.timezone),'Expiry must be today or later')
@@ -99,13 +101,34 @@ export async function commercialCommand(env:Bindings,a:Actor,tx:Transaction,acti
  }
  return null
 }
+/** Ordinary opportunity conversion cannot bypass the signed estimate carrier. */
+export async function hasSignedScope(env:Bindings,tx:Transaction,opportunityId:string) {
+ const proposals=(await all(env,'commercialProposals')).filter(p=>p.value.opportunityId===opportunityId)
+ tx.guard("(SELECT COUNT(*) FROM g_commercialProposals WHERE json_extract(data,'$.opportunityId')=?)=?",opportunityId,proposals.length)
+ return !!proposals.at(-1)?.value.document.statementOfWork ||
+  proposals.some(p=>p.value.document.statementOfWork && p.value.releasedAt)
+}
+
 /** A client-link decision is the primary carrier; offline attestations remain distinct. */
 export async function acceptedCommercial(env:Bindings,tx:Transaction,estimate:Row){
  const proposals=(await all(env,'commercialProposals')).filter(p=>p.value.estimateRootId===estimate.value.rootId)
- const latest=proposals.at(-1);if(!latest||latest.value.estimateId!==estimate.id||latest.value.status!=='released')return null
- const decision=(await all(env,'commercialEvents')).find(e=>e.value.proposalId===latest.id&&e.value.type==='accepted'&&e.value.fingerprint===latest.value.fingerprint)
+ tx.guard("(SELECT COUNT(*) FROM g_commercialProposals WHERE json_extract(data,'$.estimateRootId')=?)=?",estimate.value.rootId,proposals.length)
+ const latest=proposals.at(-1)
+ if(!latest||latest.value.estimateId!==estimate.id||latest.value.estimateRevision!==estimate.revision||latest.value.status!=='released')return null
+ const decision=(await all(env,'commercialEvents')).find(e=>e.value.proposalId===latest.id&&e.value.proposalRevision===latest.revision&&e.value.estimateId===estimate.id&&e.value.type==='accepted'&&e.value.fingerprint===latest.value.fingerprint)
  if(!decision)return null
  tx.observe('commercialProposals',latest);tx.observe('commercialEvents',decision)
- tx.guard("(SELECT COUNT(*) FROM g_commercialProposals WHERE json_extract(data,'$.estimateRootId')=?)=?",estimate.value.rootId,proposals.length)
  return {proposal:latest,decision,notice:`Accepted through client link by ${decision.value.name} (${decision.value.contact}); proposal version ${latest.value.number}`}
+}
+
+export async function verifiedScopeSignature(env:Bindings,tx:Transaction,proposal:Row,decision:Row){
+ const id=decision.value.signatureEvidenceId
+ need(id,'The statement of work needs verified signature evidence',409)
+ const evidence=await get(env,'commercialEvents',id),v=evidence.value
+ need(v.type==='signature-evidence'&&v.status==='verified'&&v.proposalId===proposal.id&&
+  v.proposalRevision===proposal.revision&&v.fingerprint===proposal.value.fingerprint&&
+  !!v.originalSha256&&v.originalSha256===proposal.value.nativeOriginal?.sha256&&v.artifacts?.signed?.sha256,
+  'The statement of work needs verified signature evidence for this exact proposal',409)
+ tx.observe('commercialEvents',evidence)
+ return {id:evidence.id,revision:evidence.revision,signedSha256:v.artifacts.signed.sha256}
 }

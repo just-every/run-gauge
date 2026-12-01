@@ -1,6 +1,8 @@
+import { acceptedCommercial, verifiedScopeSignature } from './commercial-proposals'
+import { scopePlan, scopeReviews, scopeReviewType } from './signed-scope'
 import type { Bindings } from '../auth.server'
 import { type Value, type Row, need, text, integer, money, date, zone, flag } from './model'
-import { type Actor, Transaction, finance, access, get } from './store'
+import { type Actor, Transaction, finance, access, get, all } from './store'
 import { catalog } from './catalog'
 import { timeCommand } from './time'
 import { assertAdHocTime } from './retainer-eligibility'
@@ -92,8 +94,46 @@ async function effect(env: Bindings, a: Actor, tx: Transaction, p: Row, input: V
  return { kind: 'budgets', row: (await catalog(env, a, tx, 'save:budgets', { engagementId: v.engagementId, mode: x.mode, amountMinor: x.amountMinor, effortSeconds: x.effortSeconds, roundingSeconds: x.roundingSeconds, reason: x.brief }))! }
 }
 
+async function reviewSignedScope(env: Bindings, a: Actor, tx: Transaction, input: Value) {
+ const financeReviewer = finance(a)
+ need(a.session.kind === 'native' && (financeReviewer || a.role === 'lead'), 'Signed scope requires the assigned lead or finance', 403)
+ const estimate = await get(env, 'estimates', text(input.id, 'Estimate'))
+ const opportunity = await get(env, 'opportunities', estimate.value.opportunityId)
+ need(financeReviewer || (a.personId === estimate.value.leadId && a.personId === opportunity.value.ownerId),
+  'Only the assigned lead reviews this signed scope', 403)
+ need(estimate.revision === input.revision && opportunity.revision === estimate.value.opportunityRevision && !opportunity.value.engagementId,
+  'Estimate or opportunity changed; review the current version', 409)
+ tx.observe('estimates', estimate)
+ tx.observe('opportunities', opportunity)
+ const versions = (await all(env, 'estimates')).filter(r=>r.value.rootId===estimate.value.rootId)
+ need(versions.at(-1)?.id===estimate.id, 'A newer estimate version needs fresh acceptance and scope review', 409)
+ tx.guard("(SELECT COUNT(*) FROM g_estimates WHERE json_extract(data,'$.rootId')=?)=?", estimate.value.rootId, versions.length)
+ const accepted = await acceptedCommercial(env, tx, estimate)
+ need(accepted?.proposal.value.document.statementOfWork, 'Accept the current proposal with its signed statement of work first', 409)
+ await verifiedScopeSignature(env, tx, accepted.proposal, accepted.decision)
+ need(estimate.value.feasibility.every((f: Value) => f.complete && !f.late), 'Resolve staffing capacity and dates in a fresh estimate before review', 409)
+ const resolution = input.resolution
+ need(resolution === 'milestone' || resolution === 'retainer', 'Choose a billing interpretation')
+ const plan = scopePlan(estimate, accepted.proposal, accepted.decision, resolution)
+ need(input.digest === plan.digest, 'Review the exact signed scope and draft plan first', 409)
+ const reviewRole = financeReviewer ? 'finance' : 'lead'
+ const reviews = await scopeReviews(env, plan)
+ const previous = reviews.find(r => r.value.reviewRole === reviewRole)
+ need((input.reviewRevision || null) === (previous?.revision ?? null), 'This review changed; reload the current plan', 409)
+ tx.guard("(SELECT COUNT(*) FROM g_commercialEvents WHERE json_extract(data,'$.type')=? AND json_extract(data,'$.proposalId')=? AND json_extract(data,'$.proposalRevision')=? AND json_extract(data,'$.reviewRole')=?)=?",
+  scopeReviewType, plan.proposalId, plan.proposalRevision, reviewRole, previous ? 1 : 0)
+ return tx.record('commercialEvents', {
+  type: scopeReviewType, reviewRole, resolution, digest: plan.digest, proposalId: plan.proposalId,
+  proposalRevision: plan.proposalRevision, estimateId: estimate.id, opportunityId: opportunity.id,
+  operatorId: a.session.operator.id, operatorVersion: a.session.operator.version,
+  actorRole: a.role, grantVersion: a.grantVersion, personId: a.personId,
+  reason: text(input.reason, 'Review reason'), at: Date.now(),
+ }, previous)
+}
+
 export async function proposalCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value): Promise<Row | null> {
  if (!action.startsWith('proposal:')) return null
+ if (action === 'proposal:review-signed-scope') return reviewSignedScope(env, a, tx, input)
  if (action === 'proposal:prepare') {
   need(a.role === 'agent', 'Proposals are prepared by an agent grant; people act directly', 403)
   const kind = text(input.kind, 'Proposal kind'); need((proposalKinds as readonly string[]).includes(kind), 'Choose time, staffing, billing or change-order')

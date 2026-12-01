@@ -1,3 +1,4 @@
+import { hasSignedScope } from './commercial-proposals'
 import type { Bindings } from '../auth.server'
 import { type Row, type Value, need, text, sum } from './model'
 import { type Actor, Transaction, finance, get } from './store'
@@ -15,6 +16,7 @@ export async function conversionCommand(env: Bindings, a: Actor, tx: Transaction
  const opportunity = await get(env, 'opportunities', text(input.id, 'Opportunity')), o = opportunity.value
  if (o.engagementId) return get(env, 'engagements', o.engagementId)
  need(opportunity.revision === input.revision, 'Opportunity changed; reload before converting', 409)
+ need(!await hasSignedScope(env,tx,opportunity.id), 'Use signed scope review on the accepted estimate to convert this opportunity', 409)
  need(o.stage === 'won', 'Only won work converts to an engagement', 409)
  need(o.currency === a.currency, 'Currency differs; no implicit FX')
  const client = await get(env, 'clients', o.clientId), lead = await get(env, 'people', o.ownerId)

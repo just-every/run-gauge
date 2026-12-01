@@ -91,12 +91,12 @@ try{
  const history=await(await request(`/api/gauge/history/specialistHandoffs/${handoff.id}`,owner)).json();assert(history.history.some(r=>r.value.status==='awaiting-result'&&!r.value.result))
  await expensePolicyJourney(h,page)
  await revenueScheduleJourney(h,page)
- await phaseRevenueJourney(h,page)
+ await phaseRevenueJourney(h,page,expense.id)
  await clientRoleJourney(h,browser)
  console.log('PASS BOUNDARY-001: exact approved labor/expense/revenue input export, unknown and signed reconciliation, real test-receiver acceptance/rejection, honest labels, immutable results, replay and scoped privacy')
 }finally{await browser?.close();if(receiver)await new Promise(resolve=>receiver.close(resolve));await h.dispose()}
 
-async function phaseRevenueJourney(h,page){
+async function phaseRevenueJourney(h,page,expenseId){
  const {cmd,owner,request,state}=h, timezone='America/New_York'
  const lead=await cmd('save:people',{name:'Phase delivery lead',timezone})
  const reviewer=await h.invite('phase-journal-finance'),staff=await h.invite('phase-journal-staff'),accountant=await h.invite('phase-journal-accountant')
@@ -178,13 +178,36 @@ async function phaseRevenueJourney(h,page){
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Phase journals fit '+width)
  }
 
- const handoffInput={recipient:'Phase accountant',purpose:'accounting',reason:'Reviewed both phase balances',sources:[delivered,buildBefore].map(r=>({kind:'revenueRecognitions',id:r.id,revision:r.revision}))}
- const handoff=await cmd('handoff:prepare',handoffInput,reviewer.cookie),downloadPath='/api/gauge/handoffs/'+handoff.id
+ const handoffSection=page.locator('#specialist-handoffs')
+ const handoffForm=handoffSection.locator('form').filter({has:page.locator('[name=action][value="handoff:prepare"]')})
+ await handoffForm.getByLabel('Accountant or payroll recipient').fill('Phase accountant')
+ await handoffForm.getByLabel('Specialist purpose').selectOption('accounting')
+ await handoffForm.getByLabel('Preparation and approval reason').fill('Reviewed both phase balances and approved expenses')
+ const expense=(await state()).data.expenses.find(r=>r.id===expenseId)
+ for(const source of [delivered,buildBefore,expense]){
+  const kind=source===expense?'expenses':'revenueRecognitions'
+  const checkbox=handoffForm.getByRole('checkbox',{name:source===expense?/^Expense · /:source===delivered?/Research phase · Service delivery/:/Build phase · Invoice reconciliation/})
+   .and(handoffForm.locator(`[name=handoffSources][value*='${source.id}']`))
+  assert.deepEqual(JSON.parse(await checkbox.getAttribute('value')),{kind,id:source.id,revision:source.revision})
+  await checkbox.check()
+ }
+ await handoffForm.getByRole('button',{name:'Prepare approved inputs'}).click()
+ const handoff=(await state()).data.specialistHandoffs.find(r=>r.value.recipient==='Phase accountant')
+ const downloadPath='/api/gauge/handoffs/'+handoff.id
+ const financeDownload=await request(downloadPath,reviewer.cookie),financeBytes=await financeDownload.text()
  const download=await request(downloadPath,accountant.cookie)
  assert.equal(download.status,200)
  const bytes=await download.text(),exported=JSON.parse(execFileSync('python3',['-c','import csv,json,sys; print(json.dumps(list(csv.DictReader(sys.stdin))))'],{input:bytes,encoding:'utf8'}))
- assert.equal(download.headers.get('x-gauge-artifact-sha256'),createHash('sha256').update(bytes).digest('hex'))
- const details=exported.map(line=>JSON.parse(line.details))
+ const artifactHash=createHash('sha256').update(bytes).digest('hex')
+ assert.equal(download.headers.get('x-gauge-artifact-sha256'),artifactHash)
+ assert.equal(download.headers.get('x-gauge-artifact-view'),'accountant')
+ assert.equal(download.headers.get('x-gauge-source-artifact-sha256'),handoff.value.artifactHash)
+ assert.notEqual(artifactHash,handoff.value.artifactHash)
+ assert.equal(financeBytes,handoff.value.artifact)
+ assert.equal(exported.length,3)
+ assert(!Object.hasOwn(JSON.parse(exported.find(line=>line.category==='expense').details),'financeReviewNote'))
+ const details=exported.filter(line=>line.category==='recognition').map(line=>JSON.parse(line.details))
+  .sort((a,b)=>b.phaseKey.localeCompare(a.phaseKey))
  assert.deepEqual(details.map(v=>[v.phaseKey,v.phaseName,v.balances]),[
   ['research','Research phase',delivered.value.balances],['build','Build phase',buildBefore.value.balances],
  ])
@@ -193,6 +216,21 @@ async function phaseRevenueJourney(h,page){
   assert.deepEqual(detail.sources,[{kind:'invoices',id:issued.id,revision:issued.revision}])
   assert.equal(detail.journal.reduce((total,line)=>total+line.debitMinor-line.creditMinor,0),0)
  }
+ const result={handoffId:handoff.id,artifactHash,lines:exported.map(line=>({id:line.id,currency:line.currency,
+  amountMinor:Number(line.amountMinor),durationSeconds:null,...(line.sourceId===buildBefore.id?{status:'rejected',reason:'Confirm the opening balance'}:{status:'accepted'})}))}
+ const handoffRevision={id:handoff.id,revision:handoff.revision}
+ await cmd('handoff:record-result',{...handoffRevision,result:{...result,artifactHash:'0'.repeat(64)}},reviewer.cookie,409)
+ await cmd('handoff:record-result',{...handoffRevision,result},accountant.cookie,403)
+ const resultForm=handoffSection.locator('article').filter({hasText:'Phase accountant'}).locator('form').filter({has:page.locator('[name=action][value="handoff:record-result"]')})
+ await resultForm.locator('[name=file]').setInputFiles({name:'phase-receiver.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(result))})
+ await resultForm.getByRole('button',{name:'Record result',exact:true}).click()
+ const recorded=(await state()).data.specialistHandoffs.find(r=>r.id===handoff.id)
+ assert.equal(recorded.value.result.artifactHash,artifactHash)
+ assert.deepEqual(JSON.parse(recorded.value.result.original),result)
+ assert.equal(recorded.value.result.acceptedTotals.find(t=>t.category==='recognition').amountMinor,2001)
+ assert.equal(recorded.value.result.rejectedTotals.find(t=>t.category==='recognition').amountMinor,0)
+ assert.deepEqual(recorded.value.lines,handoff.value.lines,'Reconciliation preserves every exported field')
+ assert.equal(await(await request(downloadPath,reviewer.cookie)).text(),financeBytes)
  await cmd('revenue:approve',{...buildDraft,reason:'Independent monthly sequence for Build'},reviewer.cookie)
  assert.equal((await lookup(buildDraft.id)).value.balances.recognizedMinor,1)
  await cmd('revenue:prepare',journal('build',{journalType:'correction',date:'2026-11-01',sourceId:delivered.id,sourceRevision:delivered.revision,correctedAmountMinor:2000}),reviewer.cookie,409)

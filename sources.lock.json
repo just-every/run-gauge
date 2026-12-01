@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "089e565d609e52f1f33292ae6dfaeaf366c4dc592feac7f9ec1963c0aa4b0e27",
+      "sha256": "fbcdf992e7739a6bd0522de6e0e80d655857826d2424d6f484e9e86b87f43fa4",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "938483110b2e4a266049f38fea0ac27ffeb0f70f6a80f0faadf860dedfa8ef76",
+      "sha256": "bedbb10957726470efd2c2ea2e9d4ad12e9952b81ffe55ef83a2fa40f0c915bd",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "8916130d9d05bfbff295ce097ce18ec0570c7e2b9d7bee141085cc22c00acdac",
+      "sha256": "f4890cf6e034e42558ae8926327d770e1cc08248c85979657438e5689a4aff65",
       "executable": false
     },
     "DEMO.md": {
@@ -534,7 +534,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "0039d85d4038e56872ee0983ff2d09245c6e4417926753dcea04856315498d1c",
       "executable": false
     },
     "docs/engagements.md": {
@@ -2334,7 +2334,7 @@
       "executable": false
     },
     "src/gauge/specialist-handoff.ts": {
-      "sha256": "46880e01d9893e4d4765d37c899491d9223228a9cfc8afe5af6677342940e212",
+      "sha256": "5aeb2a466fadd2a55bb24cf8d779c66cabf6184e5afd7b970acfcbb77c2c17ba",
       "executable": false
     },
     "src/gauge/store.ts": {
@@ -2686,7 +2686,7 @@
       "executable": false
     },
     "src/gauge/ui-specialist-handoff.ts": {
-      "sha256": "d714a5ade0caf69b78965449991637cfa07443cfa23e591b72b76e888e2a50f2",
+      "sha256": "3f2e4d0da84b8a3db8e2d49b0e5c1fe260a34dab1469112d10d1d7ca013f6d10",
       "executable": false
     },
     "src/gauge/ui-stripe.ts": {
@@ -4686,7 +4686,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "868ebbcae01c09cf8330e208e6d08b320e9a09c640b75caed3ada0a0f695f261",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -4750,7 +4750,7 @@
       "executable": false
     },
     "tests/gauge-handoffs.mjs": {
-      "sha256": "0fbbdfd80ac82d8c74808784c821d3d7c77735aa45082f38a6b0b4894364158f",
+      "sha256": "4335b956e6f477732e89fb18e8cee266d9bce4cc2ecacf259ccc216ae881e100",
       "executable": false
     },
     "tests/gauge-harness.mjs": {

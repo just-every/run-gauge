@@ -106,6 +106,14 @@ function handoffCsv(id:string,lines:HandoffLine[]) {
   ...lines.map(l=>[id,l.id,l.category,l.sourceKind,l.sourceId,l.sourceRevision,l.engagementId,l.personId,l.date,l.currency,l.amountMinor,l.amountMinor!==null,l.durationSeconds,l.approvedBy,l.approvedAt,canonicalJson(l.details),handoffNotice])])
 }
 
+function accountantArtifact(row:Row) {
+ if(row.value.purpose!=='accounting')return null
+ const lines=accountantProjection(row.value.lines as HandoffLine[])
+ if(canonicalJson(lines)===canonicalJson(row.value.lines))return null
+ const bytes=handoffCsv(row.id,lines)
+ return {bytes,hash:sha256(bytes)}
+}
+
 function sealHandoff(a:Actor,tx:Transaction,handoffId:string,recipient:string,purpose:string,reason:string,snapshots:Value[],lines:HandoffLine[],extra:Value={}){
  const id=handoffId,approvedAt=Date.now(),controlTotals=totals(lines)
  const artifact=handoffCsv(id,lines)
@@ -150,7 +158,10 @@ export async function specialistHandoffCommand(env:Bindings,a:Actor,tx:Transacti
  need(row.value.status==='awaiting-result'&&!row.value.result,'Receiver result is immutable; it has already been recorded',409)
  need(sha256(row.value.artifact)===row.value.artifactHash,'Stored handoff artifact failed integrity verification',409)
  const {result,original}=await readResult(input)
- need(result.handoffId===row.id&&result.artifactHash===row.value.artifactHash,'Receiver result refers to another handoff or artifact',409)
+ need(result.handoffId===row.id&&typeof result.artifactHash==='string'&&
+  (result.artifactHash===row.value.artifactHash||result.artifactHash===accountantArtifact(row)?.hash),
+  'Receiver result refers to another handoff or artifact',409)
+ // The accountant view redacts details only. Both views reconcile the same exact line identities and quantities.
  const expected=new Map<string,HandoffLine>(row.value.lines.map((l:HandoffLine)=>[l.id,l]))
  need(Array.isArray(result.lines)&&result.lines.length===expected.size,'Receiver result must account for every exported line')
  const seen=new Set<string>(),accepted:HandoffLine[]=[],rejected:HandoffLine[]=[]
@@ -168,7 +179,7 @@ export async function specialistHandoffCommand(env:Bindings,a:Actor,tx:Transacti
   return {id,status:line.status,reason,...(source.category==='reimbursement'?{quantity:source.details.quantity,unit:source.details.unit}:{}),currency:source.currency,amountMinor:source.amountMinor,durationSeconds:source.durationSeconds}
  })
  return tx.record(handoffKind,{...row.value,status:rejected.length?'recorded-with-rejections':'recorded-accepted',
-  result:{handoffId:row.id,artifactHash:row.value.artifactHash,lines:outcomes,original,originalHash:sha256(original),
+  result:{handoffId:row.id,artifactHash:result.artifactHash,lines:outcomes,original,originalHash:sha256(original),
    recordedBy:a.session.operator.id,recordedAt:Date.now(),verification:'user-recorded',notice:receiverNotice,acceptedCount:accepted.length,rejectedCount:rejected.length,
    acceptedTotals:totals(accepted),rejectedTotals:totals(rejected)}},row,undefined,action)
 }
@@ -179,12 +190,10 @@ export async function handoffDownload(env:Bindings,a:Actor,id:string):Promise<Re
  const row=await get(env,handoffKind,text(id,'Handoff ID'))
  need(a.role!=='accountant'||row.value.purpose==='accounting','Accountants cannot download payroll inputs',403)
  need(sha256(row.value.artifact)===row.value.artifactHash,'Stored handoff artifact failed integrity verification',409)
- // Accountant views retain reviewed amounts and exact source identities while finance keeps the original bytes.
- const projectedLines=a.role==='accountant'?accountantProjection(row.value.lines):row.value.lines
- const accountantView=a.role==='accountant'&&canonicalJson(projectedLines)!==canonicalJson(row.value.lines)
- const artifact=accountantView?handoffCsv(row.id,projectedLines):row.value.artifact
+ const accountantView=a.role==='accountant'?accountantArtifact(row):null
+ const artifact=accountantView?.bytes??row.value.artifact
  await fence(env,a)
  return new Response(artifact,{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="gauge-handoff-${row.id}${accountantView?'-accountant':''}.csv"`,
-  'cache-control':'no-store','x-content-type-options':'nosniff','x-gauge-artifact-sha256':accountantView?sha256(artifact):row.value.artifactHash,
+  'cache-control':'no-store','x-content-type-options':'nosniff','x-gauge-artifact-sha256':accountantView?.hash??row.value.artifactHash,
   ...(accountantView?{'x-gauge-artifact-view':'accountant','x-gauge-source-artifact-sha256':row.value.artifactHash}:{})}})
 }

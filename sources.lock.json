@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f07ae361b35d340eed61f05e0f9ac5e16f979e4477066344960d5739dd9a6665",
+      "sha256": "590e0940ecf764713bec1952098e0000ce64aa6e29e532d54c744ed01d906d9d",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "d2416bba6ad3d3971fcf2b9a0bda20be520ee4d049fd873b57d38972a87e220f",
+      "sha256": "dc47a93437676ff14b7f357465ace87611ff179e2439eb58df55a82d1080d2ac",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9b5f68e2a17dc03faa6d17bd7f0c0c3bdbab0c3db08b48edef7f6e61b5eb24b7",
+      "sha256": "a5318a68a30508906dbfd6334917b8b21a1ab9ed63a7832dcc7e688d31dbc61d",
       "executable": false
     },
     "DEMO.md": {
@@ -971,7 +971,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "48d7f0b01442e243b988e82ec0c07708081b1cf51f52c8e23b8453aaed18e26b",
+      "sha256": "9824e179e222eebbee4af04ef96c798dc161785b5c0f5367ba1b4c9c453a3413",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1099,7 +1099,7 @@
       "executable": false
     },
     "public/move-in.html": {
-      "sha256": "df75cbc2ea3ef35ee919032c0bea40d3cbc7c178340ebb47b68a301cb2ba69fd",
+      "sha256": "f6febaf1c57a50782771f9c819dc82e38f145da6d0821363899a78c05dd84fa2",
       "executable": false
     },
     "public/rer-theme.css": {

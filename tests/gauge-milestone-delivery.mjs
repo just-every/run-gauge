@@ -790,8 +790,115 @@ export async function clientPortalJourney(h,browser,{lead,worker,manager,staff,f
  const renewed=await cmd('client:invite-project',invite)
  await h.db.prepare('UPDATE g_client_portal_authority SET expires_at=0 WHERE id=?').bind(renewed.id).run()
  assert.equal((await request(path,alice.cookie)).status,403)
+ await deliveryNotificationJourney(h,browser,{project:await make('Design delivery notices'),alice,bob,manager})
  await cmd('grant',{operatorId:bob.id,personId:worker.id,role:'staff',enabled:true})
  assert.equal((await request(`/api/gauge/client-projects/${other.id}`,bob.cookie)).status,403,'An acquired internal grant ends client projection access')
  assert.deepEqual(await projects(bob.cookie),[])
  console.log('PASS CLIENT-001 scoped project: selected burn and unknown values, current and original field visibility and ISO currencies, nonzero rollover and linked corrections and value parity, authority-free restore, two-client refusal, revocation, expiry and 1440/390')
+}
+
+async function deliveryNotificationJourney(h,browser,{project,alice,bob,manager}){
+ const {cmd,request,post,state}=h
+ const contact='synthetic-gauge-91401@example.test'
+ const invite={engagementId:project.id,contact,reason:'Sponsor can review design handovers'}
+ const name='Editable design package'
+ const milestone=await cmd('save:milestones',{engagementId:project.id,name,due:'2026-10-01',amountMinor:10000})
+ const deliver=(row,reason)=>cmd('milestone:deliver',{...row,date:'2026-10-01',reason},manager.cookie)
+ const current=async()=>(await state()).data.milestones.find(r=>r.id===milestone.id)
+ const description='The design package includes the editable illustrations.'
+ const release={...await deliver(milestone,'Delivered internal design package'),contact,description,reason:'Sponsor review requested',notifyInPortal:'yes'}
+ const notifications=async cookie=>{
+  const response=await request('/api/gauge/client-projects',cookie)
+  assert.equal(response.status,200)
+  return (await response.json()).notifications
+ }
+ const projectReviews=async()=>{
+  const response=await request('/api/gauge/client-projects/'+project.id,alice.cookie)
+  assert.equal(response.status,200)
+  return (await response.json()).milestones.find(m=>m.id===milestone.id).reviews
+ }
+ const outbound=h.providerRequests.length
+ await cmd('milestone:release-review',release,h.owner,409)
+ await cmd('client:invite-project',{...invite,clientRole:'collaborator'})
+ await cmd('milestone:release-review',release,h.owner,409)
+ const invitation=await cmd('client:invite-project',invite)
+ await cmd('milestone:release-review',{...release,contact:'synthetic-gauge-91402@example.test'},h.owner,409)
+ await cmd('milestone:release-review',release,manager.cookie,403)
+ assert.deepEqual(await notifications(alice.cookie),[],'A delivery record and denied release attempts post no notice')
+ await cmd('milestone:release-review',{...release,notifyInPortal:'no'})
+ assert.deepEqual(await notifications(alice.cookie),[],'An ordinary release posts no notice')
+
+ const context=await browser.newContext({ignoreHTTPSErrors:true}),page=await context.newPage()
+ const login=async cookie=>{await context.clearCookies();await context.addCookies(cookie.split('; ').map(part=>{const i=part.indexOf('=');return {name:part.slice(0,i),value:part.slice(i+1),url:h.origin}}))}
+ const noticeRegion=page.getByRole('region',{name:'Delivery notifications'})
+ try{
+  await login(h.owner)
+  await page.goto(h.origin+`/app/engagements?edit=${project.id}`)
+  const form=page.locator('form').filter({has:page.locator('[name=action][value="milestone:release-review"]')})
+  const option=form.getByLabel('Notify in the client portal')
+  assert.equal(await option.isChecked(),false,'Portal posting requires an explicit choice')
+  await form.getByLabel('Confirmed recipient email').fill(contact)
+  await form.getByLabel('Client delivery description').fill(description)
+  await form.getByLabel('Client review authorization reason').fill(release.reason)
+  await option.check()
+  const key=await form.locator('[name=key]').inputValue()
+  await form.getByRole('button',{name:'Release client review',exact:true}).click()
+  assert.equal(await page.getByRole('heading',{name:'Delivery notice posted'}).count(),1)
+  assert.equal(await page.getByLabel('Review key (shown once)').count(),0)
+  const published=await current(),review=published.value.delivery.clientReviews.at(-1)
+  const {entries}=await(await request('/api/gauge/audit?kind=milestones',h.owner)).json()
+  const audit=entries.find(entry=>entry.requestKey===key)
+  assert.equal(audit.action,'milestone:release-review')
+  assert.equal(audit.revision,published.revision)
+  assert.equal(audit.result.delivery.clientReviews.at(-1).portalInvitationId,invitation.id)
+  const href=`/app/client-milestones/${milestone.id}/${review.id}?portal=1`
+  const api=`/api/gauge/client-milestones/${milestone.id}/${review.id}`
+  assert.deepEqual(await notifications(alice.cookie),[{milestoneId:milestone.id,reviewId:review.id,deliveryId:published.value.delivery.currentDeliveryId,name,date:'2026-10-01',href,projectName:'Design delivery notices'}])
+  assert.deepEqual(await notifications(bob.cookie),[],'Another client’s account sees no notification')
+  assert.equal((await request(api,bob.cookie)).status,403)
+  const denied=await request(href,bob.cookie)
+  assert.equal(denied.status,403)
+  assert(!(await denied.text()).includes(description))
+  const opened=await request(api,alice.cookie)
+  assert.equal(opened.status,200)
+  assert.equal((await opened.json()).deliveryId,published.value.delivery.currentDeliveryId)
+  await login(alice.cookie)
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:1000})
+   await page.goto(h.origin+'/app/client-projects')
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Delivery notifications fit ${width}`)
+   const link=noticeRegion.getByRole('link',{name:`Review ${name}`,exact:true})
+   assert.equal(await link.getAttribute('href'),href)
+   await link.click()
+   assert.equal(await page.getByText(description,{exact:true}).count(),1)
+  }
+
+  const row=await deliver(published,'Replacement package delivered')
+  assert.deepEqual(await notifications(alice.cookie),[],'Superseding the delivery clears its notice')
+  assert.deepEqual(await projectReviews(),[],'All links to the superseded delivery leave the project')
+  assert.equal((await request(api,alice.cookie)).status,403)
+  assert.equal((await page.goto(h.origin+href)).status(),403,'A saved superseded notice is refused by the page')
+  const replacement={key:randomUUID(),action:'milestone:release-review',id:row.id,revision:row.revision,contact,description:'Replacement files are ready.',reason:'Review the replacement package',notifyInPortal:'yes'}
+  const posted=await post('/api/gauge/command',replacement,h.owner)
+  assert.equal(posted.status,200)
+  const receipt=await posted.json()
+  assert.equal(Object.hasOwn(receipt,'token'),false)
+  assert.deepEqual(await (await post('/api/gauge/command',replacement,h.owner)).json(),receipt)
+  await cmd('milestone:release-review',{...replacement,description:'Changed content'},h.owner,409)
+  const notices=await notifications(alice.cookie)
+  assert.equal(notices.length,1,'Replay produces one notice for the replacement delivery')
+  assert.notEqual(notices[0].deliveryId,review.deliveryId)
+  assert.notEqual(notices[0].href,href)
+
+  const revoked=await cmd('client:revoke-project',{...invitation,reason:'End sponsor access'})
+  assert.deepEqual(await notifications(alice.cookie),[],'Revocation clears the pending notice')
+  assert.equal((await request(notices[0].href,alice.cookie)).status,403)
+  const renewed=await cmd('client:renew-project',{...revoked,reason:'Renew project viewing access'})
+  await cmd('client:configure-role',{...renewed,clientRole:'sponsor',reviewEnabled:'yes',reason:'Enable reviews for fresh releases'})
+  assert.deepEqual(await notifications(alice.cookie),[],'Renewal after revocation does not revive old notices')
+  assert.equal((await request(notices[0].href,alice.cookie)).status,403)
+  assert.deepEqual(await projectReviews(),[])
+  assert.equal(h.providerRequests.length,outbound,'Portal posting and access make no provider request')
+ }finally{await context.close()}
+ console.log('PASS CLIENT-004 in-app notices: explicit owner posting, exact delivery links at 1440/390, replay, supersession, revocation and cross-client refusal')
 }

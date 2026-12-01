@@ -3,6 +3,7 @@ import { operatorAuth, type Bindings } from '../auth.server'
 import { type Actor, type Transaction, actor, fence, get } from './store'
 import { type Value, type Row, need, text, integer, uuid, Fault } from './model'
 import { command } from './commands'
+import { observeDeliveryNoticeInvitation } from './milestone-delivery'
 
 /** The owner releases only the client description of one exact delivery. */
 export async function milestoneReviewCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<(Row&{shownOnceToken?:string})|null> {
@@ -31,11 +32,13 @@ export async function milestoneReviewCommand(env:Bindings,a:Actor,tx:Transaction
   need(recipient,'Invite the recipient and have them confirm their native email first',409)
   need(!await env.DB.prepare('SELECT 1 FROM g_grants WHERE operator_id=? AND enabled=1').bind(recipient.id).first(),'An internal grant cannot receive client review authority',409)
   tx.guard("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=? AND status='active' AND role='member') AND NOT EXISTS(SELECT 1 FROM g_grants WHERE operator_id=? AND enabled=1)",recipient.id,contact,recipient.id)
-  token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
+  need(input.notifyInPortal===undefined||['yes','no'].includes(input.notifyInPortal),'Choose whether to notify in the portal')
+  const portalInvitationId=input.notifyInPortal==='yes'?await observeDeliveryNoticeInvitation(env,tx,row.value.engagementId,recipient.id,contact):null
+  if(!portalInvitationId)token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
   const id=uuid(),expiresAt=Date.now()+integer(input.days??7,'Review duration',1,30)*86400000
-  const review={id,deliveryId:delivery.id,contact,recipientId:recipient.id,ownerId:a.session.operator.id,releasedAt:Date.now(),expiresAt,reason,description:text(input.description,'Client delivery description'),name:delivery.snapshot.name,date:delivery.date}
+  const review={id,deliveryId:delivery.id,contact,recipientId:recipient.id,ownerId:a.session.operator.id,releasedAt:Date.now(),expiresAt,reason,description:text(input.description,'Client delivery description'),name:delivery.snapshot.name,date:delivery.date,...(portalInvitationId?{portalInvitationId}:{})}
   d.clientReviews=[...(d.clientReviews??[]),review]
-  tx.sql('INSERT INTO g_milestone_review_authority(review_id,milestone_id,delivery_id,recipient_id,contact,owner_id,expires_at,token_hash) VALUES(?,?,?,?,?,?,?,?)',id,row.id,delivery.id,recipient.id,contact,a.session.operator.id,expiresAt,sha256(token))
+  tx.sql('INSERT INTO g_milestone_review_authority(review_id,milestone_id,delivery_id,recipient_id,contact,owner_id,expires_at,token_hash,portal_invitation_id) VALUES(?,?,?,?,?,?,?,?,?)',id,row.id,delivery.id,recipient.id,contact,a.session.operator.id,expiresAt,token?sha256(token):null,portalInvitationId)
  }
  const saved=await tx.record('milestones',{...row.value,delivery:d},row,undefined,action)
  return {...saved,...(token?{shownOnceToken:token}:{})}

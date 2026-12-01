@@ -16,9 +16,15 @@ export async function clientDeliveryResponse(request:Request,env:Bindings):Promi
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   need(['GET','POST'].includes(request.method),'Use GET or POST',405)
   const api=new URL(`/api/gauge/client-milestones/${match[1]}/${match[2]}`,url)
+  const portalLink=url.searchParams.get('portal')==='1'
   const session=request.method==='GET'?await operatorAuth(env).getSession(request):null
   const hasPortal=session?await env.DB.prepare("SELECT 1 FROM g_client_portal_authority c JOIN g_milestones m ON c.engagement_id=json_extract(m.data,'$.engagementId') WHERE m.id=? AND c.recipient_id=?").bind(match[1],session.operator.id).first():null
-  const portalRead=hasPortal?await milestoneClientResponse(new Request(api,{headers:{cookie:request.headers.get('cookie')??''}}),env):null
+  const portalRead=(hasPortal||request.method==='GET'&&portalLink)?await milestoneClientResponse(new Request(api,{headers:{cookie:request.headers.get('cookie')??''}}),env):null
+  if(portalLink&&portalRead&&!portalRead.ok){
+   delegated=true
+   const link=portalRead.status===401?`<p><a href="/signin?returnTo=${encodeURIComponent(url.pathname+url.search)}">Sign in with your invited email</a></p>`:'<p><a href="/app/client-projects">Return to client projects</a></p>'
+   return clientDeliveryPage(`<section class="g-card" role="alert"><h2>Delivery unavailable</h2>${link}</section>`,portalRead.status)
+  }
   if(request.method==='GET'&&!portalRead?.ok)return clientDeliveryPage(`<section class="g-card"><h2>Open your delivery</h2><p>Sign in with the email invited by the agency, then enter the review key shared with you. <a href="/signin?returnTo=${encodeURIComponent(url.pathname)}">Sign in</a></p><form method="post" class="g-form">${input('token','Review key','','password')}<button class="g-btn g-btn--primary">Open delivery</button></form></section>`)
   need(request.method==='GET'||request.headers.get('origin')===env.AUTH_ORIGIN&&request.headers.get('sec-fetch-site')!=='cross-site','Invalid origin',403)
   const reader=request.body?.getReader(),chunks:Uint8Array[]=[];let size=0

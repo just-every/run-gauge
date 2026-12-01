@@ -38,14 +38,17 @@ import { appKeyCommand, appKeyRequest } from './app-keys'
 import { apiKeyCommand, utilizationKeyRead, revokePresentedKey } from './api-keys'
 import { auditSearch, auditExport, auditVerify, type AuditQuery } from './audit'
 import { auditPage } from './ui-audit'
-import { clientSearchRead } from './clients'
+import { clientDirectoryCsv, clientSearchRead } from './clients'
+import { brandStyles, brandStylesPath } from './branding'
 // The page an /app/action form belongs to: its result (or refusal) shows there.
 const sectionFor=(action:string)=>(action.startsWith('learning:')||action.startsWith('recovery:'))?'review':action==='expense:rate'?'access':action.startsWith('kantataAdopt:')?'imports':action.startsWith('kantata:')?'imports':action.startsWith('case:')?'review':action.startsWith('privacy:')||action.startsWith('provider:')||action.startsWith('providerJob:')||action.startsWith('github:')?'access':action.startsWith('field:import')?'imports':action==='field:define'?'access':action==='saved:save'?'review':action.startsWith('period:')?'review':action==='calendar:change'||action.startsWith('leave:')||action.startsWith('staffing:')||action.startsWith('resource:')||action==='save:resourceRequests'?'capacity':action.startsWith('proposal:')||action==='analyst:capture'?'review':action.startsWith('import:')?'imports':action.startsWith('cap:')||action.startsWith('fixed:')||action.startsWith('invoice:')||action.startsWith('stripe:')||action.startsWith('payment:')||action.startsWith('receipt:')||action.startsWith('packet:')||action.startsWith('handoff:')?'billing':action.startsWith('expense:')?'expenses':action.startsWith('time:')||action.startsWith('timer:')?'time':action==='grant'||action==='invite'||action==='agency:profile'||action==='fx:approve'||action.startsWith('approval:')||/^(?:api|app)key:/.test(action)?'access':action==='save:rates'||action.startsWith('rate:')?'rates':['save:calendars','save:leave','save:staffing'].includes(action)?'capacity':'engagements'
 const auditQuery=(url:URL):AuditQuery=>Object.fromEntries(['kind','recordId','actor','action','text','from','to'].map(k=>[k,url.searchParams.get(k)||null]))
 function customOptions(url:URL,a:Actor){const parse=(name:string,defaultValue:any)=>{const raw=url.searchParams.get(name);if(!raw)return defaultValue;try{return JSON.parse(raw)}catch{need(false,'Use valid custom report filters')}};return {customGroup:url.searchParams.get('customGroup'),customFilters:{...parse('customFilters',{}),...customFilters(a,Object.fromEntries([...url.searchParams].filter(([k,v])=>k.startsWith('filter:')&&v.trim()).map(([k,v])=>[k.slice(7),v])),undefined,true)},customMeasures:url.searchParams.has('customMeasure')?url.searchParams.getAll('customMeasure'):parse('customMeasures',[]),...(url.searchParams.get('customProfitGroup')?{portfolioGroup:'custom:'+url.searchParams.get('customProfitGroup')}:{})}}
 const headers={'cache-control':'no-store','referrer-policy':'strict-origin','x-content-type-options':'nosniff','x-robots-tag':'noindex','content-security-policy':"default-src 'self'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
 export async function gaugeResponse(request:Request,original:Bindings):Promise<Response|null> {
- const url=new URL(request.url),path=url.pathname;if(path!=='/api/gauge'&&!path.startsWith('/api/gauge/')&&path!=='/app'&&!path.startsWith('/app/'))return null
+ const url=new URL(request.url),path=url.pathname
+ if(path===brandStylesPath)return brandStyles(request)
+ if(path!=='/api/gauge'&&!path.startsWith('/api/gauge/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  if(path.startsWith('/app/client-intake/')||path.startsWith('/api/gauge/intake-files/'))return intakeResponse(request,runtimeBindings(original))
  if(path==='/api/gauge/stripe/webhook')return stripeWebhook(request,runtimeBindings(original))
  if(path==='/app/client-projects'||path==='/api/gauge/client-projects'||path.startsWith('/app/client-projects/')||path.startsWith('/api/gauge/client-projects/'))return clientPortalResponse(request,runtimeBindings(original))
@@ -64,7 +67,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
  const vendorFileRoute=path.match(/^\/api\/gauge\/vendor-files\/([^/%]+)$/)
  const download=path.match(/^\/api\/gauge\/(files|packets|archives|imports|handoffs|closes)\/([^/%]+)$/)
  const page=path==='/app'?'review':path.match(/^\/app\/(review|engagements|time|expenses|capacity|rates|billing|imports|access)$/)?.[1]
- if((!mutation&&!vendorFileRoute&&!invoiceDocumentRoute&&!historyRoute&&!resourceRoute&&!savedRoute&&!download&&!path.startsWith('/api/gauge/v1/')&&!['/api/gauge/analyst','/api/gauge/accountant','/api/gauge/privacy/journal','/api/gauge/receivables','/api/gauge/receivables.csv','/api/gauge/state','/api/gauge/clients','/api/gauge/report.csv','/api/gauge/rates/explain','/api/gauge/keys/revoke','/api/gauge/audit','/api/gauge/audit/export','/api/gauge/audit/verify','/app/audit'].includes(path)&&!page)||(historyRoute&&!kinds.includes(historyRoute[1] as Kind)))return new Response('Not found',{status:404,headers})
+ if((!mutation&&!vendorFileRoute&&!invoiceDocumentRoute&&!historyRoute&&!resourceRoute&&!savedRoute&&!download&&!path.startsWith('/api/gauge/v1/')&&!['/api/gauge/analyst','/api/gauge/accountant','/api/gauge/privacy/journal','/api/gauge/receivables','/api/gauge/receivables.csv','/api/gauge/state','/api/gauge/clients','/api/gauge/clients.csv','/api/gauge/report.csv','/api/gauge/rates/explain','/api/gauge/keys/revoke','/api/gauge/audit','/api/gauge/audit/export','/api/gauge/audit/verify','/app/audit'].includes(path)&&!page)||(historyRoute&&!kinds.includes(historyRoute[1] as Kind)))return new Response('Not found',{status:404,headers})
  const env=runtimeBindings(original)
  // A refused page form shows its reason on the page it came from; programs keep the JSON answer.
  let refused:{a:Actor,action:string}|undefined
@@ -164,8 +167,11 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   if(download?.[1]==='archives'){need(finance(a),'Finance access required',403);const archive=await get(env,'archives',download[2]);await fence(env,a);return new Response(Buffer.from(archive.value.base64,'base64'),{headers:{...headers,'content-type':archive.value.mediaType==='application/json'?'application/json':'application/octet-stream','content-disposition':archive.value.mediaType==='application/json'?'attachment; filename=forecast-source.json':'attachment; filename=historical-document.pdf'}})}
   if(download?.[1]==='imports')return Response.json((await env.DB.prepare("SELECT 1 FROM ik_jobs WHERE id=? AND destination='gauge-kantata'").bind(download[2]).first())?await kantataCommand(env,a,'kantata:originals',{id:download[2]}):await importCommand(env,a,'import:originals',{id:download[2]}),{headers:{...headers,'content-disposition':`attachment; filename="gauge-import-${download[2]}.json"`}})
   if(path==='/api/gauge/rates/explain'){const q=Object.fromEntries(['personId','engagementId','service','date','taskId','phaseKey'].map(k=>[k,url.searchParams.get(k)??''])) as any;const result=await explainRate(env,a,q);await fence(env,a);return Response.json(result,{headers})}
-  // SETUP-002: finance searches clients by name, PO or external ID.
   if(path==='/api/gauge/clients')return Response.json(await clientSearchRead(env,a,url.searchParams.get('q')),{headers})
+  if(path==='/api/gauge/clients.csv'){
+   const artifact = await clientDirectoryCsv(env,a)
+   return new Response(request.method==='HEAD'?null:artifact,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="gauge-clients.csv"'}})
+  }
   if(path==='/api/gauge/receivables'||path==='/api/gauge/receivables.csv'){
    const report=await receivablesRead(env,a,url.searchParams.get('asOf'),url.searchParams.get('clientId'))
    if(path.endsWith('.csv')){

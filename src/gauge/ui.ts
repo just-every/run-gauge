@@ -30,6 +30,7 @@ import { timeSection } from './ui-time'
 import { boardWindow } from './ui-board'
 import { reportEvidence } from './ui-report-evidence'
 import { acceptanceSummary } from './ui-estimate-attestation'
+import { brand, brandStylesLink } from './branding'
 
 export const tabsFor = (a: Actor) => a.role==='resource-manager'?['capacity']:a.role==='accountant'?['review']:a.role === 'client' ? [] : a.role === 'agent' ? ['review'] : ['review', 'engagements', 'capacity', 'time', 'expenses', ...(finance(a) ? ['billing', 'rates', 'imports'] : []), ...(a.role === 'owner' ? ['access'] : [])]
 const fonts = '<link rel="preload" href="/fonts/mona-sans/mona-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous"><link rel="preload" href="/fonts/source-serif-4/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous"><link rel="stylesheet" href="/fonts/fonts.css">'
@@ -37,7 +38,7 @@ const styles = ['/rer-theme.css', '/gauge.css', '/gauge-shell.css', '/gauge-boar
 
 /** The app document: the rail (the current page marked), the top bar, the agent's strip when something waits, and the page. */
 export function shell(a: Actor, section: string, title: string, body: string, chrome: { today: string; zone: string; notice?: string; currency?: string }) {
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · Gauge</title><link rel="icon" href="/favicon.ico" sizes="16x16 32x32"><link rel="icon" href="/favicon-32.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">${fonts}${styles}</head>`
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · ${e(brand.name)}</title><link rel="icon" href="/favicon.ico" sizes="16x16 32x32"><link rel="icon" href="/favicon-32.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">${fonts}${styles}${brandStylesLink}</head>`
   + `<body class="g-app">${rail(tabsFor(a), section)}<div class="g-work">${topBar(a, chrome.today, chrome.zone)}<main class="g-main">${chrome.notice ?? ''}${body}</main><footer class="g-foot">Owner-run agency operations · ${e(chrome.currency ?? a.currency)} · Billing preparation only</footer></div></body></html>`
 }
 

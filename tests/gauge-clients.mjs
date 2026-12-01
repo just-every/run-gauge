@@ -93,5 +93,32 @@ try {
  assert.match(page, /Matched by PO · 3 projects/); assert.match(page, /Merged: Northwind Studios into Northwind Studio \(Duplicate created at intake\)/)
  const other = await cmd('save:clients', { name: 'Harbor Labs' })
  assert.match(await h.request(`/app/engagements?edit=${other.id}`, owner).then(r => r.text()), /Merge Harbor Labs into another client/)
+
+ // A typed field is available at intake and uses its display label in the list, search and export.
+ const field = await cmd('field:define', {
+  name: 'Service region', scope: 'clients', type: 'single-select', visibility: 'finance-only',
+  options: [{ id: 'route-n', name: 'North district' }, { id: 'route-e', name: '=East district' }],
+  reason: 'Group the active client directory',
+ })
+ const withField = await cmd('save:clients', { name: 'Hilltop Gardens', customFields: { [field.id]: 'route-n' } })
+ await cmd('save:clients', { name: 'Maple Gardens', customFields: { [field.id]: 'route-e' } })
+ assert.deepEqual((await search('north DIST')).clients.map(c => [c.id, c.matches]), [[withField.id, ['customField']]])
+ const directory = await h.request('/app/engagements?clientSearch=north+district', owner).then(r => r.text())
+ assert.match(directory, new RegExp(`<select name="custom:${field.id}"`))
+ assert.match(directory, /data-label="Service region"[^>]*>North district</)
+ assert.match(directory, /Matched by custom field/)
+ assert.match(directory, /href="\/api\/gauge\/clients.csv"/)
+ const download = await request('/api/gauge/clients.csv', owner)
+ assert.equal(download.status, 200)
+ assert.match(download.headers.get('content-disposition'), /attachment/)
+ const artifact = await download.text()
+ assert.match(artifact, /^"Client ID","Client","Service region"\r\n/)
+ assert.ok(artifact.includes(`"${withField.id}","Hilltop Gardens","North district"`))
+ assert.ok(artifact.includes(`"Maple Gardens","'=East district"`))
+ assert.ok(artifact.includes('"Harbor Labs",""'))
+ assert.ok(!artifact.includes('Northwind Studios'))
+ assert.equal((await request('/api/gauge/clients.csv', lead.cookie)).status, 403)
+ assert.equal((await request('/api/gauge/clients.csv')).status, 401)
+ assert.equal((await search('north DIST', lead.cookie, 403)).error, 'Finance access required')
  console.log('SETUP-002 client workspace, search and merge: ok')
 } finally { await h.dispose() }

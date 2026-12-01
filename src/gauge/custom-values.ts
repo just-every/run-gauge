@@ -6,6 +6,23 @@ export const customTypes=['text','number','currency','date','single-select','mul
 export const empty=(v:any)=>v===undefined||v===null||v===''||Array.isArray(v)&&!v.length
 export const canField=(a:Actor,f:Row)=>['owner','finance'].includes(a.role)||f.value.visibility==='everyone'&&['staff','lead','client'].includes(a.role)||f.value.visibility==='lead-finance'&&a.role==='lead'
 export const definitionStamp=(rows:Row[])=>JSON.stringify(rows.map(r=>[r.id,r.revision]).sort((a,b)=>a[0].localeCompare(b[0])))
+export function fieldMoney(minor:number,currency:string) {
+ const format = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+ return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
+}
+
+export function customFieldLabels(field: Row, value: unknown, people: Row[]): string[] {
+ if (empty(value)) return []
+ const definition = field.value
+ return (Array.isArray(value) ? value : [value]).map(item => {
+  if (definition.type === 'person') return people.find(p => p.id === item)?.value.name ?? 'Unavailable person'
+  if (definition.type === 'currency') return fieldMoney(Number(item), definition.currency)
+  if (definition.type === 'single-select' || definition.type === 'multi-select') {
+   return definition.options.find((option: Value) => option.id === item)?.name ?? String(item)
+  }
+  return String(item)
+ })
+}
 export function visibleCustom(a:Actor,scope:string,value:Value):Value {
  if(['owner','finance'].includes(a.role))return value
  const out={...value};for(const key of ['customFields','customFieldVersions','customFieldSources'])if(value[key])out[key]={}

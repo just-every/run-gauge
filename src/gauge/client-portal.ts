@@ -1,3 +1,4 @@
+import { brand } from './branding'
 import { canReadClientChange } from './scope-review'
 import { intakeSection } from './intake'
 import { hours, money } from './ui-format'
@@ -78,7 +79,7 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
    for(const invitation of invitations){const a:Actor={...await actor(env,session),role:'client',clientPortal:{id:invitation.id,revision:invitation.revision}};try{await fence(env,a)}catch{continue}const project=await get(env,'engagements',invitation.engagement_id);actors.push(a);projects.push({id:project.id,name:project.value.name,href:`/app/client-projects/${project.id}`})}
    for(const current of actors)await fence(env,current)
    if(match[1]!=='app')return Response.json({projects},{headers})
-   return clientDeliveryPage(`<section class="g-card"><h2>Your invited projects</h2>${projects.map(p=>`<p><a href="${e(p.href)}">${e(p.name)}</a></p>`).join('')||'<p>No current project invitations.</p>'}</section>`,200,'Client projects')
+   return clientDeliveryPage(`<section class="g-card"><h2>Your invited projects</h2>${brand.clientProjectsIntro ? `<p>${e(brand.clientProjectsIntro)}</p>` : ''}${projects.map(p=>`<p><a href="${e(p.href)}">${e(p.name)}</a></p>`).join('')||'<p>No current project invitations.</p>'}</section>`,200,brand.clientProjectsTitle ?? 'Client projects')
   }
   const grant=await env.DB.prepare('SELECT * FROM g_client_portal_authority WHERE engagement_id=? AND recipient_id=? ORDER BY expires_at DESC LIMIT 1').bind(match[2],session.operator.id).first<any>()
   need(grant,'Project is not invited',403)

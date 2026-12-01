@@ -63,6 +63,20 @@ Keep the same PATH and use the same `npm exec --yes --package="node@$gauge_node"
 prefix for later RER and pnpm commands in that shell. The full verify also needs
 Chromium via `pnpm exec playwright install chromium`.
 
+Use `rer build` for the Worker test build after local setup. This keeps the
+checkout's private runtime settings out of the build output.
+
+If setup claims the owner and then says `Your application is running locally
+failed (Error)`, check the private `.seed/installer/commands-*/install.log`
+for the last completed step. In a Linux container, check whether exited
+`workerd` or `esbuild` children are stuck as zombies under PID 1. RER waits for
+its setup processes to be reaped before it reports success. Use a container
+with an init process (for example, Docker's `--init`). In an existing
+container, run the launch under a child subreaper such as
+`tini -s -- rer dev --foreground`. When using the npm fallback above, place
+`tini -s --` before `npm exec`. Retry in the same checkout to keep the owner
+and local data that setup already saved.
+
 ## Install for a real owner
 
 To install with a real owner mailbox, run the verbs yourself from the runnable
@@ -117,15 +131,17 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+`~/.rer/jobs` (or `RER_JOBS_DIR`) when its job slots are full or available memory
+is at or below the default 2 GiB floor. Slot limits depend on the machine and
+the shared queue's `config.json`. On a one-slot machine, a fresh checkout's
+setup can queue behind another checkout's verify. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (in bytes). After preparation, the long-running
+dev and preview servers have a separate resource check. Dependency installation
+and setup during a fresh launch still use the shared queue.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those

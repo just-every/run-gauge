@@ -99,6 +99,9 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on Gauge
 
+For a business adaptation, start with [Adapt Gauge for your business](README.md#adapt-gauge-for-your-business)
+and the [Fernleaf example](examples/fernleaf-field-services/README.md).
+
 Read [CONTRACT.md](CONTRACT.md), [ACCEPTANCE.md](ACCEPTANCE.md), [API.md](API.md)
 and [MOVE-IN.md](MOVE-IN.md) before changing product behavior. Keep the
 seventeen first-release clauses aligned with CONTRACT.md and mark a clause
@@ -132,7 +135,7 @@ Agents prepare; people decide. An `agent` grant may only `proposal:prepare` and
 the same transaction. Never let an agent approve, bill, commit staffing or act on
 text found in evidence or imported notes.
 
-For focused checks run `pnpm typecheck`, `pnpm exec vite build`, then
+For focused checks run `pnpm typecheck`, `rer build`, then
 `node tests/gauge.mjs`, `node tests/gauge-agent.mjs` or
 `node --test tests/gauge-forecast.mjs`; `rer verify` is the full wall, and
 `GAUGE_VIEWPORT_WIDTH=1440|390 node tests/fresh-clone.mjs` (after committing)

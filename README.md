@@ -38,6 +38,27 @@ Gauge starts with no business records. Local operation uses the real Worker with
 
 The owner holds finance authority. Other operators have no Gauge authority until the owner maps them to a person and role under Access. An agent operator gets the `agent` role and may only prepare proposals; see [API.md](API.md).
 
+## Adapt Gauge for your business
+
+- Set the installation name and six-digit hex colour in `src/branding.json`
+  before local setup. Setup also accepts `APP_NAME` and `PRIMARY_COLOR` in its
+  answers file. The Lobby, sign-in, workspace and shared client page frame use
+  that brand. Optional `clientProjectsTitle` and `clientProjectsIntro` set
+  the heading and introduction of the invited-client project list.
+  Restart or rebuild after editing the file.
+- Define typed fields under **Access → Custom fields** as the owner. Client
+  fields appear in the finance-only client form and list on **Engagements**.
+  **Find a client** searches displayed custom values, including choice labels.
+  **Download all active clients (CSV)** includes the client name, ID and one
+  column per active client field. Leave new fields optional if the business
+  needs to capture them later.
+- Use **Time → Set timesheet policy** to adjust the submission deadline and
+  review rules. The deadline uses the timezone chosen in setup and flags late
+  entries for review.
+
+The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md)
+applies all three changes from an empty installation.
+
 ## Commands
 
 ```sh

@@ -6,10 +6,11 @@ import type { Row, Value } from './model'
 import { currencies } from './agency'
 import { escape as e, input as i, area, check, choices, form, table, open } from './ui-forms'
 import type { Report } from './ui-describe'
-import { searchClients, termsLabel } from './clients'
+import { activeClients, clientCustomFields, searchClients, termsLabel } from './clients'
+import { customFieldLabels } from './custom-values'
 
-/** Clients new work may name; merged duplicates leave every picker. */
-export const activeClients = (rows: Row[]) => rows.filter(r => !r.value.merge)
+export { activeClients } from './clients'
+
 const contactLines = (v: Value) => (v.contacts ?? []).map((c: Value) => [c.role, c.name, c.email ?? '', c.phone ?? ''].join('; ')).join('\n')
 const addressLines = (v: Value) => (v.addresses ?? []).map((x: Value) => [x.purpose, x.line1, x.line2 ?? '', x.city, x.region ?? '', x.postalCode ?? '', x.country].join('; ')).join('\n')
 const list = (values: string[] | undefined) => (values ?? []).join(', ')
@@ -17,19 +18,27 @@ const projects = (d: Report['data'], id: string) => d.engagements.filter(r => r.
 
 export function clientsTable(d: Report['data']) {
  const merged = d.clients.filter(r => r.value.merge)
+ const fields = clientCustomFields(d.customFields)
  return table('Clients', activeClients(d.clients), [
   { label: 'Client', line: 1, cell: r => open('engagements', r, r.value.name) },
   { label: 'Billing currency', line: 2, cell: r => e(r.value.billingCurrency ?? 'Legacy agency currency') },
   { label: 'Payment terms', line: 2, cell: r => e(termsLabel(r.value)) },
   { label: 'Projects', num: true, line: 2, cell: r => String(projects(d, r.id)) },
- ]) + (merged.length ? `<p class="g-note">Merged: ${merged.map(r => `${e(r.value.name)} into ${e(d.clients.find(c => c.id === r.value.merge.into)?.value.name ?? 'another client')} (${e(r.value.merge.reason)})`).join('; ')}</p>` : '')
+  ...fields.map(field => ({
+   label: field.value.name,
+   line: 3 as const,
+   cell: (r: Row) => e(customFieldLabels(field, r.value.customFields?.[field.id], d.people).join(', ') || '—'),
+  })),
+ ]) + '<p><a href="/api/gauge/clients.csv">Download all active clients (CSV)</a></p>'
+  + (merged.length ? `<p class="g-note">Merged: ${merged.map(r => `${e(r.value.name)} into ${e(d.clients.find(c => c.id === r.value.merge.into)?.value.name ?? 'another client')} (${e(r.value.merge.reason)})`).join('; ')}</p>` : '')
 }
 
 export function clientSearchSection(d: Report['data'], query: unknown) {
- const q = typeof query === 'string' ? query.trim() : '', results = q ? searchClients(d.clients, d.engagements, q) : []
- const label: Record<string, string> = { po: 'PO', externalId: 'external ID', tag: 'tag', name: 'name', contact: 'contact' }
+ const fields = clientCustomFields(d.customFields)
+ const q = typeof query === 'string' ? query.trim() : '', results = q ? searchClients(d.clients, d.engagements, q, fields, d.people) : []
+ const label: Record<string, string> = { po: 'PO', externalId: 'external ID', tag: 'tag', name: 'name', contact: 'contact', customField: 'custom field' }
  const found = !q ? '' : results.length ? `<ul class="g-rows">${results.map(r => `<li>${open('engagements', d.clients.find(c => c.id === r.id)!, r.name)}<span class="g-note">Matched by ${e(r.matches.map(m => label[m]).join(', '))} · ${r.engagementIds.length} ${r.engagementIds.length === 1 ? 'project' : 'projects'}</span></li>`).join('')}</ul>` : `<p class="g-empty">No client matches ${e(q)}.</p>`
- return `<section class="g-card" id="client-search"><h2>Find a client</h2><form class="g-form" method="get" action="/app/engagements#client-search">${i('clientSearch', 'Name, PO number or external ID', q)}<div class="g-actions"><button class="g-btn g-btn--secondary">Search</button></div></form>${found}</section>`
+ return `<section class="g-card" id="client-search"><h2>Find a client</h2><form class="g-form" method="get" action="/app/engagements#client-search">${i('clientSearch', fields.length ? 'Name, PO number, external ID or custom value' : 'Name, PO number or external ID', q)}<div class="g-actions"><button class="g-btn g-btn--secondary">Search</button></div></form>${found}</section>`
 }
 
 export function clientForm(row?: Row,custom='',legacyCurrency='USD') {

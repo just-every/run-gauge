@@ -1,7 +1,7 @@
 import { vendorCosts } from './vendor-commitments'
 import type { Bindings } from '../auth.server'
 import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
-import { type Kind,type Row,type Value,need,text,date,workDate,integer,sum } from './model'
+import { type Kind,type Row,type Value,need,text,date,workDate,integer,sum, sourceTimeBillingHeld } from './model'
 import { type Actor,type Transaction,all,get,finance,fence } from './store'
 import { assertIndependentReview } from './approval-policy'
 import { timePolicyCommand } from './time-policy'
@@ -59,7 +59,7 @@ export async function periodPreview(env:Bindings,a:Actor,input:Value,tx?:Transac
  })
  const reserved=new Set(data.packets.filter(p=>p.value.status!=='cancelled').flatMap(p=>p.value.lines.map((l:Value)=>`${l.kind}:${l.sourceId}`))),issued=new Set(data.invoices.filter(i=>i.value.issueDate<=window.to).flatMap(i=>i.value.lines.map((l:Value)=>`${l.kind}:${l.sourceId}`)))
  const caps=capBalances(data)
- const unbilled:Value[]=data.time.filter(t=>t.value.workDate<=window.to&&t.value.status==='approved'&&t.value.billable&&t.value.economics?.mode==='hourly'&&!t.value.source?.billed&&!retainerCovers(data.retainers,t.value)&&!caps.some(c=>c.engagementId===t.value.engagementId)&&!issued.has('time:'+t.id)).map(t=>({kind:'time',id:t.id,revision:t.revision,amountMinor:t.value.economics.billMinor,currency:t.value.economics.currency,reserved:reserved.has('time:'+t.id)}))
+ const unbilled:Value[]=data.time.filter(t=>t.value.workDate<=window.to&&t.value.status==='approved'&&t.value.billable&&t.value.economics?.mode==='hourly'&&!sourceTimeBillingHeld(t.value)&&!retainerCovers(data.retainers,t.value)&&!caps.some(c=>c.engagementId===t.value.engagementId)&&!issued.has('time:'+t.id)).map(t=>({kind:'time',id:t.id,revision:t.revision,amountMinor:t.value.economics.billMinor,currency:t.value.economics.currency,reserved:reserved.has('time:'+t.id)}))
  for(const kind of ['expenses','milestones','retainerCharges','timeSlices'] as const)for(const row of data[kind])if(row.value.status==='approved'&&(kind!=='expenses'||row.value.reimbursable)&&(dated(kind,row)??row.value.date)<=window.to&&!issued.has(kind+':'+row.id))unbilled.push({kind,id:row.id,revision:row.revision,amountMinor:row.value.amountMinor,currency:row.value.currency,reserved:reserved.has(kind+':'+row.id)})
  for(const cap of caps)for(const row of cap.rows)if(row.workDate<=window.to&&row.heldSeconds>0)unbilled.push({kind:'time',id:row.sourceId,revision:row.revision,amountMinor:row.heldMinor,currency:cap.currency,held:true,reason:'Over-cap work; not invoice eligible',durationSeconds:row.heldSeconds})
  for(const fee of retainerFees(data,window.to).filter(f=>f.activeStart<=window.to))if(fee.earnedMinor===null||fee.earnedMinor>0){const charge=data.retainerCharges.find(c=>c.value.periodId===fee.periodId);if(charge&&issued.has('retainerCharges:'+charge.id))continue;if(charge&&unbilled.some(u=>u.kind==='retainerCharges'&&u.id===charge.id))continue;unbilled.push({kind:'retainerPeriods',id:fee.periodId,amountMinor:fee.earnedMinor,currency:fee.currency,reason:'Earned period fee not issued; unknown remains explicit'})}

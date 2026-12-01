@@ -80,7 +80,8 @@ import { fxCommand, consolidate } from './fx-rates'
 export async function command(env:Bindings,a:Actor,action:string,input:Value,draftRetry=0):Promise<any> {
  await fence(env,a)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
- need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond'),'Project recipients may only submit requested intake',403)
+ need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
+ need(!a.clientInvoice||action==='invoice:client-dispute','Invoice access permits only an exact invoice dispute',403)
  need(!a.clientMilestone||action==='milestone:respond','Client review authorizes only an exact delivery response',403)
  need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403)
  need(a.role!=='accountant','Accountants have read-only access',403)

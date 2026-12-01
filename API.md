@@ -1311,6 +1311,38 @@ Owner milestone controls release one exact delivery under the existing `mileston
 ct approved the project invitation policy with riders on 26 October 2026. The project carrier is proved by clientPortalJourney, including exact-delivery decisions, renewable access, current owner-version fences and independent monetary selection. CLIENT-003 and CLIENT-004 retain their separately named work. The native journey now proves selected aggregate burn, permitted custom fields, nonzero retainer rollover, linked corrections and value statements, and full restore with no recipient authority. A fresh matching email remains refused after restore until the new installation owner issues a new invitation; monetary sharing starts off and requires a separate finance choice. The bounded direct-delivery carrier uses the existing ct-approved policy.
 
 
+### Client invoice financials (CLIENT-003)
+
+The Financials section on an invited sponsor’s project lists retained invoices
+explicitly released to that recipient for the same client and project. An exact
+invoice release is the monetary sharing choice for that invoice. Each invoice
+shows its currency, issued total, issued credits, recorded and allocated
+receipts, and outstanding balance. A void has zero outstanding. Unapplied
+client receipts, private references and internal dispute notes remain private.
+
+`GET /api/gauge/client-projects/{engagementId}` returns these summaries in
+`financials` for sponsors. The returned invoice page and PDF links carry the
+project ID and recheck both the invitation and the exact release on each read.
+The separately issued invoice link retains its independent recipient policy.
+
+Submit a dispute through Financials or
+`POST /api/gauge/client-projects/{engagementId}/disputes` with JSON
+`{key, accessId, accessRevision, revision, amountMinor, reason}`, where
+`revision` is the issued invoice revision. The native sponsor session and
+same-origin request are required. Gauge records the dispute on the agency’s
+current date. An invoice can have one open dispute, and the amount must be
+positive and within the outstanding balance when committed. A retry with the
+same key returns its acknowledgement while access is current. Billing shows
+the client submission to finance through its existing dispute review controls.
+The dispute leaves the invoice balance unchanged. Finance can still resolve an
+open dispute on the retained original after voiding it.
+
+Each invoice summary includes `latestClientDispute` for the signed-in sponsor’s
+own submission. It is `null` if they have submitted no dispute for that invoice.
+The summary includes the disputed `amountMinor`, `openedDate`, `status`, and,
+once finance resolves it, the `outcome` and `resolvedDate`. The portal shows
+the same result and keeps finance’s resolution note private.
+
 ### Renewable project invitations
 
 `client:invite-project` accepts either `days` from 1 to 30 or `months` from 1 to 12. Calendar-month access clamps to the final day of the destination month. `client:renew-project` takes the invitation `id`, current `revision`, duration and audited `reason`; only a current native owner renews, without re-entering the recipient. An expired or stopped releasing owner grants no access; renewal binds the current owner and authority version and preserves the expressly selected monetary choices. A changed client relationship requires a fresh invitation.

@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90e78db467d3747767273999c3771f0ec08276f80854792b4a3fd83863f3d002",
+      "sha256": "54bcd4bc1ff21f683687c719a867cf8f7f0fb62d1c7c50a8d55f43ea2048c1b9",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -522,7 +522,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "ad93556f149b4b63daa7a9fb9dd236cae8327dfc9b021c75ce48bb851bf31337",
+      "sha256": "dde249a06dbe0dd3cd6f7141941cafdb03037194b3b3a43ce134ba2e5ca1f2f7",
       "executable": false
     },
     "docs/billing.md": {
@@ -582,7 +582,7 @@
       "executable": false
     },
     "examples/juniper-legal/README.md": {
-      "sha256": "98caf5f71dab93003436287c2e94cfb0d61ba2dc4a007ca95d5bf4a95a4ac9df",
+      "sha256": "ab74fe00241fd54f9694c2cc1806776b0b7d483083cbfbd2971c56b984826413",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -986,7 +986,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "3dd898acbb0ea65b756adfcfdc99ebc3e29c762c34028e1bec3ed2bca30e286a",
+      "sha256": "bf4bfe60ff3ab5f462c34ce9b1fe9a35875126e2c7e136ee4f5198321e09ab84",
       "executable": false
     },
     "package.json": {

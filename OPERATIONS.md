@@ -42,7 +42,7 @@ Local export creates a private archive with an integrity receipt and explicit
 exclusions. Gauge's archive contains every `g_` domain table (records, revision history,
 receipt bytes, billing sources, export receipts, agent proposals) and import-kit
 custody, plus the owner records its adapter declares in
-`scripts/installer/portability-policy.mjs`; Gauge has no background jobs. Sessions and sign-in credentials, historical development mail,
+`scripts/installer/portability-policy.mjs`. Sessions and sign-in credentials, historical development mail,
 bookkeeping, private settings and
 transient runtime state are excluded. Import validates and restores atomically
 into an empty destination; confirmed reset preserves export archives. Run setup

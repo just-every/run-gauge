@@ -4,7 +4,7 @@ Juniper Legal is a fictional 25-lawyer employment firm in Toronto. Its operation
 
 ## Start a separate Juniper checkout
 
-From a clean checkout on your own business branch, install the seed and copy the example's public branding:
+Install the seed in a clean checkout on your own business branch. Copy the example's public branding before setup.
 
 ```sh
 rer install
@@ -15,11 +15,11 @@ rer setup --owner-email owner@juniper-legal.example
 rer dev
 ```
 
-Use your own owner mailbox outside this example. Open the private sign-in link printed by `rer dev`, select **CAD** and **America/Toronto** on **Finish setup**, and confirm the owner. Check **Sign in** in a signed-out tab for the name and forest-green accent. The branding file covers the installed lobby and native sign-in. Commit the public branding and source lock on the business branch so they travel with the edition.
+Use your own owner mailbox outside this example. Open the private sign-in link printed by `rer dev`, select **CAD** and **America/Toronto** on **Finish setup**, and confirm the owner. In a signed-out tab, check the installed lobby for the name and forest-green accent, then check **Sign in** for the name. Commit the public branding and source lock on the business branch so they travel with the edition.
 
 ## Set client-facing invoice wording
 
-Open **Billing → Invoice presentation settings → Agency default**. Juniper uses **Service** for time, **Category** for expenses and turns off **Attach source detail** by default. In **Footer and remittance text**, enter:
+Open **Billing → Invoice presentation settings → Agency default**. Juniper uses **Service** for time, **Category** for expenses and turns off **Attach source detail** by default. Enter the following in **Footer and remittance text**.
 
 > Juniper Legal | Please quote your matter reference with payment. Contact your Juniper Legal file team with billing questions.
 
@@ -41,3 +41,5 @@ For an adjustment to an approved billing packet, an absolute change of CAD 500.0
 ## Back up and upgrade
 
 Follow the [backup and upgrade guide](../../docs/backup-and-restore.md). Keep the committed Juniper branding with the source revision. Use the whole installation archive to preserve the matter field and its values, the approval limit, the invoice defaults and their history. The engagements CSV is for reconciliation. In the restored checkout, sign in, reopen the matter register with the same search, download the CSV, and check the saved invoice wording and CAD review limit.
+
+The rehearsal used a Juniper installation on Gauge commit `2ff289c`. Its archive restored into an empty checkout of this example with three additional migrations. The restored browser session showed the branded lobby, the searched matter and its CSV. The invoice preview still used the saved footer, and the preparer of a CAD 500.01 adjustment still needed a second approver.

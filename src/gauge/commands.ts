@@ -1,4 +1,5 @@
 import { recoveryOutcome } from './recovery-outcomes'
+import { calendarEvidenceCommand } from './calendar-evidence'
 import { vendorCommand } from './vendor-commitments'
 import { lateFeePreview, lateFeeCommand } from './late-fees'
 import { cashAssumptionCommand } from './cash-assumptions'
@@ -142,7 +143,8 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  tx.key=key;tx.action=action
  if(['save:clients','save:people','save:engagements','save:tasks'].includes(action))tx.customWrite={scope:action.slice(5),id:input.id,values:input.customFields}
  if(action==='opportunity:convert')tx.customWrite={scope:'engagements',values:input.customFields}
- const alertInputs=await observeBudgetAlerts(env,tx,action)
+ const budgetAction=action==='calendarEvidence:confirm'?'time:save':action
+ const alertInputs=await observeBudgetAlerts(env,tx,budgetAction)
  let result:Value|null=action.startsWith('privacy:')?await privacyCommand(env,a,tx,action,input):followupProof?await applyProviderFollowup(env,a,tx,input,followupProof):await retainerCommand(env,a,tx,action,input)
  if(!result)result=await vendorCommand(env,a,tx,action,input)
  if(!result)result=await analystCapture(env,a,tx,action,input)
@@ -171,6 +173,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await timePolicyCommand(env,a,tx,action,input)
  if(!result)result=await timesheetCommand(env,a,tx,action,input)
  if(!result)result=await favoriteCommand(env,a,tx,action,input)
+ if(!result)result=await calendarEvidenceCommand(env,a,tx,action,input)
  if(!result)result=await taskCommand(env,a,tx,action,input)
  if(!result)result=await rateCommand(env,a,tx,action,input)
  if(!result)result=await targetCommand(env,a,tx,action,input)
@@ -216,7 +219,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await billingCommand(env,a,tx,action,input)
  if(!result)result=await proposalCommand(env,a,tx,action,input)
  need(result,'Unknown action')
- await recordBudgetAlerts(tx,alertInputs,action,result)
+ await recordBudgetAlerts(tx,alertInputs,budgetAction,result)
  const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true};
  tx.sql('INSERT INTO g_receipts(key,actor,digest,result) VALUES(?,?,?,?)',key,a.session.operator.id,digest,JSON.stringify(acknowledgement))
  try {await tx.commit()}catch(error){const receipt=await replay();if(receipt)return receipt

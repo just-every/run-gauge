@@ -20,19 +20,21 @@ export async function privacyPreview(env:Bindings,a:Actor,input:Value){
  need(exit,'Record the worker exit before previewing erasure',409)
  const today=workDate(Date.now(),a.timezone),files=(await env.DB.prepare('SELECT f.id,f.size,e.data FROM g_files f JOIN g_expenses e ON e.id=f.expense_id WHERE e.person_id=? ORDER BY f.id').bind(person.id).all<any>()).results
  const leave=(await all(env,'leave')).filter(r=>r.value.personId===person.id),favorites=(await all(env,'timeFavorites')).filter(r=>r.value.personId===person.id)
+ const calendarSources=(await env.DB.prepare('SELECT id,revision,created_at FROM g_calendar_evidence WHERE person_id=? ORDER BY id').bind(person.id).all<{id:string;revision:string;created_at:number}>()).results
  const financial={time:(await all(env,'time')).filter(r=>r.value.personId===person.id).length,expenses:(await all(env,'expenses')).filter(r=>r.value.personId===person.id).length,rates:(await all(env,'rates')).filter(r=>r.value.personId===person.id).length}
  const blockers:string[]=[]
  if(!due(exit.value.date,policy.value.personalDays,today))blockers.push('Personal-data retention has not elapsed since exit')
  if(files.some(f=>!due(JSON.parse(f.data).date,policy.value.fileDays,today)))blockers.push('A receipt is still inside file retention')
  if(leave.some(r=>!due(r.value.to,policy.value.evidenceDays,today)))blockers.push('Leave evidence is still inside evidence retention')
+ if(calendarSources.some(r=>!due(workDate(r.created_at,a.timezone),policy.value.evidenceDays,today)))blockers.push('A calendar source is still inside evidence retention')
  if(await env.DB.prepare('SELECT 1 FROM g_grants WHERE person_id=? AND enabled=1').bind(person.id).first())blockers.push('Revoke every Gauge grant for this worker')
  if((await all(env,'engagements')).some(r=>r.value.leadId===person.id))blockers.push('Reassign engagement leadership before erasure')
  if((await all(env,'operationalCases')).some(r=>r.value.ownerId===person.id&&r.value.status!=='closed'))blockers.push('Reassign open operational cases before erasure')
  const transfers=(await env.DB.prepare('SELECT id,kind,phase,completed FROM rer_portability_jobs ORDER BY id').all<any>()).results
- const snapshot={person,policy,exit,files,leave,favorites,financial,today,transfers}
+ const snapshot={person,policy,exit,files,leave,favorites,calendarSources,financial,today,transfers}
  const fingerprint=sha256(canonicalJson(snapshot))
  await fence(env,a)
- return {personId:person.id,personRevision:person.revision,policyId:policy.id,policyRevision:policy.revision,fingerprint,blockers,remove:{transferJobs:transfers.length,receiptFiles:files.length,receiptBytes:files.reduce((n,f)=>n+f.size,0),favorites:favorites.length,leaveNotes:leave.length,profile:true},retain:{...financial,anonymizedAs:anonymized,meaning:`Lawful financial work, amounts, source links and immutable business audit remain on legal hold, attributed to the anonymized profile "${anonymized}". Personal text already inside retained audit payloads, source originals, connected copies and other free text outside this bounded scope are not erased.`},snapshot}
+ return {personId:person.id,personRevision:person.revision,policyId:policy.id,policyRevision:policy.revision,fingerprint,blockers,remove:{transferJobs:transfers.length,receiptFiles:files.length,receiptBytes:files.reduce((n,f)=>n+f.size,0),favorites:favorites.length,calendarSources:calendarSources.length,leaveNotes:leave.length,profile:true},retain:{...financial,anonymizedAs:anonymized,meaning:`Lawful financial work, amounts, source links and immutable business audit remain on legal hold, attributed to the anonymized profile "${anonymized}". Personal text already inside retained audit payloads, source originals, connected copies and other free text outside this bounded scope are not erased.`},snapshot}
 }
 export async function privacyCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value){
  if(!action.startsWith('privacy:'))return null
@@ -60,7 +62,7 @@ export async function privacyCommand(env:Bindings,a:Actor,tx:Transaction,action:
  const p=await privacyPreview(env,a,input)
  need(input.fingerprint===p.fingerprint,'Erasure consequences changed; preview again',409)
  need(!p.blockers.length,p.blockers.join('; '),409)
- const {person,policy,exit,files,leave,favorites,transfers}=p.snapshot
+ const {person,policy,exit,files,leave,favorites,calendarSources,transfers}=p.snapshot
  tx.observe('people',person);tx.observe('retentionPolicies',policy);tx.observe('privacyExits',exit)
  tx.guard('(SELECT COUNT(*) FROM rer_portability_jobs)=?',transfers.length)
  for(const job of transfers)tx.guard('EXISTS(SELECT 1 FROM rer_portability_jobs WHERE id=? AND kind=? AND phase=? AND completed=?)',job.id,job.kind,job.phase,job.completed)
@@ -73,6 +75,9 @@ export async function privacyCommand(env:Bindings,a:Actor,tx:Transaction,action:
  tx.guard("(SELECT COUNT(*) FROM g_timeFavorites WHERE json_extract(data,'$.personId')=?)=?",person.id,favorites.length)
  for(const f of files){tx.guard('EXISTS(SELECT 1 FROM g_expenses e JOIN g_files f ON e.id=f.expense_id WHERE f.id=? AND e.data=?)',f.id,f.data);tx.guard('EXISTS(SELECT 1 FROM g_files WHERE id=? AND size=?)',f.id,f.size);tx.sql('DELETE FROM g_files WHERE id=?',f.id)}
  for(const row of favorites){tx.observe('timeFavorites',row);tx.sql('DELETE FROM g_timeFavorites WHERE id=?',row.id);tx.sql("DELETE FROM g_history WHERE kind='timeFavorites' AND record_id=?",row.id)}
+ tx.guard('(SELECT COUNT(*) FROM g_calendar_evidence WHERE person_id=?)=?',person.id,calendarSources.length)
+ for(const row of calendarSources)tx.guard('EXISTS(SELECT 1 FROM g_calendar_evidence WHERE person_id=? AND id=? AND revision=?)',person.id,row.id,row.revision)
+ tx.sql('DELETE FROM g_calendar_evidence WHERE person_id=?',person.id)
  for(const row of leave){tx.observe('leave',row);tx.sql('UPDATE g_leave SET revision=?,data=? WHERE id=?',uuid(),JSON.stringify({...row.value,note:'Erased private leave',privacyErased:true}),row.id);tx.sql("DELETE FROM g_history WHERE kind='leave' AND record_id=?",row.id)}
  const erasedAt=Date.now(),value={name:anonymized,timezone:'UTC',privacyErased:true,erasedAt}
  tx.sql('UPDATE g_people SET revision=?,data=? WHERE id=?',uuid(),JSON.stringify(value),person.id)

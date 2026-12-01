@@ -49,8 +49,10 @@ function entryTimes(t: Value, zone: string, editing: boolean) {
    ${i('endOffset','End UTC offset (optional)','','text',false)}
   </details>`
 }
+import type { Bindings } from '../auth.server'
+import { calendarInbox } from './calendar-evidence'
 
-export function timeSection(a: Actor, report: Report, options: Value) {
+export async function timeSection(env: Bindings, a: Actor, report: Report, options: Value) {
  const d = report.data, row = d.time.find(r => r.id === options.edit), t = row?.value ?? {}
  const own = finance(a) || t.personId === a.personId, editable = !row || (own && !timerRunning(t) && ['draft', 'returned'].includes(t.status))
  const people = finance(a) ? d.people : d.people.filter(p => p.id === a.personId)
@@ -63,7 +65,7 @@ export function timeSection(a: Actor, report: Report, options: Value) {
  const available = people.filter(person => !running.some(r => r.value.personId === person.id))
  if (!running.length || available.length) forms.push(form('timer:start', 'Start persistent timer', s('engagementId', 'Engagement', d.engagements) + s('personId', 'Person', available, a.personId) + s('taskId', 'Task', d.tasks) + i('service', 'Service', 'Delivery') + i('timezone', 'Work timezone', report.agency.timezone) + area('notes', 'Work notes') + check('billable', 'Billable', reviewSettings(d.timePolicies[0]).serviceBillability.Delivery??true), undefined, 'Save', 'g-card--form'))
  if (running.length) body += running.map(r => runningTimer(a,report,r)).join('') + '<script defer src="/gauge-timer-recovery.js"></script>'
- body += timeReviewSection(report) + timesheetSection(a,report,options) + forms.join('')
+ body += timeReviewSection(report) + timesheetSection(a,report,options,await calendarInbox(env,a)) + forms.join('')
  // Entries waiting for a decision come first, as on Review.
  const recorded = [...d.time.filter(r => r.value.status === 'submitted'), ...d.time.filter(r => r.value.status !== 'submitted')]
  body += table('Recorded work', recorded, [

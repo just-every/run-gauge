@@ -600,6 +600,12 @@
       "name": "0096_gauge_delivery_notices.sql",
       "sha256": "f4ba08792d5777fcfc27ce1a3d9f8ecb6b3c07b981c2d233d3f38be3e8d3914a",
       "sql": "-- Portal notices require the exact installation-local invitation they were posted to.\nALTER TABLE g_milestone_review_authority ADD COLUMN portal_invitation_id TEXT;\nCREATE INDEX g_milestone_review_portal_recipient ON g_milestone_review_authority(recipient_id,portal_invitation_id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0097_gauge_calendar_evidence.sql",
+      "sha256": "931268fe9dfbba2856e2a952cd6750629260d85a4e4ac99c7a06d44cc43ee0ff",
+      "sql": "-- Private inbox content is kept outside the shared record and history projections.\nCREATE TABLE g_calendar_evidence (\n id TEXT PRIMARY KEY, revision TEXT NOT NULL,\n operator_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES g_people(id),\n name TEXT NOT NULL, digest TEXT NOT NULL, created_at INTEGER NOT NULL,\n events TEXT NOT NULL CHECK(json_valid(events)), skipped INTEGER NOT NULL\n);\nCREATE INDEX g_calendar_evidence_person ON g_calendar_evidence(person_id,operator_id,created_at);\nCREATE UNIQUE INDEX g_calendar_evidence_file ON g_calendar_evidence(person_id,operator_id,digest);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -75,7 +75,8 @@ export async function snapshotRates(env: Bindings,tx: Transaction,row: Row) {
  const phase=await phaseFor(env,tx,engagement.id,row.value.phaseKey)
  return freeze(env,tx,row,engagement,{mode:phase?.mode??budgets[0].value.mode,roundingSeconds:budgets[0].value.roundingSeconds,budgetId:budgets[0].id})
 }
-export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value): Promise<Row | {id:string;revision:null} | null> {
+type CalendarSource = {type:'calendar-evidence';sourceId:string;suggestionId:string}
+export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value,source?:CalendarSource): Promise<Row | {id:string;revision:null} | null> {
  if (!['time:save','timer:start','timer:stop','timer:recover','time:submit','time:return','time:approve','time:correct'].includes(action)) return null
  if (action === 'time:save' || action === 'timer:start') {
   const old = input.id ? await get(env,'time',input.id) : undefined
@@ -87,6 +88,7 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   const policy=await observedPolicy(env,tx),settings=reviewSettings(policy)
   const billable=input.billable===undefined?(settings.serviceBillability[String(input.service)]??true):flag(input.billable)
   const person = await get(env,'people',text(input.personId,'Person')); need(finance(a) || a.personId === person.id,'You can only record your own time',403); tx.observe('people',person)
+  if(source)need(input.timezone===person.value.timezone,'Your work timezone changed; review the suggestion again',409)
   const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
   need(e.value.type !== 'internal' || !billable,'Internal time cannot be billable')
   const task = await get(env,'tasks',text(input.taskId,'Task')); need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task); need(task.value.billable!==false||!billable,'This task is nonbillable')
@@ -98,7 +100,7 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   await assertTimeUnlocked(env,tx,[dateOnly?date(input.workDate):workDate(start!,timezone)])
   const phase=await phaseFor(env,tx,e.id,task.value.phaseKey)
   if(phase)need(String(input.service).toLowerCase()===phase.service.toLowerCase(),'Use the approved phase service for this task')
-  return tx.record('time',{...(phase?{phaseKey:phase.key}:{}),engagementId:e.id,personId:person.id,taskId:task.id,service:text(input.service,'Service'),notes:String(input.notes ?? '').slice(0,4000),billable,start,end,durationSeconds:dateOnly ? integer(input.durationSeconds,'Actual duration seconds',1,86400) : end === null ? null : Math.round((end-start!)/1000),timezone,workDate:dateOnly ? date(input.workDate) : workDate(start!,timezone),status:'draft',source:old?.value.source ?? null},old)
+  return tx.record('time',{...(phase?{phaseKey:phase.key}:{}),engagementId:e.id,personId:person.id,taskId:task.id,service:text(input.service,'Service'),notes:String(input.notes ?? '').slice(0,4000),billable,start,end,durationSeconds:dateOnly ? integer(input.durationSeconds,'Actual duration seconds',1,86400) : end === null ? null : Math.round((end-start!)/1000),timezone,workDate:dateOnly ? date(input.workDate) : workDate(start!,timezone),status:'draft',source:old?.value.source ?? source ?? null},old)
  }
  const row = await get(env,'time',text(input.id,'Entry')); need(row.revision === input.revision,'Entry changed; reload',409)
  await assertTimeUnlocked(env,tx,[row.value.workDate])

@@ -4,6 +4,7 @@ import { type Kind, type Value, type Row, need, text, instant, workDate } from '
 import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
 import { reports } from './reports'
 import { latestCommercial } from './commercial-proposals'
+import { recoveryClosureOutcome } from './recovery-outcomes'
 const owner=(a:Actor)=>need(a.role==='owner'&&a.session.kind==='native'&&!a.scheduled&&!a.clientProposal,'Only the native owner manages operational cases under the current policy',403)
 const sourceKinds:Kind[]=['opportunities','engagements','milestones','resourceRequests','budgetAlerts','packets']
 async function source(env:Bindings,ref:unknown,tx?:Transaction){
@@ -45,6 +46,28 @@ export async function caseForecast(env:Bindings,a:Actor,value:Value,tx?:Transact
 }
 async function event(tx:Transaction,row:Row,type:string,reason:string,details:Value={}){return tx.record('caseEvents',{caseId:row.id,type,reason,...details,by:tx.actor.session.operator.id,at:Date.now()},undefined,undefined,'case:'+type)}
 export async function caseClosePreview(env:Bindings,a:Actor,input:Value){owner(a);const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409);return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}}
+
+async function recoveryProof(env:Bindings,a:Actor,row:Row,input:Value,tx?:Transaction) {
+ const ctx=await context(env,row.value)
+ need(ctx.engagement && !ctx.opportunityId && row.value.type!=='client-decision','Choose a project-linked internal case for native recovery closure',409)
+ tx?.observe(row.value.source.kind,ctx.current)
+ if (row.value.source.kind!=='engagements') tx?.observe('engagements',ctx.engagement)
+ const scenarioRef=text(input.scenarioRef,'Exact adopted recovery plan',400)
+ const [id,revision,...extra]=scenarioRef.split('@')
+ need(id&&revision&&!extra.length,'Choose an exact adopted recovery plan')
+ const {outcome,targets}=await recoveryClosureOutcome(env,a,{id,revision},ctx.engagement.id,row.value.openedAt,tx)
+ const caseRef={id:row.id,revision:row.revision}
+ const fingerprint=sha256(canonicalJson({caseRef,sourceRevision:ctx.current.revision,basisDigest:outcome.basisDigest}))
+ return {caseRef,caseTitle:row.value.title,engagementId:ctx.engagement.id,scenarioRef,fingerprint,outcome,...targets}
+}
+
+export async function caseRecoveryPreview(env:Bindings,a:Actor,input:Value) {
+ owner(a)
+ const row=await get(env,'operationalCases',text(input.id,'Case'))
+ need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409)
+ return recoveryProof(env,a,row,input)
+}
+
 export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value){
  if(!action.startsWith('case:'))return null
  owner(a);const reason=text(input.reason,'Case decision reason')
@@ -77,6 +100,19 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
   tx.guard("NOT EXISTS(SELECT 1 FROM g_caseEvents WHERE json_extract(data,'$.caseId')=? AND json_extract(data,'$.jobId')=?)",row.id,job.id)
   await event(tx,row,'attempt',reason,{jobId:job.id,jobRevision:job.revision,source:job.value.source,status:job.value.status,externalReference:job.value.providerMessageId??null,meaning:'Provider invocation/submission only; delivery, reply and completion remain independent.'})
   v.replyState='awaiting';v.status='open';v.snoozeUntil=null
+ }
+ else if(action==='case:close-recovery'){
+  need(input.confirm==='close-native-recovery','Confirm native recovery closure')
+  const proof=await recoveryProof(env,a,row,input,tx)
+  need(input.fingerprint===proof.fingerprint,'Recovery records changed; review the current variance again',409)
+  need(proof.changed,'No planned change is verified against the case project’s pre-recovery records',409)
+  need(proof.eligible,'Recovery targets are unmet or unknown; review the current variance',409)
+  const {outcome}=proof
+  v.status='closed';v.closedBy=a.session.operator.id;v.closedAt=Date.now();v.snoozeUntil=null
+  v.completion={type:'verified-native-recovery',engagementId:proof.engagementId,scenarioId:outcome.id,scenarioRevision:outcome.revision,
+   fingerprint:proof.fingerprint,basisDigest:outcome.basisDigest,basis:outcome.basis,asOf:outcome.asOf,from:outcome.from,to:outcome.to,
+   dates:outcome.dateVariances,margin:outcome.projects,cash:outcome.months,reason}
+  await event(tx,row,'closed',reason,{completion:v.completion})
  }
  else if(action==='case:close'){
   need(input.confirm==='close-verified-case','Confirm verified closure')

@@ -1,7 +1,7 @@
 import { type Actor, finance } from './store'
-import { type Value } from './model'
+import { type Row, type Value } from './model'
 import type { Report } from './ui-describe'
-import { escape as e, form, table } from './ui-forms'
+import { check, escape as e, form, input, table } from './ui-forms'
 import { money, hours } from './ui-format'
 
 const amount = (minor: number | null, currency: string) => minor === null ? 'Unknown' : money(minor,currency)
@@ -12,7 +12,7 @@ export function outcomePanel(a: Actor, report: Report, options: Value) {
  const scenarios = report.data.projectScenarios.filter(p => p.value.status === 'adopted' && !p.value.changeOrder)
  const choose = scenarios.map(row => form('recovery:outcome-capture',row.value.name,`<p>Human adoption recorded. Capture current native inputs against this exact retained comparison.</p>`,row,'Capture observed inputs','g-bare')).join('')
  const compare = capture ? form('recovery:outcome-compare','Compare observed outcome',hidden('basisDigest',capture.basisDigest),capture,'Compare current records','g-bare') : ''
- if (!result) return `<section class="g-card" id="recovery-outcomes"><h2>Observed recovery outcomes</h2><p>Read-only comparison of an adopted native scenario. Provider outcomes remain unobserved; this grants no approval or case completion.</p>${choose || '<p>No adopted native scenarios yet.</p>'}${compare}</section>`
+ if (!result) return `<section class="g-card" id="recovery-outcomes"><h2>Observed recovery outcomes</h2><p>Compare an adopted native recovery plan with current records. Owners can review a plan for closure from its operational case.</p>${choose || '<p>No adopted native scenarios yet.</p>'}${compare}</section>`
  const rows = result.projects.map((p: Value) => ({ id:p.engagementId,revision:'',value:p }))
  const name = (id: string) => report.data.engagements.find(p=>p.id===id)?.value.name ?? id
  const project = (snapshot: Value, id: string) => snapshot.projects.find((p: Value)=>p.engagementId===id)
@@ -29,4 +29,27 @@ export function outcomePanel(a: Actor, report: Report, options: Value) {
  const loads = result.loads.map((d: Value)=>`<li>${e(report.data.people.find(p=>p.id===d.personId)?.value.name ?? 'Person')} · ${e(d.date)}: before ${hours(d.beforeSeconds)}, expected ${hours(d.expectedSeconds)}, observed ${hours(d.observedSeconds)}; load variance ${hours(d.varianceSeconds)}; dated available before ${d.beforeAvailableSeconds===null?'Unknown':hours(d.beforeAvailableSeconds)}, expected ${d.expectedAvailableSeconds===null?'Unknown':hours(d.expectedAvailableSeconds)}, observed ${d.observedAvailableSeconds===null?'Unknown':hours(d.observedAvailableSeconds)}</li>`).join('')
  const sources = Object.entries(result.sources).map(([key,list])=>`<details><summary>${e(key)} source revisions</summary><ul>${(list as Value[]).map(s=>`<li>${e(s.kind)} · ${e(s.id)} · ${e(s.revision)}</li>`).join('')}</ul></details>`).join('')
  return `<section class="g-card" id="recovery-outcomes"><h2>Observed recovery outcomes</h2>${choose}${compare}<div id="outcome-results"><p>Fixed forecast as of ${e(result.asOf)} · dated load ${e(result.from)} through ${e(result.to)}. Scenario revision ${e(result.revision)}. Human adoption ${e(result.adoptedBy)} at ${e(new Date(result.adoptedAt).toISOString())}; ${result.selectedIds.length} selected alternatives.</p>${comparisons}${dated}${commercial}<h3>Monthly expected cash</h3><ul>${cash}</ul>${invoiceInputs}<details open><summary>Dated global team load</summary><ul>${loads || '<li>No committed load in this window.</li>'}</ul></details><h3>Changed inputs since adoption</h3><ul>${result.changedInputs.map((s: Value)=>`<li>${e(s.kind)} · ${e(s.id)} · ${e(s.change)}: ${e(s.expectedRevision ?? 'Absent')} → ${e(s.observedRevision ?? 'Absent')}</li>`).join('') || '<li>No later input changes.</li>'}</ul><h3>Unknowns and boundaries</h3><ul>${[...result.unknowns,...result.boundaries].map((s: string)=>`<li>${e(s)}</li>`).join('')}</ul>${sources}</div></section>`
+}
+
+export function recoveryCaseDecision(row: Row, report: Report, proof: Value | undefined) {
+ if (proof?.caseRef.id !== row.id || proof.caseRef.revision !== row.revision) return ''
+ const data = report.data
+ const misses = proof.misses.map((m: Value) => {
+  const project = data.engagements.find(p => p.id === m.engagementId)?.value.name ?? 'Project'
+  const detail = m.personId ? data.people.find(p => p.id === m.personId)?.value.name : [...data.tasks,...data.milestones].find(r => r.id === m.recordId)?.value.name
+  const format = (v: number | string | null) => {
+   if (v == null) return 'Unknown'
+   if (typeof v === 'string') return v
+   if (m.currency) return money(v,m.currency)
+   return m.metric === 'delivery' ? `${v} ${Math.abs(v)===1 ? 'day' : 'days'}` : hours(v)
+  }
+  return `<li>${e(project)}${detail ? ` · ${e(detail)}` : ''} · ${e(m.label)}. Target ${e(format(m.expected))}, observed ${e(format(m.observed))}, variance ${e(format(m.variance))}.</li>`
+ }).join('')
+ const summary = proof.eligible ? 'Current native records meet the adopted targets.' : 'Closure is held.'
+ const unchanged = proof.changed ? '' : '<p>Closure requires an observed change from the case project’s pre-recovery records.</p>'
+ const decision = proof.eligible ? form('case:close-recovery','Confirm native recovery closure',
+  hidden('scenarioRef',proof.scenarioRef)+hidden('fingerprint',proof.fingerprint)+
+  check('confirm','Close this case using these verified native records.',false,'close-native-recovery')+
+  input('reason','Closure reason'),row,'Close recovery case','g-bare') : ''
+ return `<section id="recovery-decision"><p class="g-note">${summary} <a href="#outcome-results">See the before, expected and observed records</a>.</p>${unchanged}${misses ? `<ul>${misses}</ul>` : ''}${decision}</section>`
 }

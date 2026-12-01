@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // Native setup and adoption, shared with the complete installation restore journey.
-export async function adoptedOutcome(h, label = 'synthetic-gauge-9300', currencyB = 'USD') {
+export async function adoptedOutcome(h, label = 'synthetic-gauge-9300', currencyB = 'USD', beforeAdoption) {
  const {cmd}=h,agency=(await h.state()).agency,asOf=new Intl.DateTimeFormat('en-CA',{timeZone:agency.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now()),day=n=>new Date(Date.parse(asOf)+n*86400000).toISOString().slice(0,10)
  const person=await cmd('save:people',{name:label+' designer',timezone:'UTC'})
  const replacement=await cmd('save:people',{name:label+' contractor',employmentType:'contractor',timezone:'UTC'})
@@ -23,6 +23,7 @@ export async function adoptedOutcome(h, label = 'synthetic-gauge-9300', currency
   ]}})
   plans.push(await cmd('delivery:approve',{...preview.input,fingerprint:preview.fingerprint,acceptEffects:true,reason:'Ordinary approved delivery baseline'}))
  }
+ await beforeAdoption?.({projects,day})
  const input={asOf,changes:[{type:'deadline',...plans[0],nodeId:tasks[0].id,delayBusinessDays:1},{type:'staffing',...bookings[1],personId:replacement.id,effectiveFrom:day(2)}]}
  const preview=await cmd('projectScenario:preview',input)
  const prepared=await cmd('projectScenario:prepare',{...input,fingerprint:preview.fingerprint,name:label+' adopted comparison',reason:'Human reviews native effects'})

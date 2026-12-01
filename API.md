@@ -864,7 +864,7 @@ Only the native owner uses `privacy:policy` with explicit `personalDays`, `fileD
 
 Native owner only: `case:open` takes `type` (scope-risk, blocked-input, staffing-gap, billing-exception, client-decision), `title`, `sourceRef` (`kind:id@revision` for opportunities, engagements, milestones, resourceRequests, budgetAlerts or packets), optional `ownerId` (omit it for the owner, the default responsible person; otherwise an existing active, non-exited person), `nextAction`, `dueAt` (ISO timestamp with offset) and `reason`. It captures the native forecast baseline for the opening agency date. Every later command sends exact case id/revision and reason: `case:edit` updates nextAction/dueAt; `case:snooze` takes `until`; `case:reassign` and `case:escalate` take ownerId (empty for the owner)/nextAction/dueAt and grant the responsible person no access; `case:reply` takes replyState (ambiguous/answered/unverified), quotedReply and externalReference; `case:attempt` links an actually attempted owner-approved proposal email by jobId. A linked provider attempt is never completion. Events and record revisions preserve history.
 
-`case:preview-close` takes case id/revision and returns the current server-computed projection/fingerprint and whether its economics changed from the baseline. `case:close` requires that fingerprint, an exact native client `acceptanceId`, `confirm: "close-verified-case"` and reason. Acceptance must be current, live-authorized, after case opening, from the same proposal/opportunity and reflected in a converted engagement. Every forecast input is fenced again in the closing transaction; a changed input refuses closure. Closed cases are immutable. No case command sends mail or invokes an external provider; use the existing explicit approved request door and link its actual attempt. Case data remains owner-only in state, pages, history and audit (ct, 22 Oct). Verified closure of noncommercial cases without a linked proposal/opportunity is not built.
+`case:preview-close` takes case id/revision and returns the current server-computed projection/fingerprint and whether its economics changed from the baseline. `case:close` requires that fingerprint, an exact native client `acceptanceId`, `confirm: "close-verified-case"` and reason. Acceptance must be current, live-authorized, after case opening, from the same proposal/opportunity and reflected in a converted engagement. Every forecast input is fenced again in the closing transaction; a changed input refuses closure. Closed cases are immutable. No case command sends mail or invokes an external provider; use the existing explicit approved request door and link its actual attempt. Case data remains owner-only in state, pages, history and audit (ct, 22 Oct). Project-linked internal cases may use the native recovery closure below.
 
 ## Kantata historical evidence (MIGRATE-004, partial)
 
@@ -1410,7 +1410,27 @@ Scenarios without the retained calculation basis cannot be reconstructed and
 are refused, as are incompatible future calculation bases or changed project
 currencies. Cash source detail returns calculation fields and revision
 references rather than personal document copies. Manual receipts remain
-user-recorded; provider outcomes, cross-system freshness, settlement and
-recovery completion remain unproved. Restore retains the comparison as business
+user-recorded; provider outcomes, cross-system freshness and settlement remain
+unproved. Restore retains the comparison as business
 history and requires fresh native authority to read it; it replays no adoption
 or provider action.
+
+In Review, the native owner can choose **Review recovery targets** on a
+project-linked internal case. `case:preview-recovery` takes the case's exact
+`id` and `revision` plus `scenarioRef` in the form `scenarioId@revision`.
+The adopted native plan must cover the case project and follow case opening.
+The preview returns the current comparison, whether a planned outcome for the
+case project changed from the retained baseline, target misses with observed
+variance, eligibility and a fingerprint. It checks planned dates by their
+deadlines, exact committed project staffing by person and day in the retained
+window, agency-wide capacity on those booked days, and the margin and monthly
+expected cash targets for each affected project, including historical timing.
+Unknown targets or observations hold closure.
+
+`case:close-recovery` takes the same references, the preview's `fingerprint`,
+`confirm: "close-native-recovery"` and a decision `reason`. It requires the
+ordinary command request key and rechecks the case, plan and all observed
+sources in the committing batch. It records one case closure and retains the
+owner, plan, source fingerprint and verified outcome in case history and the
+business audit. Client-decision and opportunity-linked cases use the commercial
+acceptance path.

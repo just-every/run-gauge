@@ -85,13 +85,17 @@ export async function prepareCurrentPortability(h,{importJob}) {
  await cmd('approval:limit',{...portableApprovalPolicy,reviewAboveMinor:300000,reason:'Portable bounded automatic invoice consent'})
  const portableSchedule=await cmd('retainer:schedule',{retainerId:portableRetainer.id,basis:'advance',from:'2026-10-16',enabled:true,heldPeriodIds:[],autoIssue:true,capMinor:300000,includeOverages:true,billTo:'Portable client',remitTo:'Portable agency',reference:'Portable service',reason:'Portable automatic schedule with fresh installation consent'})
  await cmd('retainer:run',{...portableSchedule,asOf:'2026-10-16'})
- const portableCashQuery='from=2026-10-01&to=2026-12-31&asOf=2026-10-16'
+ const portableCashQuery='from=2026-10-01&to=2026-12-31&asOf=2026-11-01'
  const portableCash=await(await request('/api/gauge/state?'+portableCashQuery,owner)).json()
  const portableCashItem=portableCash.cash.engagements.flatMap(e=>e.items.map(i=>({...i,engagementId:e.engagementId}))).find(i=>i.invoiceSnapshot?.value.autoIssue?.scheduleId===portableSchedule.id)
  assert(portableCashItem,'An issued retained fee is visible before approval')
- const cashInput={from:'2026-10-01',to:'2026-12-31',asOf:'2026-10-16',engagementId:portableCashItem.engagementId,sourceKey:portableCashItem.probabilityBasis.key,fingerprint:portableCashItem.probabilityBasis.fingerprint,reason:'Portable finance collection assessment'}
+ const cashInput={...Object.fromEntries(new URLSearchParams(portableCashQuery)),engagementId:portableCashItem.engagementId,sourceKey:portableCashItem.probabilityBasis.key,fingerprint:portableCashItem.probabilityBasis.fingerprint,reason:'Portable finance collection assessment'}
  const originalCashAssumption=await cmd('cash:approve',{...cashInput,collectionPercent:50})
  const portableCashAssumption=await cmd('cash:approve',{...cashInput,...originalCashAssumption,collectionPercent:25})
+ const projectedItem=portableCash.cash.engagements.find(e=>e.engagementId===engagement.id).items.find(i=>i.projectedPeriodStart==='2027-01-01')
+ assert(projectedItem,'An unopened retained fee is visible before export')
+ const projectedBasis=projectedItem.probabilityBasis
+ const projectedAssumption=await cmd('cash:approve',{...cashInput,sourceKey:projectedBasis.key,fingerprint:projectedBasis.fingerprint,collectionPercent:35})
 
  // RETAINER-002/003 / BASE-002: exact overage source/artifact and pending projection survive restore.
  const overageTerms=await cmd('retainer:preview',{engagementId:engagement.id,operation:'terms',terms:{name:'Review service retainer',frequency:'monthly',unit:'hours',allowance:3600,services:['Retained review'],consumes:'billable',proration:'calendar',start:'2026-10-01',end:null,renewal:'automatic',noticeDays:0,rules:{carryCap:0,carryPeriods:0,deficit:false,overage:'bill',overageRate:18000}}})
@@ -379,6 +383,12 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const restoredCashItem=restoredCash.cash.engagements.flatMap(e=>e.items).find(i=>i.probabilityBasis.key===cashInput.sourceKey)
    assert.equal(restoredCashItem.probabilityRevision,portableCashAssumption.revision)
    assert.equal(restoredCashItem.expectedMinor,Math.floor((restoredCashItem.openMinor*25+50)/100),'Restored exact assumptions remain business data, not a payment or schedule authority')
+   assert.deepEqual(restoredCash.data.retainerSchedules.find(r=>r.id===portableSchedule.id),portableCash.data.retainerSchedules.find(r=>r.id===portableSchedule.id))
+   assert.deepEqual(restoredCash.data.cashAssumptions.find(r=>r.id===projectedAssumption.id),before.data.cashAssumptions.find(r=>r.id===projectedAssumption.id))
+   const restoredProjection=restoredCash.cash.engagements.find(e=>e.engagementId===engagement.id).items.find(i=>i.source===projectedItem.source)
+   assert.deepEqual(restoredProjection.probabilityBasis,projectedBasis)
+   assert.equal(restoredProjection.probabilityRevision,projectedAssumption.revision)
+   assert.equal(restoredProjection.expectedMinor,Math.floor((projectedItem.openMinor*35+50)/100))
 
    await restored.cmd('handoff:prepare',{purpose:'reimbursement',recipient:'Portable payroll desk',reason:'Restored replay must not reimburse twice',sources:[{kind:'expenses',id:portableClaim.id,revision:portableClaim.revision}]},restored.owner,409)
    const restoredChange=(await restored.state()).data.projectScenarios.find(r=>r.id===portableChange.id)

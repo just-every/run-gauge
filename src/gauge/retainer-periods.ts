@@ -164,13 +164,14 @@ export function latestRetainerLifecycle(adjustments: Row[], rootId: string): Row
 
 /** Select scheduled commercial periods for the as-of month and the following two months. */
 export function unopenedRetainerPeriods(data: Record<string, Row[]>, asOf: string) {
-  const horizon = new Date(asOf + 'T00:00:00Z')
+  const monthStart = `${asOf.slice(0, 7)}-01`
+  const horizon = new Date(monthStart + 'T00:00:00Z')
   horizon.setUTCMonth(horizon.getUTCMonth() + 3, 0)
   const through = dayText(Math.min(lastDay, horizon.getTime() / DAY))
   const projections: { schedule: Row; term: Row; period: RetainerPeriod }[] = []
   for (const schedule of data.retainerSchedules ?? []) {
-    // An arrears fee remains a projection on the day the scheduler can first open it.
-    const forecastStart = schedule.value.basis === 'arrears' && dayNumber(asOf) > firstDay ? dayText(dayNumber(asOf) - 1) : asOf
+    // Include a period ending just before this month if its arrears invoice falls in this month.
+    const forecastStart = schedule.value.basis === 'arrears' && dayNumber(monthStart) > firstDay ? dayText(dayNumber(monthStart) - 1) : monthStart
     const from = schedule.value.from > forecastStart ? schedule.value.from : forecastStart
     if (!schedule.value.enabled || from > through) continue
     const rootId = schedule.value.rootId

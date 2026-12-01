@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6ee2fcbdd0dfe0ac6e0c17b653bbea2e0f9f0c7ca1fb81ef5d0c5360c81f4552",
+      "sha256": "954123793586f9427c20b8e3366007f8e6f36608faadab4692d1fffb8bbd35c7",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ab538bac9a96c25b29388501762a23662fd450198ca5fb12da1efc03632be7b4",
+      "sha256": "e3bae20103591d879abace615d1b0a6b8d57a46dff176563c56c2e214878b5a5",
       "executable": false
     },
     "DEMO.md": {
@@ -2226,7 +2226,7 @@
       "executable": false
     },
     "src/gauge/retainer-periods.ts": {
-      "sha256": "0fa7176d01b43cff95734c26a9183a40307e9b2b426274998eeac6c8b17dd28f",
+      "sha256": "5e861966b223184911293ebc82b7d065101d8ad3d6855906dc055fcd571c74df",
       "executable": false
     },
     "src/gauge/retainer-privacy.ts": {
@@ -4686,7 +4686,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "be90702c138117e1ac18b48482a8844336887cf29b144c65e7548ffbda9c5fb2",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -4730,7 +4730,7 @@
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {
-      "sha256": "f8106fb19ee93501fdd796c82e6f0d47c0e54f2e38d45737002f4eeb1c1c4fcc",
+      "sha256": "f2a76887ddda86315914ab32ccc5ec47b17e5fcd3005d841c0185f538a8fd022",
       "executable": false
     },
     "tests/gauge-finance-forecast.mjs": {

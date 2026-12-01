@@ -64,10 +64,15 @@ async function unopenedRetainerJourney(h, page, worker) {
  await cmd('grant',{operatorId:member.id,role:'staff',personId:worker.id,enabled:true})
  assert.equal((await read('2026-11-01', member.cookie)).cash, null, 'Projected fees require finance access')
 
- for (const [project, day, receiptDate] of [[advance,'2026-11-01','2026-11-21'],[arrears,'2026-12-01','2026-12-21']]) {
+ const arrearsOverdue = projection(await read('2026-12-22'), arrears, '2026-11-01')
+ assert(arrearsOverdue, 'Unopened arrears stays in its invoice month even after its expected receipt day')
+ assert.equal(arrearsOverdue.pastDue, true)
+ assert.equal(arrearsOverdue.cashMonth, '2026-12')
+
+ for (const [project, day, receiptDate] of [[advance,'2026-11-01','2026-11-21'],[arrears,'2026-12-08','2026-12-28']]) {
   data = await read(day)
   let expected = projection(data, project, '2026-11-01')
-  assert(expected, 'The unopened fee remains projected on its scheduled invoice day')
+  assert(expected, 'The unopened fee remains projected until it is opened in its scheduled invoice month')
   if (project === advance) {
    await cmd('cash:approve', {...Object.fromEntries(query),engagementId:project.engagement.id,sourceKey:expected.probabilityBasis.key,fingerprint:expected.probabilityBasis.fingerprint,collectionPercent:50,reason:'Reviewed recurring collection probability'})
    data = await read(day)
@@ -90,7 +95,7 @@ async function unopenedRetainerJourney(h, page, worker) {
   const invoice = await cmd('invoice:issue', {...packet, issueDate:day, dueDate:receiptDate, billTo:'Recurring service client', remitTo:'Agency operating account', reference:'November service'})
   data = await read(day)
   assert(!items(data, project).some(i => i.source === opened[0].source || i.source === expected.source))
-  assert.deepEqual(items(data, project).filter(i => i.invoiceId === invoice.id).map(placement), [placement(expected)], 'Issuing replaces the opened fee once')
+  assert.deepEqual(items(data, project).filter(i => i.invoiceId === invoice.id).map(placement), [[day,receiptDate,expected.amountMinor,expected.expectedMinor]], 'Issuing replaces the opened fee once using the actual invoice dates')
   assert.equal(cashMonth(data).expectedMinor, monthTotal)
  }
  const february = projection(await read('2026-12-01'), advance, '2027-02-01')

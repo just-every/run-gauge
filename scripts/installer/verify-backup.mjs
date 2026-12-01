@@ -7,11 +7,13 @@ import { portabilityPolicy } from './portability-policy.mjs'
 async function verify(path, compare, predictRestore) {
  let contentHash
  let restored
+ let installation
  // RER's content hash checks row values, but does not bind explicit SQLite rowids.
  const rowIds = compare ? createHash('sha256') : undefined
  for await (const record of fileRecords(path)) {
   if (record.kind === 'manifest') {
    if (record.product !== portabilityPolicy.product) throw new Error('wrong_product')
+   if (compare) installation = JSON.stringify([record.sourceIdentity, record.epoch, [...record.journal].sort()])
    if (predictRestore) restored = new ContentVerifier(record)
   }
   if (record.kind === 'closing') contentHash = record.contentHash
@@ -29,7 +31,7 @@ async function verify(path, compare, predictRestore) {
    }
   }
  }
- return { contentHash, restoredHash: restored?.digest(), rowIds: rowIds?.digest('hex') }
+ return { contentHash, restoredHash: restored?.digest(), installation, rowIds: rowIds?.digest('hex') }
 }
 
 async function main(paths) {
@@ -54,7 +56,10 @@ async function main(paths) {
  }
  if (archives.length === 1) return
  const [original, restored] = archives
- if (restored.rowIds !== original.rowIds) {
+ if (restored.installation !== original.installation) {
+  console.error('Installation identity or erasure history differs.')
+  process.exitCode = 1
+ } else if (restored.rowIds !== original.rowIds) {
   console.error('Portable row identities differ.')
   process.exitCode = 1
  } else if (restored.contentHash === original.contentHash) {

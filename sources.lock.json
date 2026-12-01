@@ -522,7 +522,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "f8d3c897549d64a5dc0edfd19cad6966f2ea0656b6a6f4b0e17e39efcff1e85c",
+      "sha256": "bee1785c199eb25ab1068eb5ac56d20b69942690e60a73eeb1a987d421cc463b",
       "executable": false
     },
     "docs/billing.md": {
@@ -1438,7 +1438,7 @@
       "executable": false
     },
     "scripts/installer/verify-backup.mjs": {
-      "sha256": "71836080357d171ac3f30ea1ce9f19daf89e2093ca7be488ddcc667416067910",
+      "sha256": "806531dc79a2dbd6e17b17a6e1eefb42e909c216cd72e4af95fb07e89159352c",
       "executable": false
     },
     "scripts/integrations/webhook-receiver.mjs": {
@@ -4814,7 +4814,7 @@
       "executable": false
     },
     "tests/gauge-portability.mjs": {
-      "sha256": "6b586c2efc3a1886222fd07885b293894753fe0703b0484a3c7a1dc2da5dcf70",
+      "sha256": "61c1c182e85e239f904bc2d31c826bcaac90fc399e4a4aabe0d7819a7d5e93ae",
       "executable": false
     },
     "tests/gauge-portfolio.mjs": {

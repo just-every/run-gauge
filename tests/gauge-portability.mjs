@@ -43,6 +43,15 @@ async function checkBackupCommand(directory,original,restored) {
  const mismatch=verify(before,different)
  assert.equal(mismatch.status,1)
  assert.match(mismatch.stderr,/Portable row identities differ/)
+
+ const unrelated={...manifest,sourceIdentity:'another-installation'}
+ const unrelatedArchive=new ArchiveVerifier(unrelated)
+ for(const part of body)unrelatedArchive.add(part)
+ const other=await save('unrelated.rer',[unrelated,...body,{...closing,archiveHash:unrelatedArchive.digest()}])
+ assert.equal(verify(other).status,0,'the other installation has a valid archive')
+ const differentInstallation=verify(before,other)
+ assert.equal(differentInstallation.status,1)
+ assert.match(differentInstallation.stderr,/Installation identity or erasure history differs/)
 }
 
 export async function portability(source,{verifyRestored}={}){

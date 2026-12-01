@@ -98,7 +98,7 @@ export async function calendarEvidenceCommand(env: Bindings, a: Actor, tx: Trans
  need(event,'This calendar suggestion is no longer available',409)
  need([true,false,'true','false'].includes(input.billable),'Choose billable or nonbillable explicitly')
  const interval=missingInterval(event,await recordedClock(env,own.personId))
- need(interval&&interval.start===integer(input.suggestedStart,'Suggested start'),'The missing interval changed; review it again',409)
+ need(interval&&interval.start===integer(input.suggestedStart,'Suggested start',1,Number.MAX_SAFE_INTEGER),'The missing interval changed; review it again',409)
  const seconds=integer(input.actualDurationSeconds,'Actual duration in seconds',1,interval.durationSeconds)
  const draft=await timeCommand(env,a,tx,'time:save',{
   personId:own.personId,engagementId:input.engagementId,taskId:input.taskId,service:input.service,

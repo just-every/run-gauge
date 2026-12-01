@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "479011d0a7f9997aae2a86eda947227ee906c2172bc886cb596a36bd586e40b2",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "2c863475260a629b4d5d343c6a8ec1db70552f191d43c0f30b55b71218eff9c7",
       "executable": false
     },
     "DEMO.md": {
@@ -535,7 +535,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "b92313e28dd93d054f9cd3e9da9c57ccb12c6626afac01e4bfed40f7319af027",
       "executable": false
     },
     "docs/engagements.md": {
@@ -1675,11 +1675,11 @@
       "executable": false
     },
     "src/gauge/calendar-evidence.ts": {
-      "sha256": "c3d1be7edcdf5d8ca5ef324ca9270d1c5032f982b6dc9350a24ae283f3aca1bd",
+      "sha256": "959dd48cec54328bc716aa8ea6a6683c171613e196b81fa6f12aff09ab2a9a1c",
       "executable": false
     },
     "src/gauge/calendar-file.ts": {
-      "sha256": "0d4978cb204f1d30c106b59e9a209c54a69d756a7682bdf9299e0407cbb92b11",
+      "sha256": "72e4b54edb9573e24e7459e153ea0446b1385a0bc1f53a23fd9692492a1a4521",
       "executable": false
     },
     "src/gauge/cash-assumptions.ts": {
@@ -2723,7 +2723,7 @@
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
-      "sha256": "cfad5207cc39f6e124309ed710cc182e33071b3c2227039576034bc89a3016c8",
+      "sha256": "b76faeef65ab02f2900fc2a59591bda9aefe5176a04597b041bdff9bf3c72e0b",
       "executable": false
     },
     "src/gauge/ui-utilization.ts": {
@@ -4703,7 +4703,7 @@
       "executable": false
     },
     "tests/gauge-calendar-evidence.mjs": {
-      "sha256": "8d1c553d81f32c8ebed43806b87b540caaee20e661a6154f4debbf6832346012",
+      "sha256": "1b2ed90f9d85c8d7cdb91d7d5584bf2e987e434a40747857248352ec744d4cb7",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {

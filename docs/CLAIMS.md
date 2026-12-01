@@ -52,7 +52,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `DELIVERY-006` | done | `tests/gauge-delivery-templates.mjs`; `tests/gauge-delivery.mjs`; `tests/gauge-milestone-delivery.mjs` |
 | `TIME-003` | done | `src/gauge/timesheets.ts`; `src/gauge/time-favorites.ts`; `src/gauge/time-policy.ts`; `src/gauge/ui-timesheets.ts`; `src/gauge/import-targets.ts`; `tests/gauge-timesheets.mjs`; `tests/gauge-base-portability.mjs` |
 | `TIME-004` | done | `src/gauge/time-policy.ts`; `src/gauge/time-review.ts`; `src/gauge/time.ts`; `src/gauge/reports.ts`; `src/gauge/ui-time-policy.ts`; `tests/gauge-time-review.mjs`; `tests/gauge-timesheets.mjs`; `tests/gauge-base-portability.mjs` |
-| `TIME-005` | partial | `src/gauge/proposals.ts`; `tests/gauge-agent.mjs` |
+| `TIME-005` | partial | `src/gauge/calendar-evidence.ts`; `src/gauge/ui-timesheets.ts`; `tests/gauge-calendar-evidence.mjs`; `tests/gauge-agent.mjs` |
 | `TIME-006` | partial | `src/gauge/time.ts`; `tests/gauge.mjs` |
 | `COST-002` | done | `tests/gauge-handoffs.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-invoices.mjs`; `tests/gauge-handoffs.mjs` |
 | `COST-003` | missing | `tests/gauge-vendor-commitments.mjs`; `tests/gauge-finance-forecast.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` |

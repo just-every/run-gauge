@@ -18,7 +18,7 @@ try {
  for(const name of ['Pacific Trail','Capitol Grain']){
   const client=await cmd('save:clients',{name})
   const project=await cmd('save:engagements',{name:`${name} checkout`,clientId:client.id,leadId:lead.id,members:[worker.id],scope:'Checkout design',timezone:zone})
-  const task=await cmd('save:tasks',{engagementId:project.id,name:'Checkout review',assigneeId:worker.id})
+  const task=await cmd('save:tasks',{engagementId:project.id,name:'Checkout review',assigneeId:worker.id,remainingSeconds:7200})
   projects.push({project,task})
  }
  const [{project,task},{task:otherTask}]=projects
@@ -58,7 +58,7 @@ try {
  }
  const fields=async form=>Object.fromEntries(await Promise.all(['id','revision','suggestionId','suggestedStart'].map(async name=>[name,await form.locator(`[name=${name}]`).inputValue()])))
  const form=await review(title), evidence=await fields(form)
- for(const name of ['Engagement','Task','Billability'])assert.equal(await form.getByLabel(name,{exact:true}).inputValue(),'')
+ for(const name of ['engagementId','taskId','billable'])assert.equal(await form.locator(`[name=${name}]`).inputValue(),'')
  assert.equal(await form.getByLabel('Actual duration (seconds)').inputValue(),'5400')
  const confirm={...evidence,engagementId:project.id,taskId:task.id,service:'Design',actualDurationSeconds:2705,billable:false}
  for(const cookie of [owner,manager.cookie,peer.cookie]){
@@ -75,13 +75,17 @@ try {
  await cmd('calendarEvidence:confirm',{...confirm,taskId:otherTask.id},staff.cookie,400)
  assert.equal((await state(staff.cookie)).data.time.length,0,'Unresolved and incomplete choices never save an entry')
 
- await form.getByLabel('Engagement',{exact:true}).selectOption(project.id)
- await form.getByLabel('Task',{exact:true}).selectOption(task.id)
+ await form.locator('[name=engagementId]').selectOption(project.id)
+ await form.locator('[name=taskId]').selectOption(task.id)
  await form.getByLabel('Service',{exact:true}).fill('Design')
  await form.getByLabel('Actual duration (seconds)').fill('2705')
- await form.getByLabel('Billability').selectOption('false')
- await form.getByRole('button',{name:'Confirm and save draft'}).click()
- const [draft]= (await state(staff.cookie)).data.time
+ await form.locator('[name=billable]').selectOption('false')
+ const [confirmation]=await Promise.all([
+  page.waitForResponse(r=>r.url()===`${h.origin}/app/action`&&r.request().method()==='POST'),
+  form.getByRole('button',{name:'Confirm and save draft'}).click(),
+ ])
+ assert.equal(confirmation.status(),303,await page.getByRole('alert').allTextContents())
+ const [draft]=(await state(staff.cookie)).data.time
  assert.deepEqual(draft.value.source,{type:'calendar-evidence',sourceId:evidence.id,suggestionId:evidence.suggestionId})
  assert.equal(draft.value.start,Date.parse('2026-10-05T13:00:00Z'))
  assert.equal(draft.value.personId,worker.id)

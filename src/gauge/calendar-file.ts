@@ -41,7 +41,7 @@ function eventFrom(fields: Fields, timezone: string, zones: Map<string,Intl.Date
  if(['RRULE','RDATE','RECURRENCE-ID','EXRULE','EXDATE'].some(k=>fields.has(k))||read('STATUS')?.value.toUpperCase()==='CANCELLED'||read('TRANSP')?.value.toUpperCase()==='TRANSPARENT')return null
  if(['DTSTART','DTEND','DURATION'].some(k=>(fields.get(k)?.length??0)>1)||fields.has('DTEND')&&fields.has('DURATION'))return null
  const start=clock(read('DTSTART'),timezone,zones)
- if(!start)return null
+ if(!start||start.ms<=0)return null
  const duration=read('DURATION')?.value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/)
  const end=fields.has('DTEND')?clock(read('DTEND'),timezone,zones)?.ms:duration?start.ms+(+(duration[1]??0)*3600 + +(duration[2]??0)*60 + +(duration[3]??0))*1000:undefined
  if(end===undefined||end<=start.ms||end>now||end-start.ms>86400000)return null

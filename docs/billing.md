@@ -26,3 +26,7 @@ The native owner connects the agency Stripe merchant account on Access, checks i
 Use Reconcile Stripe payment to read current outcomes. Pending money is separate from settled cash; fees, refunds, returns, disputes and unapplied amounts remain explicit. Refunding requires the exact typed owner instruction shown in the payment panel. Access also traces automatic payout membership. Stripe confirmation does not substitute for independent bank reconciliation.
 
 ACH sandbox proof requires an enabled US bank account merchant; the held Australian test account is not enabled. The owner-only authorization and callback policy remain subject to ct approval, so these clauses stay partial.
+
+## Set an independent review limit
+
+As owner, open **Access → Two-person review limit**. Enter a threshold in the agency currency, give a reason and choose **Save review limit**. Another owner or finance operator must approve a covered adjustment above that amount in absolute terms. A change equal to the limit can be approved by its preparer. When a limit is set, covered actions in another currency or with an unpriced review amount also need independent approval. Gauge retains each version of the policy.

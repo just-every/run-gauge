@@ -6,6 +6,7 @@ import { currencies } from './agency'
 import { estimateSection } from './ui-estimates'
 import { acceptanceSummary } from './ui-estimate-attestation'
 import { fieldInputs } from './ui-custom-fields'
+import { engagementRegister } from './engagement-register'
 import { type Actor, finance } from './store'
 import type { Kind, Row, Value } from './model'
 import { escape as e, input as i, amount, duration, area, select as s, choices as c, check, checks, form, decision, table, open } from './ui-forms'
@@ -58,13 +59,27 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
   return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1></div>`
    + `<div class="g-detail-top">${facts}${scope}</div>${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${economics}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
  }
+ const query = (options.engagementSearch ?? '').trim()
+ const { fields, rows } = engagementRegister(d, query)
+ const labels = new Map(rows.map(({ row, labels }) => [row.id, labels]))
+ const download = finance(a)
+  ? `<a class="g-btn g-btn--secondary" href="/api/gauge/engagements.csv?${e(new URLSearchParams({ q: query }).toString())}">Download engagements CSV</a>`
+  : ''
  let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div>'
- body += table('Engagements', d.engagements, [
+ body += `<section id="engagement-register"><form class="g-form" method="get" action="/app/engagements#engagement-register">
+  ${i('engagementSearch', fields.length ? 'Search by engagement, client or custom field value' : 'Search by engagement or client', query, 'search', false)}
+  <div class="g-actions"><button class="g-btn g-btn--secondary">Search engagements</button>
+  ${query ? '<a href="/app/engagements#engagement-register">Clear search</a>' : ''}${download}</div></form>`
+ body += table('Engagements', rows.map(({ row }) => row), [
   { label: 'Engagement', line: 1, cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value) },
   { label: 'Client', line: 1, cell: r => e(r.value.type==='internal'?`Internal · ${r.value.internalCategory}`:nameOf(d.clients, r.value.clientId)) },
   { label: 'Responsible lead', line: 2, cell: r => `<span class="g-brief">Lead&nbsp;</span>${e(nameOf(d.people, r.value.leadId))}` },
   { label: 'Approved of estimate', line: 3, cell: reading },
- ])
+  ...fields.map((field, index) => ({
+   label: field.value.name, wrap: true, line: 3 as const,
+   cell: (r: Row) => `<span class="g-brief">${e(field.value.name)} · </span>${e(labels.get(r.id)?.[index].join(', ') || '—')}`,
+  })),
+ ], undefined, query ? 'No matching engagements.' : undefined) + '</section>'
  if (finance(a)) {
   const p = v('people')
   body += `<div class="g-pair"><div>${clientsTable(d)}${clientSearchSection(d, options.clientSearch)}</div>${table('People', d.people, [{ label: 'Name', cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value) }, { label: 'Work timezone', cell: r => e(r.value.timezone) }, { label: 'Contractor', cell: r => yesNo(r.value.contractor) }])}</div>`

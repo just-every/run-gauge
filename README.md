@@ -27,6 +27,12 @@ rer dev
 
 Gauge starts with no business records. Local operation uses the real Worker with persistent local D1 and Base's native sessions; no model, calendar, mail, accounting or cloud account is needed. The checkout pins Node 22.20.0, pnpm 10.12.4 and the published `@runeditrun/rer` 0.2.4.
 
+## Adapt Gauge for your business
+
+The [Juniper Legal example](examples/juniper-legal/README.md) walks through public branding, client invoice wording, an engagement field carried through search and CSV, and an owner-set billing approval rule. See [Back up and restore](docs/backup-and-restore.md) to preserve the edition and rehearse an upgrade.
+
+Use `rer run source:lock` and `rer run source:check` to run these scripts with the checkout’s pinned package manager.
+
 ## Daily use
 
 - **Engagements:** clients, people, engagements with lead, members and scope, terms and change orders, tasks and fixed-fee milestones.

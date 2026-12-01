@@ -522,11 +522,11 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "004774e2ab7f66d16c8bfca311730b29445f80424cdceea89c8afa1097f5b4b8",
+      "sha256": "ad93556f149b4b63daa7a9fb9dd236cae8327dfc9b021c75ce48bb851bf31337",
       "executable": false
     },
     "docs/billing.md": {
-      "sha256": "f94fbc70349b92f1659ac297de3b660d8d3ffaff9eb0ef8f45a8bcc7318a608a",
+      "sha256": "d0ee902664c02b77081870b85c4dcb65b8bbfdec781784431e25334dcd3fc237",
       "executable": false
     },
     "docs/capacity.md": {
@@ -538,7 +538,7 @@
       "executable": false
     },
     "docs/engagements.md": {
-      "sha256": "8499739713c0c33c696a564a4b87cfd4a965db4d0c57c1370bec9ded42591c4e",
+      "sha256": "778cdf311ea2e784cba3bcd66ed704c37191e46e61bde43a5b02595733ba8d53",
       "executable": false
     },
     "docs/expenses.md": {
@@ -575,6 +575,14 @@
     },
     "edition.json": {
       "sha256": "65bd49d9d7f53044b0db26efea8965e081b782ecf6b45a6add0c1db93b2b7fbe",
+      "executable": false
+    },
+    "examples/juniper-legal/branding.json": {
+      "sha256": "8653f5566f34b3c358b8ad8729ea8fbe7619b6ffaa1b325aa0b96252f6c60f36",
+      "executable": false
+    },
+    "examples/juniper-legal/README.md": {
+      "sha256": "98caf5f71dab93003436287c2e94cfb0d61ba2dc4a007ca95d5bf4a95a4ac9df",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1222,7 +1230,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0b026704ca0a216d31340de963c84762f7ebd6ffc08a09365d8708c17acc0828",
+      "sha256": "f894411a7ce3ffbc23a22d92ef73663e1e36c1470bce1084d197701d8816a545",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1394,7 +1402,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "48062a71995ad8e4db41a309da110d316284fc6770d743810cb0def7e97e0198",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1686,7 +1694,7 @@
       "executable": false
     },
     "src/gauge/client-portal.ts": {
-      "sha256": "a0189d9e05c8e7e598a4c3f6878e0c4f313bdf35c44ea08f9287accb73dcb50a",
+      "sha256": "cdbecb58e8ae2d86ed8c059dc4a23abd66636aa84adfa0a35cb52693799d8509",
       "executable": false
     },
     "src/gauge/clients.ts": {
@@ -1738,7 +1746,7 @@
       "executable": false
     },
     "src/gauge/custom-values.ts": {
-      "sha256": "1e0ad127c3fa7344c4684294666533a914f3a99ca310f9bf8fb41bf98a64873d",
+      "sha256": "ca384b504211cbab6366c86692bc4f35017f29b628c79e7f745d2ab7342c3565",
       "executable": false
     },
     "src/gauge/delivery-engine.ts": {
@@ -1759,6 +1767,10 @@
     },
     "src/gauge/demand-scenarios.ts": {
       "sha256": "ee122738bddd0e72da61b80d10e5ee01cc221eec1325987c04be2533ce0c8448",
+      "executable": false
+    },
+    "src/gauge/engagement-register.ts": {
+      "sha256": "c8aeae331f620ef1ed01f30bb9ebbefd5734d680383db966cd45c59a98999947",
       "executable": false
     },
     "src/gauge/estimate-attestation.ts": {
@@ -1858,7 +1870,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "49625d26237f499be97c81f1dbde1cf87911db538f7887c26834d90706ee22bc",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2402,7 +2414,7 @@
       "executable": false
     },
     "src/gauge/ui-approvals.ts": {
-      "sha256": "6f79516c2db759aff57b60bab08c959f70d2a1f1cc4cb79520f0a4d05acdd1b6",
+      "sha256": "b6748ca0580772481ccffe76bcf9f76c14e8f860f31b480331d762031bbbaa43",
       "executable": false
     },
     "src/gauge/ui-audit.ts": {
@@ -2454,7 +2466,7 @@
       "executable": false
     },
     "src/gauge/ui-custom-fields.ts": {
-      "sha256": "eb501c1bbd0ae279001dfff25e3dfb1f940efce22a587d79a04cf73089795d8a",
+      "sha256": "0daad5f3ba72cd3e04f2242d976a06467a7e694d2ab308a2475787ff82bbccdc",
       "executable": false
     },
     "src/gauge/ui-delivery-schedule.ts": {
@@ -2474,7 +2486,7 @@
       "executable": false
     },
     "src/gauge/ui-engagements.ts": {
-      "sha256": "7aeaa9aec87a3e4e96637714dab8e886fd900262d451519fa499a9c084410bc5",
+      "sha256": "e91dc3e9a6a3311a64d25cab79ce0d9a7750966d420246000ba38a2d31733e43",
       "executable": false
     },
     "src/gauge/ui-estimate-attestation.ts": {
@@ -2562,7 +2574,7 @@
       "executable": false
     },
     "src/gauge/ui-operations.ts": {
-      "sha256": "80f71cdf0d27c6cefeb2cc71b0216638344f6ee3ff9d4180df330b9bd20d206a",
+      "sha256": "a01e0921ac671ff52d89474ce3564dfd01b74e8605a1321159398c1a544e0bec",
       "executable": false
     },
     "src/gauge/ui-performance.ts": {
@@ -2626,7 +2638,7 @@
       "executable": false
     },
     "src/gauge/ui-report-evidence.ts": {
-      "sha256": "691a3afd1e5895c2134d8a2467b619ad6244ec09cf50c62a23eabfa1ebf9b0b5",
+      "sha256": "7e7cc97ea8cd9bc88cbf94e85492aedb650e05efca549fb072d66c72f3219430",
       "executable": false
     },
     "src/gauge/ui-resource-profiles.ts": {
@@ -4727,6 +4739,10 @@
     },
     "tests/gauge-demand-forecast.mjs": {
       "sha256": "cc005169eeb311f848d876d259642707bb499fbee9638a4fc875de93c0dc92f6",
+      "executable": false
+    },
+    "tests/gauge-engagement-register.mjs": {
+      "sha256": "cd421aa690e07f5d74c3e1fed18ab572b1202d2ef50efca3aa34fc6df7a574d8",
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {

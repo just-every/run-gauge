@@ -34,7 +34,7 @@ Run setup with the original owner mailbox, then use the new private sign-in link
 ## Rehearse an upgrade
 
 1. Keep the live checkout at its current revision. Create an upgrade branch in a separate checkout, integrate the newer seed source into the business edition and review the diff. Keep applied migration files byte-for-byte; add any business migrations as new files. Resolve changes to public branding, local adapter settings and any edition-owned files before regenerating the source lock.
-2. Run `rer install`, `pnpm run source:lock`, `pnpm run source:check` and `rer verify` on the candidate. Record the candidate revision. Import a copy of the pre-upgrade archive into its empty local state, then run setup and check the same records and downloaded files you checked before upgrading.
+2. Run `rer install`, `rer run source:lock`, `rer run source:check` and `rer verify` on the candidate. Record the candidate revision. Import a copy of the pre-upgrade archive into its empty local state, then run setup and check the same records and downloaded files you checked before upgrading.
 3. If restore refuses the schema or migration history, keep the archive and inspect the exact reported cause. Rehearse restore at the saved source revision first. Upgrade that restored copy in place to test its forward migrations, and export it again after verifying the result. Keep both revisions and archives until the candidate passes; the old checkout and its pre-upgrade archive give you a recovery path.
 
 ## Reset

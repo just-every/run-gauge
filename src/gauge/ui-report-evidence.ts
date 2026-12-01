@@ -1,4 +1,4 @@
-import { fieldMoney } from './ui-custom-fields'
+import { fieldMoney } from './custom-values'
 import type { Report } from './ui-describe'
 import { describeSource } from './ui-describe'
 import { escape as e } from './ui-forms'

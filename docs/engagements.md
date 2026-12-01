@@ -17,3 +17,9 @@ An **Engagement** has a name, a client, a **Responsible lead**, **Assigned peopl
 ## Tasks and milestones
 
 Each task carries its estimated remaining effort, which feeds the engagement's economics. A fixed-fee engagement has milestones with a due date and a fee; **Approve delivered milestone** approves one once it is delivered, as long as the approved milestones stay within the agreed fee. An approved milestone can then go into a billing packet.
+
+## Search and export the engagement register
+
+In **Engagements**, search by engagement name, client name or a visible active custom-field value. Searches ignore case and match part of a value. Select fields use their displayed option labels. An owner can define fields in **Access → Custom fields**, using **Engagements** for the record type. Active fields appear on the create form and in the list according to the viewer's field visibility.
+
+Owners and finance can choose **Download engagements CSV** for the current search. It includes the engagement ID and one column per active engagement field. Clear the search to download the full register. Use the [installation archive](/docs/backup-and-restore) to recover definitions, history and settings.

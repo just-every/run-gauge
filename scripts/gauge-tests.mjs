@@ -49,6 +49,7 @@ const suites = [
   "node",
   "tests/gauge-clients.mjs"
  ],
+ ["node", "tests/gauge-engagement-register.mjs"],
  [
   "node",
   "tests/gauge-expected-cash.mjs"
@@ -131,6 +132,7 @@ const groups = [
   "gauge-scoro.mjs",
   "gauge-cash-forecast.mjs",
   "gauge-clients.mjs",
+  "gauge-engagement-register.mjs",
   "gauge-expected-cash.mjs",
   "gauge-forecast.mjs"
  ],

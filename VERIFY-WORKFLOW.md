@@ -30,12 +30,9 @@ The action pins were checked against the official
 and [setup-node v7.1.0 release](https://github.com/actions/setup-node/releases/tag/v7.1.0).
 Their pinned `action.yml` files declare `runs.using: node24`.
 
-Gauge's Verify uses five required matrix jobs, each with the same pinned build,
-type/source/runtime and hosted-asset checks. The ordinary typecheck remains;
-compiler-cache regression tests and static-site link tests are excluded
-from this seed's suite. `test:gauge` selects disjoint
-public-door suites using `GAUGE_TEST_SHARD=1/5` through `5/5`; the runner checks
-that the shard inventory contains every original suite exactly once. No shard
-can substitute for the full workflow conclusion. Each suite job has a 14-minute
-timeout, and the existing `verify` check name is retained by a one-minute
-aggregate job that succeeds only when every shard succeeds. Without the variable, `test:gauge` retains the complete suite.
+Gauge's Verify runs once for a branch push, with manual dispatch available.
+It uses one job named `verify` to check the source lock, build and typecheck,
+run the runtime and Gauge journeys, and check the hosted build. The workflow
+retains the client portal browser proof. For focused local runs, `test:gauge`
+can select one of five disjoint groups with `GAUGE_TEST_SHARD=1/5` through
+`5/5`. Without the variable it runs all groups.

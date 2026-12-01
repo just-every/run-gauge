@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "29507fcc0a9154fd199f71003bebf34d4ed056905610839e7e1322cc67159c12",
+      "sha256": "599eb65bd7d58e226e54e347c53465c1377cf8a75aa77693f97807a0cb08ac9b",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "28aebd3c2aca742a4086cca9ee9a10ea84cf30f0e26370f829ade9dc2de14698",
+      "sha256": "0e71d8b1bb499c6d9ddf970514758093b1a1a4f305373ee4ee91db1c4e73b2a4",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3a19e84edfb52ca61455e6bbab223cacc2ea61d05cee50b34e869eb94416df51",
+      "sha256": "02d396c4eb39d3415575478c7b775fe7e848e32802b77f48712dd445c281304b",
       "executable": false
     },
     "DEMO.md": {
@@ -1691,7 +1691,7 @@
       "executable": false
     },
     "src/gauge/client-portal.ts": {
-      "sha256": "8079afe9bc96ccf8c6290b2d566453a8cf7e9341c95a6571bb030b51bf05ad73",
+      "sha256": "828d21582ec3d13a11c48767771f95b95128292e7e81e7255be843b99eba9959",
       "executable": false
     },
     "src/gauge/clients.ts": {
@@ -1963,7 +1963,7 @@
       "executable": false
     },
     "src/gauge/milestone-delivery.ts": {
-      "sha256": "5aaaea1789a17b34415da051c2e2de3092f7d983c0cf5137fbfa15c47ce261c6",
+      "sha256": "50e97241ce504e087c51d912dee9e6725f1089e9ffe1809637a89ad2fef18aaa",
       "executable": false
     },
     "src/gauge/milestone-review.ts": {
@@ -2439,7 +2439,7 @@
       "executable": false
     },
     "src/gauge/ui-client-delivery.ts": {
-      "sha256": "71da550863e2113abe3c6cee70557114d1e127a5f8733ce126123b64c2b8de7c",
+      "sha256": "5ddeccbc58dfa783676b89b8ea8ef47bda0d59799a2157cc34cd430184d00100",
       "executable": false
     },
     "src/gauge/ui-clients.ts": {
@@ -4795,7 +4795,7 @@
       "executable": false
     },
     "tests/gauge-milestone-delivery.mjs": {
-      "sha256": "d4a9334dc3bd2041bfcd113f3bd052cba38a10f540662e7e37b9ca668a46a386",
+      "sha256": "e53bb0e7bc9fe0f379541f7c97e585e4c1f5a0e5cb56897b5ed47a3e7e39ab4d",
       "executable": false
     },
     "tests/gauge-pipeline.mjs": {

@@ -1,6 +1,7 @@
 import { issueLink } from './issue.mjs'
 
 const status = document.querySelector('#status')
+const configure = document.querySelector('#configure')
 const connection = document.querySelector('#connection')
 const timer = document.querySelector('#timer')
 const {project, task} = timer.elements
@@ -9,6 +10,7 @@ const issueLabel = document.querySelector('#issue')
 const timePage = document.querySelector('#time-page')
 const disconnect = document.querySelector('#disconnect')
 const prefix = '/api/gauge/v1/browser-timer'
+const setup = new URLSearchParams(location.search).has('setup')
 let settings
 let issue
 let selectedProject
@@ -16,7 +18,8 @@ let tasks = []
 let loading = 0
 
 function address(value) {
- const url = new URL(value)
+ const url = URL.parse(value)
+ if (!url) throw Error('Enter the Gauge web address.')
  const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
  if (!(url.protocol === 'https:' || (local && url.protocol === 'http:')) ||
      url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
@@ -32,11 +35,12 @@ async function send(config, path = '', body) {
   body: body === undefined ? undefined : JSON.stringify(body),
   credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer',
  })
- const data = await response.json()
+ const data = await response.json().catch(() => null)
  if (!response.ok) {
-  const message = response.status === 401 ? 'Gauge refused this credential. Disconnect and connect with a current credential.' : data.error
+  const message = response.status === 401 ? 'Gauge refused this credential. Disconnect and connect with a current credential.' : data?.error
   throw Object.assign(Error(message || 'Gauge refused the request.'), {status:response.status})
  }
+ if (data === null) throw Error('Gauge returned an unreadable response.')
  return data
 }
 
@@ -50,7 +54,6 @@ function showError(error) {
 }
 
 async function showTimer() {
- connection.hidden = true
  disconnect.hidden = false
  timer.hidden = true
  timePage.hidden = true
@@ -80,14 +83,16 @@ connection.addEventListener('submit', async event => {
   if (!await chrome.permissions.request({origins:[config.permission]})) throw Error('Allow access to your Gauge address to connect.')
   try {
    const {issueHosts} = await send(config)
-   settings = {...config, issueHosts}
-   await chrome.storage.local.set({settings})
+   if (!Array.isArray(issueHosts) || !issueHosts.length) throw Error('This address did not return a browser timer configuration.')
+   const connected = {...config, issueHosts}
+   await chrome.storage.local.set({settings:connected})
+   settings = connected
   } catch (error) {
    await chrome.permissions.remove({origins:[config.permission]})
    throw error
   }
   connection.reset()
-  await showTimer()
+  showSetup()
  } catch (error) { showError(error) }
  finally { button.disabled = false }
 })
@@ -145,16 +150,26 @@ timer.addEventListener('submit', async event => {
 })
 
 disconnect.addEventListener('click', async () => {
- const {permission} = settings
- await chrome.storage.local.remove(['settings','pendingStart'])
- await chrome.permissions.remove({origins:[permission]})
- location.reload()
+ try {
+  const {permission} = settings
+  await chrome.storage.local.remove(['settings','pendingStart'])
+  await chrome.permissions.remove({origins:[permission]})
+  location.reload()
+ } catch (error) { showError(error) }
 })
 
+function showSetup() {
+ connection.hidden = Boolean(settings)
+ disconnect.hidden = !settings
+ status.textContent = settings ? 'Connected. Open a permitted issue and click Gauge Timer in your browser toolbar.' : ''
+}
+
 async function open() {
- ;({settings} = await chrome.storage.local.get('settings'))
- if (settings) await showTimer()
- else connection.hidden = false
+ const saved = await chrome.storage.local.get('settings')
+ settings = saved.settings
+ if (setup) showSetup()
+ else if (settings) await showTimer()
+ else configure.hidden = false
 }
 
 open().catch(showError)

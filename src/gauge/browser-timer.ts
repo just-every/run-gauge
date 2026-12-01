@@ -28,7 +28,8 @@ export async function browserTimerOptions(env: Bindings, a: Actor, issueUrl: unk
  const projectId = input.engagementId
  if (projectId !== undefined) {
   const project = await access(env,a,text(projectId,'Project'))
-  const tasks = (await all(env,'tasks')).filter(task => task.value.engagementId === project.id).map(option)
+  const tasks = (await env.DB.prepare("SELECT id,revision,json_extract(data,'$.name') AS name FROM g_tasks WHERE engagement_id=? ORDER BY name,id")
+   .bind(project.id).all<{id:string;revision:string;name:string}>()).results
   // Refuse a concurrent reassignment before returning the task names.
   await access(env,a,project.id)
   await fence(env,a)

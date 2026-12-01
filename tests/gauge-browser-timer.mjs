@@ -157,17 +157,23 @@ try {
  await context.clearCookies()
  await addSession(context,h.origin,worker.cookie)
  await page.goto(issueUrl+'?discard=private-query#fragment')
+ const unconfigured = await openPopup(browser,page,id)
+ await expect.poll(() => unconfigured.evaluate(() => !document.querySelector('#configure').hidden)).toBe(true)
+ const setupOpened = context.waitForEvent('page')
+ // Opening the options tab dismisses the toolbar popup.
+ await unconfigured.evaluate(() => { setTimeout(() => document.querySelector('#configure').click(), 100) })
+ const setup = await setupOpened
+ await expect(setup.getByRole('button',{name:'Connect to Gauge'})).toBeVisible()
+ await setup.getByLabel('Gauge address').fill(h.origin)
+ await setup.evaluate(value => { document.querySelector('[name=credential]').value = value },credential)
+ await setup.getByRole('button',{name:'Connect to Gauge'}).click()
+ await expect(setup.getByRole('status')).toHaveText(/Connected\. Open a permitted issue/)
+ await setup.close()
+
  const popup = await openPopup(browser,page,id)
  const status = () => popup.evaluate(() => document.querySelector('#status').textContent)
- await expect.poll(() => popup.evaluate(() => !document.querySelector('#connection').hidden)).toBe(true)
  const origins = await popup.evaluate(async () => (await chrome.permissions.getAll()).origins)
  assert.deepEqual(origins,[permission])
- await popup.evaluate(({address,credential}) => {
-  const form = document.querySelector('#connection')
-  form.elements.address.value = address
-  form.elements.credential.value = credential
-  form.querySelector('button').click()
- },{address:h.origin,credential})
  await expect.poll(() => popup.evaluate(() => !document.querySelector('#timer').hidden)).toBe(true)
  assert.deepEqual(await popup.evaluate(() => [...document.querySelector('select[name=project]').options].map(option => option.text)),['Choose a project','Issue roll-out'])
  assert.equal(await popup.evaluate(() => document.querySelector('#issue').textContent),issueUrl)
@@ -192,6 +198,7 @@ try {
  assert.equal(running[0].value.end,null)
  assert.equal((await request('/start',input)).status,409,'Existing native timer prevents another start')
  await page.goto(h.origin+'/app/time')
+ await expect(page.getByRole('link',{name:'Download the Chrome and Edge timer extension'})).toHaveAttribute('href',downloadPath)
  const entry = page.getByRole('row').filter({hasText:'Review fixture issue'}).filter({hasText:'Timer running'})
  await expect(entry.getByRole('link',{name:/Linked issue/})).toHaveAttribute('href',issueUrl)
  await delay(1100)
@@ -209,6 +216,15 @@ try {
  assert.equal(saved.value.billable,false)
  assert.equal(saved.value.timezone,'America/New_York')
  assert.deepEqual(saved.value.source,{kind:'browser-timer',issueUrl})
+ const {entries} = await (await h.request('/api/gauge/audit?kind=time&recordId='+saved.id,h.owner)).json()
+ const starting = entries.find(row => row.action === 'timer:start')
+ const keyPrefix = 'app:'+credentialId+':'
+ assert(starting.requestKey.startsWith(keyPrefix))
+ const replay = {...input,key:starting.requestKey.slice(keyPrefix.length)}
+ const replayed = await request('/start',replay)
+ assert.equal(replayed.status,200)
+ assert.deepEqual(await replayed.json(),{id:saved.id,revision:running[0].revision,saved:true})
+ assert.equal((await request('/start',{...replay,issueUrl:`https://${issueHost}/browse/GAUGE-125`})).status,409)
 
  const uses = async () => (await (await h.request('/api/gauge/audit?kind=appKeys&recordId='+credentialId,h.owner)).json()).entries.length
  const before = await uses()
@@ -230,7 +246,7 @@ try {
  const revoked = await openPopup(browser,page,id)
  await expect.poll(() => revoked.evaluate(() => document.querySelector('#status').textContent)).toMatch(/Gauge refused this credential/)
  await revoked.close()
- assert.equal((await request('/start',input)).status,401)
+ assert.equal((await request('/start',replay)).status,401)
  assert.equal((await h.state(worker.cookie)).data.time.length,1)
  console.log('PASS MOBILE-004 downloaded Chromium popup, issue and project consent, one native task-linked interval, unrelated and revoked refusals')
 } finally {

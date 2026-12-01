@@ -17,7 +17,7 @@ export function issueLink(value) {
     ?? url.pathname.match(/^(\/1\/\d+\/project\/\d+\/task\/[1-9]\d*)\/?$/)
    break
   default:
-   match = url.pathname.match(/^(\/browse\/[A-Z][A-Z0-9_]*-\d+)\/?$/)
+   match = url.pathname.match(/^(\/(?:jira\/)?browse\/[A-Z][A-Z0-9_]*-\d+)\/?$/)
  }
  return match ? {host:url.hostname, url:url.origin + match[1]} : null
 }

@@ -5,7 +5,7 @@ import { cashAssumptionCommand } from './cash-assumptions'
 import { recoveryBaseline, recoveryFormPreview } from './recovery-feasibility'
 import { learningPreview, learningCommand } from './learning'
 import { analystCapture } from './analyst-snapshots'
-import { changeReviewCommand } from './scope-review'
+import { scopeReviewCommand } from './scope-review'
 import { intakeCommand } from './intake'
 import { clientPortalCommand } from './client-portal'
 import { stripeCommand } from './stripe'
@@ -78,8 +78,9 @@ import { agencyProfileCommand } from './agency-profile'
 import { fxCommand, consolidate } from './fx-rates'
 export async function command(env:Bindings,a:Actor,action:string,input:Value,draftRetry=0):Promise<any> {
  await fence(env,a)
+ need(!a.clientScope||action==='scope:respond','Client scope review permits only its exact response',403)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
- need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond'),'Project recipients may only submit requested intake',403)
+ need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond')||(!!a.clientScope&&action==='scope:respond'),'Use the matching invited project door',403)
  need(!a.clientMilestone||action==='milestone:respond','Client review authorizes only an exact delivery response',403)
  need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403)
  need(a.role!=='accountant','Accountants have read-only access',403)
@@ -162,7 +163,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await leaveCommand(env,a,tx,action,input)
  if(!result)result=await agencyProfileCommand(env,a,tx,action,input)
  if(!result)result=await fxCommand(env,a,tx,action,input)
- if(!result)result=await changeReviewCommand(env,a,tx,action,input)
+ if(!result)result=await scopeReviewCommand(env,a,tx,action,input)
  if(!result)result=await scopeChangeCommand(env,a,tx,action,input)
  if(!result)result=await projectScenarioCommand(env,a,tx,action,input)
  if(!result)result=await demandScenarioCommand(env,a,tx,action,input)

@@ -25,6 +25,7 @@
 .g-empty { color: var(--g-slate); font-size: 14px; }
 .g-alert { padding: 11px 16px; border: 1px solid color-mix(in srgb, var(--g-claret) 40%, transparent); border-radius: var(--g-radius-input); background: var(--g-claret-wash); color: #8E2526; font-size: 14px; font-weight: 600; }
 .g-saved { align-self: flex-start; padding: 5px 14px; border-radius: 999px; background: var(--g-mint-wash); color: #17785F; font-size: 13px; font-weight: 600; }
+.g-scope-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .g-tag { color: var(--g-slate); font-size: 13px; font-weight: 400; white-space: nowrap; }
 .g-app td.g-num .g-tag { display: block; }
 .g-brief { display: none; }

@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:http'
 import {mkdir} from 'node:fs/promises'
 import {chromium} from '@playwright/test'
-import {clientRoleJourney} from './gauge-client-roles.mjs'
+import {clientRoleJourney,scopeSignOffJourney} from './gauge-client-roles.mjs'
 import {recordMilestoneAcceptance,harness} from './gauge-harness.mjs'
 
 // BOUNDARY-001: actual built-worker forms/downloads and a test-only network-edge
@@ -92,6 +92,7 @@ try{
  await expensePolicyJourney(h,page)
  await revenueScheduleJourney(h,page)
  await clientRoleJourney(h,browser)
+ await scopeSignOffJourney(h,browser)
  console.log('PASS BOUNDARY-001: exact approved labor/expense/revenue input export, unknown and signed reconciliation, real test-receiver acceptance/rejection, honest labels, immutable results, replay and scoped privacy')
 }finally{await browser?.close();if(receiver)await new Promise(resolve=>receiver.close(resolve));await h.dispose()}
 

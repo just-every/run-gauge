@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
 
 const h = await harness({ mailOff: true, finishSetup: false })
@@ -38,6 +41,37 @@ try {
   assert.equal((await h.cmd(action, {}, cookie, 503)).error, 'mail_off')
  }
  assert.deepEqual(h.providerRequests, [])
+ const branding = JSON.parse(await readFile(new URL('../src/branding.json', import.meta.url)))
+ const browser = await chromium.launch({ args: ['--use-mock-keychain', '--password-store=basic'] })
+ try {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  await page.goto(h.origin + '/signin')
+  const signInName = await page.locator('main [data-rer-name]').textContent()
+  await context.addCookies(cookie.split('; ').map(pair => {
+   const [name, ...value] = pair.split('=')
+   return { name, value: value.join('='), url: h.origin }
+  }))
+  await page.goto(h.origin + '/app')
+  const wordmark = await page.locator('.g-brand [data-rer-name]').textContent()
+  assert.deepEqual([signInName, wordmark, (await page.title()).split(' · ').at(-1)], Array(3).fill(branding.name))
+  if (process.env.BRAND_SCREENSHOTS) {
+   const lead = await h.cmd('save:people', { name: 'Nina Rhodes', timezone: 'Australia/Brisbane' })
+   const client = await h.cmd('save:clients', { name: 'Glenhaven Energy' })
+   await h.cmd('save:engagements', {
+    name: 'Customer onboarding redesign', clientId: client.id, leadId: lead.id, members: [lead.id],
+    scope: 'Research and redesign the customer onboarding journey', timezone: 'Australia/Brisbane',
+   })
+   await page.goto(h.origin + '/app/engagements')
+   for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: join(process.env.BRAND_SCREENSHOTS, `gauge-${width}.png`) })
+   }
+  }
+ } finally {
+  await browser.close()
+ }
  console.log('Mail-off Worker admits the owner once, completes setup and refuses outbound mail.')
 } finally {
  await h.dispose()

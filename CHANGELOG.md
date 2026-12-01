@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 (2026-12-01)
+
+- The signed-in rail, browser titles, client delivery page and proposal document use the installation name from src/branding.json, not Gauge. Long names step down and wrap at whole words.
+- Pins @runeditrun/rer 0.2.159, which binds the Business relay (MAIL_RELAY_URL and sender) on deploy.
+
 ## 0.1.2 — 2026-11-30
 
 - Release carries the site bundle.

@@ -22,7 +22,7 @@ const paths: Record<string, string> = {
 export const icon = (name: string) => `<svg class="g-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">${paths[name] ?? ''}</svg>`
 
 /** The brand lockup: the picked mark and the serif name. */
-export const lockup = (href: string, name: string) => `<a class="g-brand" href="${href}" data-tooltip="Open workspace"><img src="/brand/mark.svg" alt="" width="28" height="28"><span data-rer-name>${e(name)}</span></a>`
+export const lockup = (href: string, name: string) => `<a class="g-brand${name.length > 10 ? ' g-brand--long' : ''}" href="${href}" data-tooltip="Open workspace"><img src="/brand/mark.svg" alt="" width="28" height="28"><span data-rer-name>${e(name)}</span></a>`
 
 /** The rail. Under 900 px it folds into a top bar whose links open from Menu. */
 export function rail(tabs: string[], section: string) {

@@ -47,7 +47,7 @@ export async function receivablesRead(env: Bindings, a: Actor, asOfInput: string
   const allocatedMinor = sum(allocations.map(x => x.amountMinor))
   const amountMinor = r.value.amountMinor as number, receivedMinor = reversal ? 0 : amountMinor
   return { id: r.id, revision: r.revision, clientId: r.value.clientId as string, client: r.value.clientName as string, currency: r.value.currency as string, date: r.value.date as string, reference: r.value.reference as string, amountMinor, receivedMinor, allocatedMinor, unappliedMinor: receivedMinor - allocatedMinor, allocations,
-   source: r.value.source as string | undefined, method: r.value.method as string | undefined,
+   source: (r.value.source ?? null) as string | null, method: (r.value.method ?? null) as string | null,
    ...(reversal ? { reversal: { id: reversal.id, date: reversal.value.date as string, reference: reversal.value.reference as string, reason: reversal.value.reason as string, reversesPaymentId: reversal.value.reversesPaymentId as string } } : {}),
   }
  })

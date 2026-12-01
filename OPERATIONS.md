@@ -50,6 +50,12 @@ after restore to establish a fresh owner. Each first-party seed verifies local
 export/import/export equivalence across its supported resources. Remote transfer
 is available only when the adapter declares complete resource coverage.
 
+For an archive from the schema immediately before bank statement matching
+(`0091`), restore into an empty installation on the same schema and then apply
+the forward migrations. The archive importer refuses to cross the `0092`
+payment-table rebuild directly. Applying the migration to a restored database
+carries its existing payment rows forward.
+
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs
 a forward migration and verified transition/recovery.

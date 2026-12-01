@@ -1671,7 +1671,7 @@
       "executable": false
     },
     "src/gauge/budget-phases.ts": {
-      "sha256": "c94723e85d42fca966c80399bc474ae22a8f954ab3673b72644c1fb7654234ad",
+      "sha256": "38aa514f43ff0cbfebf71e0e483221237a9322ea87464ef43230f8f2958c703c",
       "executable": false
     },
     "src/gauge/budget-risk-rules.ts": {
@@ -4695,11 +4695,11 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "00f2fe33c6dc7ef4da789eb44a9a82a26e55b3f9cb550b3b840ebf427ed0899f",
+      "sha256": "035182d6e01aa55ad4b7e138a5b7a815abfbd1fb27c72af9a701ff4aa4568f33",
       "executable": false
     },
     "tests/gauge-budget-risk.mjs": {
-      "sha256": "f3b7915b1f82cea7b9fafc70d89698f03350ad1c0d0b61c91813e7b74be76a5e",
+      "sha256": "c71415d75f27bc66b97e824a8121089e905fa247a499a4429dda6c214ecdc67c",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -4811,7 +4811,7 @@
       "executable": false
     },
     "tests/gauge-portability.mjs": {
-      "sha256": "4a2c46871054f62ca1bbf15cb4d86ef4636bc7bc8f82ae1b69125a5ae0c85269",
+      "sha256": "3e5f04c0da802dbccde7a5d7c75d3fb4c93caf2af514e97c276c05e0483714d6",
       "executable": false
     },
     "tests/gauge-portfolio.mjs": {

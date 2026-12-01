@@ -140,8 +140,76 @@ try{
  assert.deepEqual([expenseCase.value.budgetRisk.actual,expenseCase.value.budgetRisk.limit,expenseCase.value.budgetRisk.currency],[8000,10000,'USD'])
  assert.deepEqual(expenseCase.value.budgetRisk.sources,[{kind:'expenses',id:submittedExpense.id,revision:submittedExpense.revision}])
  assert.equal((await cases()).length,2,'A monetary crossing stays on its own project')
+
+ const expenseBudget=await cmd('budget:approve',await cmd('save:budgets',{
+  ...terms,engagementId:other.id,expenseBudgetMinor:11000,reason:'Include the new mileage allowance',
+ }))
+ const liveExpenseRule=(await state()).data.budgetRiskRules.find(row=>row.id===expenseRule.id)
+ await cmd('budgetRisk:approve',approvalInput(liveExpenseRule,expenseBudget))
+ await cmd('expense:rate',{unit:'mileage',currency:'USD',effective:'2026-01-01',unitMinor:100,reason:'Approved mileage rate'})
+ const mileage=await cmd('expense:submit',await cmd('expense:save',{
+  engagementId:other.id,personId:person.id,date:'2026-10-07',description:'Mileage awaiting review',unit:'mileage',quantity:10,
+ },staff.cookie),staff.cookie)
+ const expenseCases=async()=> (await state()).data.operationalCases.filter(row=>row.value.budgetRisk?.ruleId===expenseRule.id)
+ assert.equal((await expenseCases()).length,1,'Unpriced submitted mileage cannot open a case')
+ const pricedMileage=await cmd('expense:approve',{...mileage,reason:'Reviewed the claim at the approved mileage rate'})
+ const mileageCase=(await expenseCases()).find(row=>row.value.source.revision===expenseBudget.revision)
+ assert.deepEqual([mileageCase.value.budgetRisk.previousActual,mileageCase.value.budgetRisk.actual],[8000,9000])
+ assert(mileageCase.value.budgetRisk.sources.some(row=>row.id===pricedMileage.id&&row.revision===pricedMileage.revision))
+
+ const quoteDay='2026-10-12'
+ await cmd('save:calendars',{personId:person.id,from:quoteDay,to:quoteDay,dailySeconds:28800,weekdays:'1',timezone})
+ await cmd('save:rates',{personId:person.id,service:'Design',effective:'2026-01-01',billMinor:90000,costMinor:5000,currency:'CAD'})
+ const opportunity=await cmd('save:opportunities',{name:'Quoted fees',clientId:client.id,ownerId:person.id,stage:'proposal',probability:75,
+  from:quoteDay,to:quoteDay,services:'Design',amountMinor:40000,demandSeconds:14400})
+ const quote=await cmd('estimate:save',{opportunityId:opportunity.id,name:'Quoted design',
+  phases:[{key:'design',name:'Design',service:'Design',mode:'hourly',from:quoteDay,to:quoteDay}],
+  lines:[{key:'design',name:'Quoted design work',kind:'labor',phaseKey:'design',role:'Designer',personId:person.id,effortSeconds:14400,billRateMinor:10000}],
+  discountBasisPoints:1000,reason:'Four hours at the agreed discounted hourly fee'})
+ await cmd('estimate:approve',{...quote,attest:'owner-recorded-external-acceptance',acceptorName:'Casey Client',
+  acceptorContact:'Recorded client contact',acceptanceDate:quoteDay,channel:'signed document',evidenceRef:'Accepted design quote',
+  reason:'Owner records external acceptance'})
+ const quotedProject=await cmd('estimate:convert',quote)
+ const quotedData=(await state()).data
+ const quotedBudget=await cmd('budget:approve',quotedData.budgets.find(row=>row.value.engagementId===quotedProject.id))
+ const quotedTask=quotedData.tasks.find(row=>row.value.engagementId===quotedProject.id)
+ const feeRule=await cmd('budgetRisk:save',{...ruleInput,engagementId:quotedProject.id,metric:'fee'})
+ await cmd('budgetRisk:approve',approvalInput(feeRule,quotedBudget))
+ const feeCases=async()=> (await state()).data.operationalCases.filter(row=>row.value.budgetRisk?.ruleId===feeRule.id)
+ const quotedTime=async(start,end)=>cmd('time:submit',await cmd('time:save',{
+  engagementId:quotedProject.id,taskId:quotedTask.id,personId:person.id,timezone,service:'Design',
+  notes:'Submitted work on the accepted quote',billable:true,start:`${quoteDay}T${start}:00:00-04:00`,end:`${quoteDay}T${end}:00:00-04:00`,
+ }))
+ const firstQuotedTime=await quotedTime('08','10')
+ assert.deepEqual(await feeCases(),[],'Two quoted hours are below 75% of the discounted allowance')
+ const crossingQuotedTime=await quotedTime('10','11')
+ const [feeCase]=await feeCases()
+ assert.deepEqual([feeCase.value.budgetRisk.previousActual,feeCase.value.budgetRisk.actual,feeCase.value.budgetRisk.limit,feeCase.value.budgetRisk.currency],
+  [18000,27000,36000,'USD'])
+ assert.deepEqual(new Set(feeCase.value.budgetRisk.sources.map(row=>row.revision)),new Set([firstQuotedTime.revision,crossingQuotedTime.revision]))
+ await cmd('time:approve',crossingQuotedTime)
+ assert.deepEqual(await feeCases(),[feeCase],'Freezing the quoted rate preserves the original crossing')
+
+ const foreignCurrencyProject=await cmd('save:engagements',{...projectInput,name:'USD work without a USD card'})
+ const foreignTask=await cmd('save:tasks',{engagementId:foreignCurrencyProject.id,name:'Fee override work',remainingSeconds:7200})
+ const foreignBudget=await cmd('budget:approve',await cmd('save:budgets',{
+  ...terms,engagementId:foreignCurrencyProject.id,amountMinor:20000,reason:'USD time and materials',
+ }))
+ const overrideRule=await cmd('budgetRisk:save',{...ruleInput,engagementId:foreignCurrencyProject.id,metric:'fee'})
+ await cmd('budgetRisk:approve',approvalInput(overrideRule,foreignBudget))
+ const overrideTime=await cmd('time:submit',await cmd('time:save',{
+  engagementId:foreignCurrencyProject.id,taskId:foreignTask.id,personId:person.id,timezone,service:'Design',notes:'Awaiting an agreed USD rate',
+  billable:true,start:'2026-10-13T08:00:00-04:00',end:'2026-10-13T09:00:00-04:00',
+ }))
+ const overrideCases=async()=> (await state()).data.operationalCases.filter(row=>row.value.budgetRisk?.ruleId===overrideRule.id)
+ assert.deepEqual(await overrideCases(),[],'A CAD card cannot cross a USD fee threshold')
+ const overridden=await cmd('rate:entry',{...overrideTime,billRateMinor:16000,reason:'Finance confirmed the USD entry rate'})
+ const [overrideCase]=await overrideCases()
+ assert.deepEqual([overrideCase.value.budgetRisk.previousActual,overrideCase.value.budgetRisk.actual],[0,16000])
+ assert.deepEqual(overrideCase.value.budgetRisk.sources,[{kind:'time',id:overridden.id,revision:overridden.revision}])
+
  assert.equal(h.providerRequests.length,h.mails.length,'No provider requests beyond test sign-in and invitations')
- console.log('PASS FOLLOWUP-003 budget-risk rule: native Review forms at 1440/390, exact crossing and replay, project and role scope, pause, and fresh approval for revised terms')
+ console.log('PASS FOLLOWUP-003 budget-risk rule: native Review forms at 1440/390, exact crossing and replay, quoted fees and rate overrides, priced expenses, project and role scope, pause, and fresh approval for revised terms')
 }finally{
  await browser?.close()
  await h.dispose()

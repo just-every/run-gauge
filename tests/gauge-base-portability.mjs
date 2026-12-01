@@ -479,8 +479,15 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const restoredSigned=await restored.request('/app/client-proposals/'+signedProposal.id+'/evidence/signed',freshClient);assert.equal(restoredSigned.status,200);assert.deepEqual(Buffer.from(await restoredSigned.arrayBuffer()),signatureOriginal)
    assert.equal(restored.mails.length,mailCount,'Restoring signed evidence access never submits another message')
    const priorCases=(await restored.state()).data.operationalCases
-   await riskTime(restored,'02')
+   const restoredCrossing=await riskTime(restored,'02')
    assert.deepEqual((await restored.state()).data.operationalCases,priorCases,'Restoring rule evidence cannot open a case on a crossing without fresh approval')
+   const returnedCrossing=await restored.cmd('time:return',{...restoredCrossing,reason:'Reviewed restored time evidence'})
+   const renewedRule=await restored.cmd('budgetRisk:approve',approveRisk(portableRule,followupBudget))
+   await restored.cmd('time:submit',returnedCrossing)
+   const reopenedCases=(await restored.state()).data.operationalCases
+   assert.equal(reopenedCases.length,priorCases.length+1)
+   assert(reopenedCases.some(row=>row.value.budgetRisk?.ruleRevision===renewedRule.revision&&row.value.source.revision===followupBudget.revision),
+    'Fresh installation approval authorizes only a later crossing on the restored budget')
 
    if(process.env.GAUGE_BASE_SHOTS){
     const {chromium}=await import('@playwright/test')

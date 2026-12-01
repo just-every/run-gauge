@@ -63,7 +63,7 @@ export async function phaseCommand(env:Bindings,a:Actor,tx:Transaction,action:st
  return tx.record('budgets',{...budget.value,phases,status:'draft',createdAt:Date.now(),reason:text(input.reason,'Transfer reason'),transfer:{from:input.fromPhase,to:input.toPhase,metric:input.metric,amount,fromBudgetId:budget.id,fromBudgetRevision:budget.revision},approvedAt:null,approvedBy:null})
 }
 export async function observeBudgetAlerts(env:Bindings,tx:Transaction,action:string){
- if(!/^(time:|timer:|expense:|milestone:|budget:|save:budgets)/.test(action))return null
+ if(action!=='rate:entry'&&!/^(time:|timer:|expense:|milestone:|budget:|save:budgets)/.test(action))return null
  const kinds:Kind[]=['engagements','budgets','time','expenses','milestones','budgetAlertPolicies','budgetAlerts','rates','rateWithdrawals','people','tasks','estimates','estimateConversions','resourceRequests','budgetRiskRules']
  const data=Object.fromEntries(await Promise.all(kinds.map(async k=>[k,await all(env,k)]))) as Record<string,Row[]>
  for(const kind of kinds){for(const row of data[kind])tx.observe(kind,row);tx.guard(`(SELECT COUNT(*) FROM g_${kind})=?`,data[kind].length)}
@@ -72,15 +72,20 @@ export async function observeBudgetAlerts(env:Bindings,tx:Transaction,action:str
 function budgetUsage(data:Record<string,Row[]>,e:Row,budget:Row,phaseKey=''){
  const included=(r:Row)=>r.value.engagementId===e.id&&(!phaseKey||r.value.phaseKey===phaseKey)
  const counted=(r:Row)=>included(r)&&['submitted','approved'].includes(r.value.status)
- const time=data.time.filter(counted),expenses=data.expenses.filter(counted)
+ const time=data.time.filter(counted)
+ // Mileage, per-diem and foreign-currency claims can be submitted before pricing.
+ const expenses=data.expenses.filter(r=>counted(r)&&r.value.amountMinor!=null)
  const milestones=data.milestones.filter(m=>included(m)&&m.value.status==='approved')
  const provisionalBill=(t:Row)=>{
-  if(t.value.economics?.billMinor!=null)return t.value.economics.billMinor
+  if(t.value.status==='approved'){
+   const frozen=t.value.economics
+   return frozen?.currency===budget.value.currency?frozen.billMinor??null:null
+  }
   const person=data.people.find(p=>p.id===t.value.personId)
   const native=person?explain(activeRates(data.rates,data.rateWithdrawals),person,e,t.value.service,t.value.workDate).bill:undefined
-  const card=native?.level==='project'?native.chosen:quoteBill(data,e.id,budget,t)??native?.chosen
+  const card=native?.level==='project'?native.chosen:quoteBill(data,e.id,budget,t.value)??native?.chosen
   const override=t.value.rateOverride,rate=override?.billRateMinor??card?.value.billMinor
-  if(rate==null)return 0
+  if(rate==null||(!override&&card?.value.currency!==budget.value.currency))return null
   const rounded=Math.ceil(t.value.durationSeconds/budget.value.roundingSeconds)*budget.value.roundingSeconds
   const before=sum(data.time.filter(r=>r.id!==t.id&&r.value.status==='approved'&&r.value.personId===t.value.personId&&r.value.workDate===t.value.workDate).map(r=>r.value.durationSeconds))
   const overtime=!override&&card?.value.overtimeAfterSeconds!=null?Math.min(rounded,Math.max(0,before+t.value.durationSeconds-card.value.overtimeAfterSeconds)):0
@@ -89,21 +94,25 @@ function budgetUsage(data:Record<string,Row[]>,e:Row,budget:Row,phaseKey=''){
  const billable=time.filter(t=>t.value.billable)
  const phases:Value[]=budget.value.phases??[]
  const groups=phaseKey?phases.filter(p=>p.key===phaseKey):phases
- const feeTime=groups.length?billable.filter(t=>groups.some(p=>p.mode==='hourly'&&p.key===t.value.phaseKey)):budget.value.mode!=='fixed'?billable:[]
+ const hourlyTime=groups.length?billable.filter(t=>groups.some(p=>p.mode==='hourly'&&p.key===t.value.phaseKey)):budget.value.mode!=='fixed'?billable:[]
+ const pricedTime=hourlyTime.flatMap(row=>{
+  const amount=provisionalBill(row)
+  return amount==null?[]:[{row,amount}]
+ })
  const feeMilestones=groups.length?milestones.filter(m=>groups.some(p=>p.mode==='fixed'&&p.key===m.value.phaseKey)):budget.value.mode==='fixed'?milestones:[]
  const actuals={
   hours:sum(time.map(t=>t.value.durationSeconds??0)),
-  fee:sum([...feeTime.map(provisionalBill),...feeMilestones.map(m=>m.value.amountMinor)]),
+  fee:sum([...pricedTime.map(t=>t.amount),...feeMilestones.map(m=>m.value.amountMinor)]),
   expenses:sum(expenses.map(x=>x.value.amountMinor)),
  }
- return {time,expenses,feeTime,feeMilestones,actuals}
+ return {time,expenses,feeTime:pricedTime.map(t=>t.row),feeMilestones,actuals}
 }
 
 export async function recordBudgetAlerts(tx:Transaction,before:Record<string,Row[]>|null,action:string,result:Value){
  if(!before)return
  const rows:Row[]=action==='time:bulk-submit'?result.budgetAlertRows:result.value?[result as Row]:[]
  if(!rows.length)return
- const kind=action.startsWith('time:')||action.startsWith('timer:')?'time':action.startsWith('expense:')?'expenses':action==='budget:thresholds'?'budgetAlertPolicies':action.startsWith('milestone:')?'milestones':'budgets'
+ const kind=action==='rate:entry'||action.startsWith('time:')||action.startsWith('timer:')?'time':action.startsWith('expense:')?'expenses':action==='budget:thresholds'?'budgetAlertPolicies':action.startsWith('milestone:')?'milestones':'budgets'
  const updated=new Set(rows.map(row=>row.id))
  const data={...before,[kind]:before[kind].filter(r=>!updated.has(r.id)).concat(rows)}
  const rules=new Map(data.budgetRiskRules.map(rule=>[rule.value.engagementId,rule]))

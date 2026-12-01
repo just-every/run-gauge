@@ -152,7 +152,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='recovery:outcome-capture'||action==='recovery:outcome-compare')return new Response(await appPage(env,a,'review',{outcomeCapture:{id:result.id,revision:result.revision,basisDigest:result.basisDigest},outcomeResult:action==='recovery:outcome-compare'?result:undefined}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='recovery:staffing-preview')return new Response(await appPage(env,a,'review',{staffingRecoveryPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action.startsWith('recovery:staffing-'))return new Response(null,{status:303,headers:{...headers,location:'/app/review?saved=1#staffing-recovery'}})
-   if(action==='recovery:baseline'||action==='recovery:preview')return new Response(await appPage(env,a,'review',{recoveryBasis:{asOf:result.asOf,projectIds:result.projectIds,basisDigest:result.basisDigest},recoveryResult:action==='recovery:preview'?result:undefined,recoveryInput:input}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action==='recovery:baseline'||action==='recovery:preview')return new Response(await appPage(env,a,'review',{recoveryBasis:{asOf:result.asOf,projectIds:result.projectIds,basisDigest:result.basisDigest,caseId:result.caseId,caseRevision:result.caseRevision},recoveryResult:action==='recovery:preview'?result:undefined,recoveryInput:input}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='learning:preview')return new Response(await appPage(env,a,'review',{learningPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='invoice:late-fee-preview')return new Response(await appPage(env,a,'billing',{lateFeePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='receipt:bank-record'||action==='receipt:bank-match'||action==='receipt:bank-reverse'){
@@ -173,6 +173,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='case:preview-close')return new Response(await appPage(env,a,'review',{caseClosePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='case:preview-recovery')return new Response(await appPage(env,a,'review',{outcomeResult:result.outcome,recoveryCasePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='case:close-recovery')return new Response(null,{status:303,headers:{...headers,location:`/app/review?saved=1#case-${encodeURIComponent(result.id)}`}})
+   if(action==='case:open-recovery')return new Response(null,{status:303,headers:{...headers,location:`/app/review?saved=1#case-${encodeURIComponent(result.id)}`}})
    if(action==='privacy:preview')return new Response(await appPage(env,a,'access',{privacyPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='field:import-preview')return new Response(await appPage(env,a,'imports',{customPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='period:preview')return new Response(await appPage(env,a,'review',{closePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})

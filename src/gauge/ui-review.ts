@@ -7,7 +7,7 @@ import { hours, money, chip, nameOf, day } from './ui-format'
 import { meter } from './ui-meter'
 import { type Report, describeException, unbilledByEngagement } from './ui-describe'
 import { periodCloseSection } from './ui-period-close'
-import type { Row, Value } from './model'
+import { type Row, type Value, workDate } from './model'
 import { budgetAlertSection } from './ui-budget-phases'
 import { type BudgetRiskMetric, budgetRiskLimits, budgetRiskMetrics, canManageBudgetRisk, liveBudgetRiskApprovals } from './budget-risk-rules'
 import { latestBudget } from './budget-caps'
@@ -20,6 +20,7 @@ import { revenueDashboardSection } from './ui-revenue-dashboard'
 import { portfolioSection } from './ui-portfolio'
 import { demandSection } from './ui-demand'
 import { invoiceReminderQueue } from './invoice-reminders'
+import { deliveryDrift, deliveryPlansFor } from './delivery-drift'
 
 /** The latest approved estimate per engagement (lead and finance see terms). */
 export const estimateOf = (report: Report, budgetId: string | null) => report.data.budgets.find(b => b.id === budgetId)?.value.effortSeconds ?? null
@@ -88,6 +89,23 @@ async function invoiceFollowUpSection(env: Bindings, a: Actor) {
  return `<section class="g-block" id="invoice-follow-up"><h2>Overdue invoice follow-up</h2>${cards.length ? `<div class="g-econ-grid">${cards.join('')}</div>` : '<p class="g-empty">No overdue invoices with an open balance.</p>'}</section>`
 }
 
+function deliveryWarnings(a: Actor, report: Report) {
+ if (a.role !== 'owner' || a.session.kind !== 'native') return ''
+ const d = report.data, today = workDate(Date.parse(report.asOf), a.timezone)
+ const warnings = d.engagements.filter(p => p.value.type !== 'internal').flatMap(project => {
+  const plans = deliveryPlansFor(d.deliveryPlans, project.id)
+  return d.milestones.filter(m => m.value.engagementId === project.id).flatMap(milestone => {
+   const drift = deliveryDrift(milestone, plans, today)
+   if (!drift) return []
+   const open = d.operationalCases.find(r => r.value.deliveryDrift?.milestone?.id === milestone.id && r.value.status !== 'closed')
+   const action = open ? `<a class="g-link" href="#case-${e(open.id)}">View recovery case</a>` :
+    form('case:open-recovery', 'Open recovery case', `<input type="hidden" name="driftFingerprint" value="${e(drift.fingerprint)}">`, milestone, 'Open recovery case', 'g-bare')
+   return [`<li>${chip(drift.status)}<a href="/app/engagements?edit=${e(milestone.id)}">${e(project.value.name)} · ${e(milestone.value.name)}</a><p>${e(drift.reasons.join(' '))}</p>${action}</li>`]
+  })
+ })
+ return warnings.length ? `<section class="g-block" id="delivery-drift"><h2>Delivery drift</h2><ul class="g-card g-exceptions">${warnings.join('')}</ul></section>` : ''
+}
+
 export async function reviewSection(env: Bindings, a: Actor, report: Report,options:Value={}) {
  const d = report.data
  const head = `<div class="g-titlebar"><h1>Week in review</h1><form class="g-period" method="get">${i('from', 'From', report.from, 'date')}${i('to', 'Through', report.to, 'date')}<button class="g-btn g-btn--secondary">Review period</button></form></div>`
@@ -99,5 +117,5 @@ export async function reviewSection(env: Bindings, a: Actor, report: Report,opti
  const rows = [...report.exceptions.filter(x => x.type !== 'unbilled approved work').map(x => describeException(report, x)), ...unbilledByEngagement(report, unbilled)]
  const exceptions = `<section class="g-block"><h2>Decisions and exceptions</h2>${rows.length ? `<ul class="g-card g-exceptions">${rows.map(x => `<li>${chip(x.type)}<a href="${e(x.href)}">${e(x.text.replaceAll(' · ', '\u00a0· '))}</a></li>`).join('')}</ul>` : '<p class="g-empty">No exceptions in the selected period. Missing calendars mean expected time is unknown.</p>'}</section>`
  const economics = `<section class="g-block"><h2>Engagement economics</h2>${report.economics.length ? `<div class="g-econ-grid">${report.economics.map(x => economicsCard(report, a, x)).join('')}</div>` : '<p class="g-empty">Create an engagement and approved terms to begin.</p>'}</section>`
- return head + timesheetReminderSection(report) + `<div class="g-review">${await proposalSection(env, a, report)}${exceptions}</div>${followUp}${periodCloseSection(a,report,options.closePreview)}${budgetAlertSection(report)}${await budgetRiskSection(env,a,report)}${timeReviewSection(report)}${economics}${revenueDashboardSection(report)}${portfolioSection(report)}${forecastSection(report)}${marginSection(report)}${cashSection(report)}${demandSection(report, a.role === 'owner')}<p class="g-footnote">Exceptions come from your approved records. Operational economics are not accounting revenue.</p>`
+ return head + deliveryWarnings(a, report) + timesheetReminderSection(report) + `<div class="g-review">${await proposalSection(env, a, report)}${exceptions}</div>${followUp}${periodCloseSection(a,report,options.closePreview)}${budgetAlertSection(report)}${await budgetRiskSection(env,a,report)}${timeReviewSection(report)}${economics}${revenueDashboardSection(report)}${portfolioSection(report)}${forecastSection(report)}${marginSection(report)}${cashSection(report)}${demandSection(report, a.role === 'owner')}<p class="g-footnote">Exceptions come from your approved records. Operational economics are not accounting revenue.</p>`
 }

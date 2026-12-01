@@ -5,6 +5,7 @@ import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
 import { reports } from './reports'
 import { latestCommercial } from './commercial-proposals'
 import { recoveryClosureOutcome } from './recovery-outcomes'
+import { deliveryDrift, deliveryPlansFor } from './delivery-drift'
 const owner=(a:Actor)=>need(a.role==='owner'&&a.session.kind==='native'&&!a.scheduled&&!a.clientProposal,'Only the native owner manages operational cases under the current policy',403)
 const sourceKinds:Kind[]=['opportunities','engagements','milestones','resourceRequests','budgetAlerts','packets']
 async function source(env:Bindings,ref:unknown,tx?:Transaction){
@@ -54,6 +55,21 @@ export async function caseForecast(env:Bindings,a:Actor,value:Value,tx?:Transact
  return {projection,economicHash,fingerprint,engagementId:ctx.engagementId,opportunityId:ctx.opportunityId,changed:economicHash!==value.baseline?.economicHash}
 }
 async function event(tx:Transaction,row:Row,type:string,reason:string,details:Value={}){return tx.record('caseEvents',{caseId:row.id,type,reason,...details,by:tx.actor.session.operator.id,at:Date.now()},undefined,undefined,'case:'+type)}
+async function openCase(env:Bindings,a:Actor,tx:Transaction,action:string,fields:Value,reason:string,now=Date.now()){
+ const value={...fields,asOf:workDate(now,a.timezone),status:'open',replyState:'awaiting',openedAt:now,openedBy:a.session.operator.id}
+ const baseline=await caseForecast(env,a,value,tx)
+ const row=await tx.record('operationalCases',{...value,baseline:{economicHash:baseline.economicHash,projection:baseline.projection,fingerprint:baseline.fingerprint}},undefined,undefined,action)
+ await event(tx,row,'opened',reason)
+ return row
+}
+
+export async function recoveryCase(env:Bindings,a:Actor,input:Value) {
+ owner(a)
+ const row=await get(env,'operationalCases',text(input.caseId,'Recovery case'))
+ need(row.revision===input.caseRevision&&row.value.status!=='closed'&&row.value.deliveryDrift,'Recovery case changed or closed; reopen it in Review',409)
+ return row
+}
+
 /** The owner can assign the exact billing blocker directly from the retainer queue. */
 export async function assignRetainerBlocker(env:Bindings,a:Actor,tx:Transaction,period:Row,input:Value){
  owner(a)
@@ -115,12 +131,33 @@ export async function caseRecoveryPreview(env:Bindings,a:Actor,input:Value) {
 
 export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value){
  if(!action.startsWith('case:'))return null
- owner(a);const reason=text(input.reason,'Case decision reason')
+ owner(a)
+ if(action==='case:open-recovery'){
+  const now=Date.now(),milestone=await get(env,'milestones',text(input.id,'Milestone'))
+  need(milestone.revision===input.revision,'Delivery warning changed; reload Review',409)
+  const engagement=await get(env,'engagements',milestone.value.engagementId)
+  need(engagement.value.type!=='internal','Choose a client milestone')
+  const plans=deliveryPlansFor(await all(env,'deliveryPlans'),engagement.id)
+  const drift=deliveryDrift(milestone,plans,workDate(now,a.timezone))
+  need(drift&&drift.fingerprint===input.driftFingerprint,'Delivery warning changed; reload Review',409)
+  tx.observe('milestones',milestone);tx.observe('engagements',engagement)
+  for(const plan of plans)tx.observe('deliveryPlans',plan)
+  tx.guard("SELECT COUNT(*)=? FROM g_deliveryPlans WHERE json_extract(data,'$.engagementId')=?",plans.length,engagement.id)
+  const existing=(await all(env,'operationalCases')).find(r=>r.value.deliveryDrift?.milestone?.id===milestone.id&&r.value.status!=='closed')
+  if(existing){tx.observe('operationalCases',existing);return existing}
+
+  tx.guard("NOT EXISTS(SELECT 1 FROM g_operationalCases WHERE json_extract(data,'$.deliveryDrift.milestone.id')=? AND json_extract(data,'$.status')<>'closed')",milestone.id)
+  return openCase(env,a,tx,action,{
+   type:'scope-risk',title:milestone.value.name,source:{kind:'milestones',...drift.milestone},
+   deliveryDrift:{...drift,engagementId:engagement.id},ownerId:null,nextAction:'Compare recovery options with another client project',
+   dueAt:now+86400000,
+  },drift.reasons.join(' '),now)
+ }
+ const reason=text(input.reason,'Case decision reason')
  if(action==='case:open'){
   need(['scope-risk','blocked-input','staffing-gap','billing-exception','client-decision'].includes(input.type),'Choose an operational case type')
-  const src=await source(env,input.sourceRef,tx),v:Value={type:input.type,title:text(input.title,'Case title',200),source:{kind:src.kind,id:src.row.id,revision:src.row.revision},ownerId:await caseAssignee(env,tx,input.ownerId),nextAction:text(input.nextAction,'Next action'),dueAt:instant(input.dueAt),asOf:workDate(Date.now(),a.timezone),status:'open',replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}
-  const baseline=await caseForecast(env,a,v,tx);v.baseline={economicHash:baseline.economicHash,projection:baseline.projection,fingerprint:baseline.fingerprint}
-  const row=await tx.record('operationalCases',v,undefined,undefined,action);await event(tx,row,'opened',reason);return row
+  const src=await source(env,input.sourceRef,tx)
+  return openCase(env,a,tx,action,{type:input.type,title:text(input.title,'Case title',200),source:{kind:src.kind,id:src.row.id,revision:src.row.revision},ownerId:await caseAssignee(env,tx,input.ownerId),nextAction:text(input.nextAction,'Next action'),dueAt:instant(input.dueAt)},reason)
  }
  const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision,'Case changed; reload',409);need(row.value.status!=='closed','A verified closed case is immutable; open a new case',409);tx.observe('operationalCases',row)
  const v={...row.value}

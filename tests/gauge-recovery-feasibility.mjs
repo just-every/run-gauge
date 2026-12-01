@@ -5,7 +5,7 @@ import { harness } from './gauge-harness.mjs'
 import { restoreInstallation } from './fixtures/installation-portability.mjs'
 
 // One public-door recovery journey: independently priced two-project alternatives and unsafe refusals.
-const h = await harness({ currency: 'USD', timezone: 'UTC' })
+const h = await harness({ currency: 'USD', timezone: 'UTC', now: '2030-01-01T12:00:00Z' })
 let browser
 try {
  const { cmd, owner } = h, asOf = '2030-01-01', projectIds = [], projects = [], bookings = [], tasks = [], milestones = [], plans = []
@@ -180,10 +180,90 @@ try {
  assert(await panel.locator('input,select,button,p,h2,h3,h4,li,label').evaluateAll(nodes => nodes.every(n => parseFloat(getComputedStyle(n).fontSize) >= 13)))
  assert.deepEqual((await h.state()).data, unchanged)
  await context.close()
+
+ // The owner can start the same comparison from a dated delivery warning.
+ const oldMilestone = (name, due = '2029-12-31') => cmd('save:milestones', { engagementId: projectIds[0], name, due, amountMinor: 0, phaseKey: 'handover' })
+ const overdue = await cmd('milestone:approve', await oldMilestone('Overdue client handover'))
+ await cmd('milestone:approve', await oldMilestone('Due today', asOf))
+ await oldMilestone('Overdue draft')
+ const delivered = await cmd('milestone:approve', await oldMilestone('Already delivered'))
+ await cmd('milestone:deliver', { ...delivered, date: '2029-12-31', reason: 'Handover delivered on the commitment date' })
+ const delayPlan = async (n, nodeId) => {
+  const change = await cmd('delivery:preview', { engagementId: projectIds[n], previousId: plans[n].id, revision: plans[n].revision, operation: 'delay', nodeId, delayBusinessDays: 1 })
+  return cmd('delivery:approve', { ...change.input, fingerprint: change.fingerprint, acceptEffects: true, reason: 'Approved revised schedule' })
+ }
+ const revisedAlpha = await delayPlan(0, milestones[0].id)
+ const ownerContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 1000 } })
+ const ownerPage = await ownerContext.newPage()
+ await ownerContext.addCookies(owner.split('; ').map(part => { const i = part.indexOf('='); return { name: part.slice(0, i), value: part.slice(i + 1), url: h.origin } }))
+ await ownerPage.goto(h.origin + '/app/review')
+ const warnings = ownerPage.locator('#delivery-drift')
+ assert.equal(await warnings.locator('li').count(), 2)
+ assert.match(await warnings.innerText(), /Overdue client handover.*Due 2029-12-31/s)
+ const slipping = warnings.locator('li').filter({ hasText: 'Recovery Alpha handover' })
+ assert.match(await slipping.innerText(), /Slipping.*Approved schedule moved from 2030-02-01 to 2030-02-02/s)
+ assert.doesNotMatch(await warnings.innerText(), /Overdue draft|Already delivered|Due today|Recovery Beta/)
+ assert(!(await (await h.request('/app/review', fin.cookie)).text()).includes('id="delivery-drift"'))
+
+ const openFields = await slipping.locator('form').evaluate(form => [...new FormData(form)])
+ const submitForm = fields => h.request('/app/action', owner, { method: 'POST', headers: { origin: h.origin, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() })
+ await cmd('case:open-recovery', { ...Object.fromEntries(openFields), key: 'finance-cannot-open-recovery' }, fin.cookie, 403)
+ await cmd('case:open-recovery', { id: overdue.id, revision: overdue.revision, driftFingerprint: Object.fromEntries(openFields).driftFingerprint }, owner, 409)
+ const opened = await submitForm(openFields)
+ assert.equal(opened.status, 303)
+ const location = opened.headers.get('location')
+ const replay = await submitForm(openFields)
+ assert.equal(replay.status, 303); assert.equal(replay.headers.get('location'), location)
+ const newKey = new URLSearchParams(openFields)
+ newKey.set('key', 'fresh-recovery-open-request')
+ const repeated = await submitForm(newKey)
+ assert.equal(repeated.status, 303); assert.equal(repeated.headers.get('location'), location)
+
+ const { data: openedData } = await h.state()
+ assert.equal(openedData.operationalCases.length, 1)
+ const [recovery] = openedData.operationalCases
+ assert.equal(recovery.value.ownerId, null)
+ assert.deepEqual(recovery.value.deliveryDrift.plan, { id: revisedAlpha.id, revision: revisedAlpha.revision })
+ assert.equal(openedData.caseEvents.filter(e => e.value.caseId === recovery.id && e.value.type === 'opened').length, 1)
+ assert.equal(location, `/app/review?saved=1#case-${recovery.id}`)
+
+ await ownerPage.goto(h.origin + location)
+ assert.equal(await slipping.getByRole('link', { name: 'View recovery case' }).getAttribute('href'), `#case-${recovery.id}`)
+ const card = ownerPage.locator(`#case-${recovery.id}`)
+ await card.getByLabel('Second project').selectOption(projectIds[1])
+ await card.getByRole('button', { name: 'Capture case comparison' }).click()
+ const casePanel = ownerPage.locator('#recovery-comparison')
+ assert.match(await casePanel.getByText('Recovery case', { exact: false }).first().innerText(), /Recovery Alpha handover/)
+ const builder = casePanel.locator('form')
+ for (const n of [0, 1]) {
+  await casePanel.getByLabel(`Delivery to delay for project ${n + 1}`).selectOption(tasks[n].id)
+  await casePanel.getByLabel(`Booking to compare for project ${n + 1}`).selectOption(bookings[n].id)
+ }
+ const staleFields = await builder.evaluate(form => [...new FormData(form)])
+ const caseBasis = JSON.parse(Object.fromEntries(staleFields).recoveryInput)
+ assert.equal(caseBasis.caseId, recovery.id)
+ assert.equal(caseBasis.caseRevision, recovery.revision)
+ assert.deepEqual(caseBasis.projectIds, projectIds)
+ await cmd('recovery:baseline', { ...caseBasis, projectIds: [...projectIds].reverse() }, owner, 409)
+ await cmd('recovery:baseline', caseBasis, fin.cookie, 403)
+ await casePanel.getByRole('button', { name: 'Compare recovery alternatives' }).click()
+ assert.equal(await casePanel.locator('[data-recovery-option=contractor]').count(), 0)
+ const datesOption = casePanel.locator('[data-recovery-option=dates]')
+ assert.match(await datesOption.innerText(), /Recovery Alpha.*Finish.*Margin.*expected cash change.*Recovery Beta.*Finish.*Margin.*expected cash change.*committed/s)
+ assert(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+
+ await delayPlan(1, tasks[1].id)
+ const staleCaseComparison = await submitForm(staleFields)
+ assert.equal(staleCaseComparison.status, 409)
+ assert.match(await staleCaseComparison.text(), /Recovery baseline changed; capture and review a fresh baseline/)
+ assert.equal((await h.state()).data.operationalCases.length, 1)
+ await ownerContext.close()
+
+ const revisedStaffing = (await h.state()).data.staffing
  await cmd('grant', { operatorId: fin.id, personId: contractor.id, role: 'finance', enabled: false })
  await compare(named, fin.cookie, 403); await cmd('recovery:baseline', { asOf, projectIds }, fin.cookie, 403)
  await cmd('recovery:preview', { ...basis, alternatives: named, adopt: true }, agent.cookie, 403)
- assert.deepEqual((await h.state()).data.staffing, unchanged.staffing, 'Revoked and agent replays cannot staff or approve a comparison')
+ assert.deepEqual((await h.state()).data.staffing, revisedStaffing, 'Revoked and agent replays cannot staff or approve a comparison')
  await cmd('recovery:adopt', { ...basis, alternatives: named }, owner, 400)
  await cmd('privacy:policy', { personalDays: 0, fileDays: 0, evidenceDays: 0, reason: 'Owner reviewed bounded native erasure' })
  await cmd('privacy:exit', { personId: contractor.id, date: '2020-01-01', reason: 'Contractor engagement ended' })
@@ -192,8 +272,9 @@ try {
  await cmd('privacy:erase', { personId: contractor.id, fingerprint: erasure.fingerprint, reason: 'Explicit bounded erasure consent', confirm: 'erase-reviewed-native-scope', lawfulReceiptRemoval: 'authorized' })
  await cmd('recovery:preview', { ...basis, alternatives: named }, owner, 409)
  const erasedBasis = await cmd('recovery:baseline', { asOf, projectIds }, owner)
- const erasedComparison = await cmd('recovery:preview', { ...erasedBasis, alternatives: [alternatives[1]] }, owner)
+ const erasedComparison = await cmd('recovery:preview', { ...erasedBasis, alternatives: [{ id: 'erased', name: 'Erased contractor', staffing: revisedStaffing.filter(s => projectIds.includes(s.value.engagementId)).map(s => ({ id: s.id, revision: s.revision, personId: contractor.id })) }] }, owner)
  assert.equal(erasedComparison.alternatives[0].status, 'refused')
+ assert.match(erasedComparison.alternatives[0].refusals.join(' '), /Replacement person is unavailable/)
  assert(!JSON.stringify(erasedComparison).includes('Recovery contractor'), 'Replayed captures cannot expose the erased profile')
  await compare(named, fin.cookie, 403)
 
@@ -350,5 +431,5 @@ try {
  })
  console.log('PASS staffing recovery installation restore: exact decisions and revisions, fresh authority and no pending application replay')
 
- console.log('PASS native two-project recovery comparison: independent margin and monthly cash, six-hour excess costing and lead condition, predecessor refusal, client-date and phase and retainer exceptions, stale and unauthorized and revoked refusal, unknown costs and currencies, read-only browser comparison at 1440 with 1440 and 390 proof')
+ console.log('PASS native two-project recovery: approved delivery warnings, one owned case across retries, stale schedule refusal, independent margin and monthly cash, dated capacity and predecessor checks, exact commercial exceptions, authorization and read-only Review forms')
 } finally { await browser?.close(); await h.dispose() }

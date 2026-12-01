@@ -10,6 +10,7 @@ export function casesSection(a:Actor,report:Report,options:Value){
  const d=report.data,people=d.people.filter(p=>!p.value.privacyErased&&!d.privacyExits.some(x=>x.value.personId===p.id)),sources:Row[]=[]
  for(const kind of ['opportunities','engagements','milestones','resourceRequests','budgetAlerts','packets'] as const)for(const r of d[kind])sources.push({id:`${kind}:${r.id}@${r.revision}`,revision:'',value:{name:`${kind}: ${r.value.name??r.value.title??r.id}`}})
  const due=new Date(Date.now()+86400000).toISOString(),responsible=(selected?:unknown)=>s('ownerId','Responsible person',people,selected,'Owner (default)'),fields=(r:Row)=>responsible(r.value.ownerId)+area('nextAction','Next action',r.value.nextAction)+i('dueAt','Due time (ISO with UTC offset)',new Date(r.value.dueAt).toISOString())+i('reason','Decision reason')
+ const planned=d.engagements.filter(p=>p.value.type!=='internal'&&d.deliveryPlans.some(plan=>plan.value.engagementId===p.id))
  let html='<section id="operational-cases"><h2>Owned operational cases</h2><p class="g-note">Review an adopted recovery plan for a project-linked internal case. Client-linked cases require verified acceptance and an updated forecast.</p>'
  html+=form('case:open','Open operational case',c('type','Case type',['scope-risk','blocked-input','staffing-gap','billing-exception','client-decision'])+i('title','Case title')+s('sourceRef','Exact current source',sources)+responsible()+area('nextAction','Next action')+i('dueAt','Due time (ISO with UTC offset)',due)+i('reason','Opening reason'),undefined,'Open case')
  for(const r of d.operationalCases){const v=r.value,events=d.caseEvents.filter(x=>x.value.caseId===r.id)
@@ -23,6 +24,14 @@ export function casesSection(a:Actor,report:Report,options:Value){
    ? `<p class="g-note">Native recovery verified and closed ${e(when(v.closedAt,a.timezone))}. ${e(v.completion.reason)}</p>`
    : `<p class="g-note">Verified acceptance ${e(v.completion.acceptanceId)}; updated forecast ${String(v.completion.economicHash).match(/.{1,12}/g)?.map(e).join("<wbr>")}.</p>`
   else{
+   if(v.deliveryDrift){
+    const projectId=v.deliveryDrift.engagementId,others=planned.filter(p=>p.id!==projectId)
+    html+=`<p><a href="/app/engagements?edit=${e(v.source.id)}">Review milestone</a> · ${e(v.deliveryDrift.reasons.join(' '))}</p>`
+    html+=planned.some(p=>p.id===projectId)&&others.length
+     ? form('recovery:baseline','Compare recovery from this case',`<input type="hidden" name="caseId" value="${e(r.id)}"><input type="hidden" name="caseRevision" value="${e(r.revision)}"><input type="hidden" name="projectIds" value="${e(projectId)}">`+
+       i('asOf','Forecast as of',report.forecast?.asOf??report.to,'date')+s('projectIds','Second project',others),undefined,'Capture case comparison','g-bare')
+     : '<p>Approve a delivery baseline for this project and one other client project to compare recovery options.</p>'
+   }
    html+=`<details><summary>Update, reassign or escalate</summary>${form('case:edit','Update next action',area('nextAction','Next action',v.nextAction)+i('dueAt','Due time (ISO with UTC offset)',new Date(v.dueAt).toISOString())+i('reason','Decision reason'),r,'Update action')}${form('case:reassign','Reassign case',fields(r),r,'Reassign')}${form('case:escalate','Escalate case',fields(r),r,'Escalate')}${form('case:snooze','Snooze case',i('until','Snooze until (ISO with UTC offset)',due)+i('reason','Snooze reason'),r,'Snooze')}</details>`
    if(v.source.kind==='retainerPeriods'){
     const period=d.retainerPeriods.find(p=>p.id===v.source.id)

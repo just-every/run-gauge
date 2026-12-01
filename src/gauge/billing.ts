@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Value, type Kind, need, text, money, sum } from './model'
+import { type Value, type Kind, type Row, need, text, money, sum } from './model'
 import { type Actor, Transaction, finance, access, get, all } from './store'
 import { packetArtifact } from './billing-artifact'
 import { assertUncappedTime } from './budget-caps'
@@ -8,39 +8,68 @@ import { retainerOverage } from './retainer-overages'
 import { correctionReview } from './billing-corrections'
 import { authorizedDelivery } from './milestone-delivery'
 import { assertIndependentApproval } from './approval-policy'
+
+interface RollForward {
+ close:Row
+ billingMonth:string
+ sources:Map<string,Value>
+}
+export async function createPacket(env:Bindings,a:Actor,tx:Transaction,input:Value,rollForward?:RollForward) {
+ need(finance(a),'Finance access required',403)
+ const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
+ need(e.value.type!=='internal','Internal work cannot be billed')
+ need(input.currency === undefined || input.currency === e.value.currency, 'Packet currency differs from engagement; no implicit FX')
+ const selected = Array.isArray(input.sources) ? input.sources : String(input.sources ?? '').split(',').filter(Boolean)
+ need(selected.length>0 && selected.length<=100,'Select between 1 and 100 approved source lines')
+ const lines: Value[]=[], engagements = new Map([[e.id,e]])
+ for (const source of selected) {
+  const [k,id] = String(source).split(':'); need(['time','expenses','milestones','retainerPeriods','fixedCharges','retainerCharges'].includes(k),'Unknown source type')
+  const row=await get(env,k as Kind,id),v=row.value
+  if(rollForward)need(v.engagementId===e.id,'Choose close sources from this engagement',409)
+  let project=engagements.get(v.engagementId)
+  if(!project){need(input.consolidate===true||input.consolidate==='on','Select consolidation to combine projects');project=await access(env,a,v.engagementId);need(project.value.type!=='internal'&&project.value.clientId===e.value.clientId&&project.value.currency===e.value.currency,'Consolidated sources must belong to one client and currency');tx.observe('engagements',project);engagements.set(project.id,project)}
+  if(k==='retainerPeriods'){
+   need(v.engagementId===project.id,'Period belongs to another engagement')
+   const line=await retainerOverage(env,tx,row)
+   need(line.currency===e.value.currency,'Overage currency differs; no implicit FX')
+   lines.push({...line,engagementId:project.id,projectName:project.value.name})
+   continue
+  }
+  need(v.engagementId===project.id && v.status==='approved','Only approved work for this engagement is eligible')
+  tx.observe(k as Kind,row)
+  if(k==='retainerCharges')need(v.date<=String(input.asOf??v.date),'Retainer fee is not due yet',409)
+  if(rollForward && k==='retainerCharges'){
+   const schedule=await get(env,'retainerSchedules',v.scheduleId)
+   need(!schedule.value.heldPeriodIds.includes(v.periodId),'The scheduled retainer period is held',409)
+   tx.observe('retainerSchedules',schedule)
+  }
+  if(k==='milestones')need(authorizedDelivery(v),'Record current delivery acceptance and separate finance authorization before billing',409)
+  // Legacy milestones were denominated by their engagement before carrying their own currency.
+  const currency = k === 'time' ? v.economics?.currency : k === 'milestones' ? v.currency ?? e.value.currency : v.currency
+  need(currency === e.value.currency, 'Source currency differs from engagement; no implicit FX')
+  let amount:number, description:string
+  if (k==='time') { await assertUncappedTime(env,tx,row); await assertAdHocTime(env,tx,v); need(v.billable && !v.source?.billed && v.economics?.mode==='hourly' && v.economics.billMinor!==null,'Time needs approved hourly terms and a bill rate and must be unbilled'); amount=v.economics.billMinor; description=v.notes; }
+  else if (k==='expenses') { need(v.clientBillable??v.reimbursable,'Expense is not client billable'); amount=v.clientRecoveryMinor??v.amountMinor; description=v.description }
+  else { amount=v.amountMinor; description=v.name }
+  if(rollForward){
+   const frozen=rollForward.sources.get(source)
+   need(frozen && frozen.revision===row.revision && frozen.amountMinor===amount && frozen.currency===currency,
+    'The billing source differs from the locked reconciliation',409)
+  }
+  lines.push({engagementId:project.id,projectName:project.value.name,phaseKey:v.phaseKey??null,kind:k,sourceId:id,sourceRevision:row.revision,description,amountMinor:amount,currency,durationSeconds:v.durationSeconds ?? null,billRateMinor:v.economics?.billRateMinor??null,roundedBillingSeconds:v.economics?.roundedBillingSeconds??null,roundingSeconds:v.economics?.roundingSeconds??null,roundingPolicy:k==='time'?'ceil duration to increment; round amount half-up to cents':'exact approved minor units',rateUnit:k==='time'?`${currency} cents per hour`:null,rateId:v.economics?.rateId ?? null,budgetId:v.economics?.budgetId ?? v.budgetId ?? null,...(k==='fixedCharges'?{chargeType:v.chargeType,cumulativeBasisPoints:v.cumulativeBasisPoints,grossMinor:v.grossMinor,priorMinor:v.priorMinor}: {})})
+ }
+ need(lines.some(l=>l.engagementId===e.id),'Select a source from the primary engagement')
+ const total=sum(lines.map(l=>l.amountMinor))
+ const packet=await tx.record('packets',{engagementId:e.id,engagementIds:[...engagements.keys()],clientId:e.value.clientId,title:rollForward?`${rollForward.billingMonth} billing · ${e.value.name}`:text(input.title,'Packet title'),
+  ...(rollForward?{closeId:rollForward.close.id,closeRevision:rollForward.close.revision,billingMonth:rollForward.billingMonth}:{}),status:'draft',currency:e.value.currency,lines,totalMinor:total,createdAt:Date.now(),createdBy:a.session.operator.id})
+ for (const l of lines) tx.sql('INSERT INTO g_billing_sources(kind,source_id,packet_id,source_revision) VALUES(?,?,?,?)',l.kind,l.sourceId,packet.id,l.sourceRevision)
+ return packet
+}
+
 export async function billingCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value) {
  if (!action.startsWith('packet:')) return null
+ if (action === 'packet:create') return createPacket(env,a,tx,input)
  need(finance(a),'Finance access required',403)
- if (action === 'packet:create') {
-  const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
-  need(e.value.type!=='internal','Internal work cannot be billed')
-  need(input.currency === undefined || input.currency === e.value.currency, 'Packet currency differs from engagement; no implicit FX')
-  const selected = Array.isArray(input.sources) ? input.sources : String(input.sources ?? '').split(',').filter(Boolean)
-  need(selected.length>0 && selected.length<=100,'Select between 1 and 100 approved source lines')
-  const lines: Value[]=[], engagements = new Map([[e.id,e]])
-  for (const source of selected) {
-   const [k,id] = String(source).split(':'); need(['time','expenses','milestones','retainerPeriods','fixedCharges','retainerCharges'].includes(k),'Unknown source type')
-   const row=await get(env,k as Kind,id),v=row.value;
-   let project=engagements.get(v.engagementId)
-   if(!project){need(input.consolidate===true||input.consolidate==='on','Select consolidation to combine projects');project=await access(env,a,v.engagementId);need(project.value.type!=='internal'&&project.value.clientId===e.value.clientId&&project.value.currency===e.value.currency,'Consolidated sources must belong to one client and currency');tx.observe('engagements',project);engagements.set(project.id,project)}
-    if(k==='retainerPeriods'){need(v.engagementId===project.id,'Period belongs to another engagement');const line=await retainerOverage(env,tx,row);need(line.currency===e.value.currency,'Overage currency differs; no implicit FX');lines.push({...line,engagementId:project.id,projectName:project.value.name});continue} need(v.engagementId===project.id && v.status==='approved','Only approved work for this engagement is eligible'); tx.observe(k as Kind,row)
-   if(k==='retainerCharges')need(v.date<=String(input.asOf??v.date),'Retainer fee is not due yet',409)
-   if(k==='milestones')need(authorizedDelivery(v),'Record current delivery acceptance and separate finance authorization before billing',409)
-   // Legacy milestones were denominated by their engagement before carrying their own currency.
-   const currency = k === 'time' ? v.economics?.currency : k === 'milestones' ? v.currency ?? e.value.currency : v.currency
-   need(currency === e.value.currency, 'Source currency differs from engagement; no implicit FX')
-   let amount:number, description:string
-   if (k==='time') { await assertUncappedTime(env,tx,row); await assertAdHocTime(env,tx,v); need(v.billable && !v.source?.billed && v.economics?.mode==='hourly' && v.economics.billMinor!==null,'Time needs approved hourly terms and a bill rate and must be unbilled'); amount=v.economics.billMinor; description=v.notes; }
-   else if (k==='expenses') { need(v.clientBillable??v.reimbursable,'Expense is not client billable'); amount=v.clientRecoveryMinor??v.amountMinor; description=v.description }
-   else { amount=v.amountMinor; description=v.name }
-   lines.push({engagementId:project.id,projectName:project.value.name,phaseKey:v.phaseKey??null,kind:k,sourceId:id,sourceRevision:row.revision,description,amountMinor:amount,currency,durationSeconds:v.durationSeconds ?? null,billRateMinor:v.economics?.billRateMinor??null,roundedBillingSeconds:v.economics?.roundedBillingSeconds??null,roundingSeconds:v.economics?.roundingSeconds??null,roundingPolicy:k==='time'?'ceil duration to increment; round amount half-up to cents':'exact approved minor units',rateUnit:k==='time'?`${currency} cents per hour`:null,rateId:v.economics?.rateId ?? null,budgetId:v.economics?.budgetId ?? v.budgetId ?? null,...(k==='fixedCharges'?{chargeType:v.chargeType,cumulativeBasisPoints:v.cumulativeBasisPoints,grossMinor:v.grossMinor,priorMinor:v.priorMinor}: {})})
-  }
-  need(lines.some(l=>l.engagementId===e.id),'Select a source from the primary engagement')
-  const total=sum(lines.map(l=>l.amountMinor))
-  const packet=await tx.record('packets',{engagementId:e.id,engagementIds:[...engagements.keys()],clientId:e.value.clientId,title:text(input.title,'Packet title'),status:'draft',currency:e.value.currency,lines,totalMinor:total,createdAt:Date.now(),createdBy:a.session.operator.id})
-  for (const l of lines) tx.sql('INSERT INTO g_billing_sources(kind,source_id,packet_id,source_revision) VALUES(?,?,?,?)',l.kind,l.sourceId,packet.id,l.sourceRevision)
-  return packet
- }
  if(action==='packet:adjust') {
   const original=await get(env,'packets',text(input.id,'Original packet'));need(original.revision===input.revision&&original.value.status==='approved','Choose the exact approved packet');tx.observe('packets',original)
   need(input.currency === undefined || input.currency === original.value.currency, 'Adjustment currency differs from original packet; no implicit FX')

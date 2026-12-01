@@ -1,3 +1,6 @@
+import { createPacket } from './billing'
+import { assertPeriodOpen } from './period-locks'
+import { authorizedDelivery } from './milestone-delivery'
 import { vendorCosts } from './vendor-commitments'
 import type { Bindings } from '../auth.server'
 import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
@@ -10,12 +13,27 @@ import { capBalances } from './budget-caps'
 import { retainerFees } from './retainer-fees'
 import { retainerCovers } from './retainer-eligibility'
 
-const kinds:Kind[]=['vendorCommitments','vendorBills','people','engagements','calendars','leave','time','expenses','tasks','budgets','milestones','packets','retainers','retainerPeriods','retainerCloses','retainerAdjustments','retainerCharges','retainerSchedules','timeSlices','capWriteDowns','invoices','payments','invoiceCorrections','invoiceDisputes','periodMatches','timePolicies','periodCloses','periodReopens']
+const kinds:Kind[]=['vendorCommitments','vendorBills','people','engagements','calendars','leave','time','expenses','tasks','budgets','milestones','fixedCharges','packets','retainers','retainerPeriods','retainerCloses','retainerAdjustments','retainerCharges','retainerSchedules','timeSlices','capWriteDowns','invoices','payments','invoiceCorrections','invoiceDisputes','periodMatches','timePolicies','periodCloses','periodReopens']
 const plus=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)
 function bounds(month:unknown){const m=text(month,'Agency month');need(/^\d{4}-(0[1-9]|1[0-2])$/.test(m),'Use YYYY-MM');const from=date(m+'-01'),next=new Date(from+'T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);return {month:m,from,to:plus(next.toISOString().slice(0,10),-1)}}
 const dated=(kind:string,row:Row)=>kind==='time'?row.value.workDate:kind==='invoices'?row.value.issueDate:kind==='milestones'?row.value.due:row.value.date
 const inWindow=(day:string|undefined,from:string,to:string)=>!!day&&day>=from&&day<=to
 const total=(rows:Row[],value:(r:Row)=>number,currency:(r:Row)=>string)=>Object.fromEntries([...new Set(rows.map(currency))].sort().map(c=>[c,sum(rows.filter(r=>currency(r)===c).map(value))]))
+
+export const nextBillingMonth=(close:Row)=>plus(close.value.to,1).slice(0,7)
+
+// Only individually billable sources have a packet path. A retainer estimate or
+// a sliced time portion must still follow its own billing workflow.
+export function rollForwardSources(close:Row):Map<string,Value>{
+ const eligible=new Map<string,Value>()
+ for(const line of close.value.snapshot.checklist.unbilled){
+  if(!line.held && !line.reserved && line.revision && Number.isSafeInteger(line.amountMinor) &&
+    ['time','expenses','milestones','fixedCharges','retainerCharges'].includes(line.kind)){
+   eligible.set(`${line.kind}:${line.id}`,line)
+  }
+ }
+ return eligible
+}
 
 export async function periodPreview(env:Bindings,a:Actor,input:Value,tx?:Transaction){
  need(finance(a),'Finance access required',403);await fence(env,a)
@@ -58,9 +76,17 @@ export async function periodPreview(env:Bindings,a:Actor,input:Value,tx?:Transac
   return {rootId,periods:links,exception}
  })
  const reserved=new Set(data.packets.filter(p=>p.value.status!=='cancelled').flatMap(p=>p.value.lines.map((l:Value)=>`${l.kind}:${l.sourceId}`))),issued=new Set(data.invoices.filter(i=>i.value.issueDate<=window.to).flatMap(i=>i.value.lines.map((l:Value)=>`${l.kind}:${l.sourceId}`)))
+ const partialTime=new Set(data.timeSlices.filter(s=>reserved.has('timeSlices:'+s.id)).map(s=>s.value.sourceId))
  const caps=capBalances(data)
- const unbilled:Value[]=data.time.filter(t=>t.value.workDate<=window.to&&t.value.status==='approved'&&t.value.billable&&t.value.economics?.mode==='hourly'&&!t.value.source?.billed&&!retainerCovers(data.retainers,t.value)&&!caps.some(c=>c.engagementId===t.value.engagementId)&&!issued.has('time:'+t.id)).map(t=>({kind:'time',id:t.id,revision:t.revision,amountMinor:t.value.economics.billMinor,currency:t.value.economics.currency,reserved:reserved.has('time:'+t.id)}))
- for(const kind of ['expenses','milestones','retainerCharges','timeSlices'] as const)for(const row of data[kind])if(row.value.status==='approved'&&(kind!=='expenses'||row.value.reimbursable)&&(dated(kind,row)??row.value.date)<=window.to&&!issued.has(kind+':'+row.id))unbilled.push({kind,id:row.id,revision:row.revision,amountMinor:row.value.amountMinor,currency:row.value.currency,reserved:reserved.has(kind+':'+row.id)})
+ const unbilled:Value[]=data.time.filter(t=>t.value.workDate<=window.to&&t.value.status==='approved'&&t.value.billable&&t.value.economics?.mode==='hourly'&&!t.value.source?.billed&&!retainerCovers(data.retainers,t.value)&&!caps.some(c=>c.engagementId===t.value.engagementId)&&!issued.has('time:'+t.id)).map(t=>({kind:'time',id:t.id,revision:t.revision,amountMinor:t.value.economics.billMinor,currency:t.value.economics.currency,reserved:reserved.has('time:'+t.id)||partialTime.has(t.id)}))
+ for(const kind of ['expenses','milestones','fixedCharges','retainerCharges','timeSlices'] as const)for(const row of data[kind]){
+  const v=row.value,day=dated(kind,row)
+  if(v.status!=='approved'||!day||day>window.to||issued.has(kind+':'+row.id))continue
+  if(kind==='expenses'&&!(v.clientBillable??v.reimbursable))continue
+  const held=kind==='milestones'&&!authorizedDelivery(v)||kind==='retainerCharges'&&data.retainerSchedules.some(s=>s.id===v.scheduleId&&s.value.heldPeriodIds.includes(v.periodId))
+  const currency=v.currency??(kind==='milestones'?data.engagements.find(e=>e.id===v.engagementId)?.value.currency:undefined)
+  unbilled.push({kind,id:row.id,revision:row.revision,amountMinor:kind==='expenses'?(v.clientRecoveryMinor??v.amountMinor):v.amountMinor,currency,reserved:reserved.has(kind+':'+row.id),...(held?{held:true}:{})})
+ }
  for(const cap of caps)for(const row of cap.rows)if(row.workDate<=window.to&&row.heldSeconds>0)unbilled.push({kind:'time',id:row.sourceId,revision:row.revision,amountMinor:row.heldMinor,currency:cap.currency,held:true,reason:'Over-cap work; not invoice eligible',durationSeconds:row.heldSeconds})
  for(const fee of retainerFees(data,window.to).filter(f=>f.activeStart<=window.to))if(fee.earnedMinor===null||fee.earnedMinor>0){const charge=data.retainerCharges.find(c=>c.value.periodId===fee.periodId);if(charge&&issued.has('retainerCharges:'+charge.id))continue;if(charge&&unbilled.some(u=>u.kind==='retainerCharges'&&u.id===charge.id))continue;unbilled.push({kind:'retainerPeriods',id:fee.periodId,amountMinor:fee.earnedMinor,currency:fee.currency,reason:'Earned period fee not issued; unknown remains explicit'})}
  const wip=data.tasks.filter(t=>t.value.remainingSeconds>0&&(!t.value.from||t.value.from<=window.to)).map(t=>({id:t.id,revision:t.revision,engagementId:t.value.engagementId,remainingSeconds:t.value.remainingSeconds}))
@@ -70,8 +96,22 @@ export async function periodPreview(env:Bindings,a:Actor,input:Value,tx?:Transac
  return {month:window.month,from:window.from,to:window.to,fingerprint,snapshot,input:{month:window.month,retainerExceptions}}
 }
 export async function periodCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Row|null>{
- if(!['period:match','period:prepare','period:approve','period:reopen-prepare','period:reopen'].includes(action))return null
+ if(!['period:roll-forward','period:match','period:prepare','period:approve','period:reopen-prepare','period:reopen'].includes(action))return null
  need(finance(a),'Finance access required',403)
+ if(action==='period:roll-forward'){
+  const close=await get(env,'periodCloses',text(input.id,'Closed period'))
+  need(close.revision===input.revision,'Review the exact closed period',409)
+  tx.observe('periodCloses',close)
+  const reopened='SELECT 1 FROM g_periodReopens WHERE close_id=?'
+  need(!await env.DB.prepare(reopened).bind(close.id).first(),'Choose a currently locked close',409)
+  tx.guard(`NOT EXISTS(${reopened})`,close.id)
+  const billingMonth=nextBillingMonth(close)
+  await assertPeriodOpen(env,tx,billingMonth+'-01')
+  const sources=rollForwardSources(close),selected=input.sources
+  need(Array.isArray(selected)&&selected.length>0&&selected.length<=100,'Select between 1 and 100 close sources')
+  need(new Set(selected).size===selected.length&&selected.every(key=>sources.has(key)),'Select distinct eligible sources from this close',409)
+  return createPacket(env,a,tx,{engagementId:input.engagementId,sources:selected},{close,billingMonth,sources})
+ }
  if(action==='period:match'){
   const invoice=await get(env,'invoices',text(input.invoiceId,'Invoice'));need(invoice.revision===input.invoiceRevision,'Invoice changed; review its exact revision',409);tx.observe('invoices',invoice)
   const window=bounds(input.month);need(inWindow(invoice.value.issueDate,window.from,window.to),'Invoice is outside this agency month')

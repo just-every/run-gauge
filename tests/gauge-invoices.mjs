@@ -342,7 +342,7 @@ export async function agencyCloseJourney(h){
  let invoiceCost=await cmd('expense:save',{engagementId:project.id,personId:worker.id,taskId:task.id,date:'2026-09-03',description:'Approved reimbursable source',amountMinor:10000,reimbursable:true});invoiceCost=await cmd('expense:approve',await cmd('expense:submit',invoiceCost))
  const packet=await cmd('packet:approve',await cmd('packet:create',{engagementId:project.id,title:'September external reconciliation',sources:[`expenses:${invoiceCost.id}`]}))
  const invoice=await cmd('invoice:issue',{...packet,issueDate:'2026-09-30',dueDate:'2026-10-30',billTo:'Period close client',remitTo:'Agency',reference:'September service'})
- let unapproved=await cmd('expense:save',{engagementId:project.id,personId:worker.id,taskId:task.id,date:'2026-09-03',description:'Unapproved close cost',amountMinor:500,reimbursable:false})
+ let unapproved=await cmd('expense:save',{engagementId:project.id,personId:worker.id,taskId:task.id,date:'2026-09-03',description:'Unapproved close cost',amountMinor:500,reimbursable:false,clientBillable:true})
  const reviewerPerson=await cmd('save:people',{name:'Independent close reviewer',timezone:zone}),reviewer=await h.invite('period-finance'),staff=await h.invite('period-staff'),lead=await h.invite('period-lead'),agent=await h.invite('period-agent')
  await cmd('grant',{operatorId:reviewer.id,personId:reviewerPerson.id,role:'finance',enabled:true});await cmd('grant',{operatorId:staff.id,personId:worker.id,role:'staff',enabled:true});await cmd('grant',{operatorId:lead.id,personId:worker.id,role:'lead',enabled:true});await cmd('grant',{operatorId:agent.id,role:'agent',enabled:true,purpose:'billing',engagementIds:[project.id]})
  const oldLimit=(await state()).data.approvalPolicies[0]
@@ -352,7 +352,11 @@ export async function agencyCloseJourney(h){
  await cmd('period:prepare',{...preview.input,fingerprint:preview.fingerprint,acknowledgeWip:true,wipReconciliation:'Pending resolution',reason:'Must not close missing sources'},owner,409)
  await cmd('period:match',{month:'2026-09',invoiceId:invoice.id,invoiceRevision:invoice.revision,system:'synthetic-gauge-accounting',externalId:'synthetic-gauge-1',amountMinor:9999,currency:'USD',reference:'Synthetic receiver control',reason:'Mismatched total'},owner,409)
  await cmd('save:rates',{personId:worker.id,service:'Close service',effective:'2026-01-02',costMinor:9000,billMinor:15000})
- first=await cmd('time:correct',{...first,reason:'Resolve the missing frozen cost before locking'});first=await cmd('time:approve',await cmd('time:submit',first));await actual('02')
+ first=await cmd('time:correct',{...first,reason:'Resolve the missing frozen cost before locking'});first=await cmd('time:approve',await cmd('time:submit',first));const second=await actual('02')
+ const reservedPacket=await cmd('packet:create',{engagementId:project.id,title:'Reserved before close',sources:[`time:${second.id}`]})
+ const capped=await cmd('save:engagements',{name:'Capped support',clientId:client.id,leadId:worker.id,members:[worker.id],scope:'Limited August support',timezone:zone})
+ await cmd('budget:approve',await cmd('save:budgets',{engagementId:capped.id,mode:'hourly',notToExceed:true,amountMinor:100,effortSeconds:3600,roundingSeconds:1,reason:'Limited support cap'}))
+ const held=await cmd('time:approve',await cmd('time:submit',await cmd('time:save',{engagementId:capped.id,personId:worker.id,service:'Close service',timezone:zone,start:'2026-08-20T06:00:00-04:00',end:'2026-08-20T07:00:00-04:00',notes:'Held cap excess',billable:true})))
  await cmd('expense:approve',await cmd('expense:submit',unapproved))
  const match=await cmd('period:match',{month:'2026-09',invoiceId:invoice.id,invoiceRevision:invoice.revision,system:'synthetic-gauge-accounting',externalId:'synthetic-gauge-1',amountMinor:10000,currency:'USD',reference:'synthetic-gauge-close-private',reason:'Finance reconciles the external net amount and currency'})
  const calendar=(await state()).data.agencyCalendars.at(-1)
@@ -368,7 +372,7 @@ export async function agencyCloseJourney(h){
  preview=await cmd('period:preview',{month:'2026-09',retainerExceptions:exceptions});const existing=await state();for(const mismatch of preview.snapshot.checklist.blocking.filter(b=>b.kind==='invoices')){const source=existing.data.invoices.find(i=>i.id===mismatch.id),old=existing.data.periodMatches.find(m=>m.value.invoiceId===source.id);await cmd('period:match',{...(old??{}),month:'2026-09',invoiceId:source.id,invoiceRevision:source.revision,system:'synthetic-gauge-accounting',externalId:'synthetic-gauge-close-'+source.id,amountMinor:net(source,existing),currency:source.value.currency,reference:'Prior journey invoice control',reason:'Reconcile every existing agency invoice before the close'})}preview=await cmd('period:preview',{month:'2026-09',retainerExceptions:exceptions});assert.deepEqual(preview.snapshot.checklist.blocking,[])
  assert(preview.snapshot.checklist.wip.some(t=>t.id===task.id));assert(preview.snapshot.checklist.unbilled.some(t=>t.id===first.id))
  const prepare=async(p=preview)=>cmd('period:prepare',{...p.input,fingerprint:p.fingerprint,acknowledgeWip:true,wipReconciliation:'Approved unbilled time and planned work remain source-linked WIP; fees and retainer open exceptions reconciled',reason:'Finance reviewed the September operational close'})
- const stale=await prepare();let lateCost=await cmd('expense:save',{engagementId:project.id,personId:worker.id,taskId:task.id,date:'2026-09-04',description:'Cost captured during close review',amountMinor:1000,reimbursable:false})
+ const stale=await prepare();let lateCost=await cmd('expense:save',{engagementId:project.id,personId:worker.id,taskId:task.id,date:'2026-09-04',description:'Cost captured during close review',amountMinor:1000,reimbursable:false,clientBillable:true})
  await cmd('period:approve',stale,reviewer.cookie,409);lateCost=await cmd('expense:approve',await cmd('expense:submit',lateCost))
  preview=await cmd('period:preview',{month:'2026-09',retainerExceptions:exceptions});const draft=await prepare(preview)
  assert.match(await(await request('/app/review',owner)).text(),/Needs an independent approver/)
@@ -380,6 +384,36 @@ export async function agencyCloseJourney(h){
  assert(original.value.snapshot.checklist.retainers.find(r=>r.rootId===families[0].id).periods.some(p=>p.closeId===retainerClose.id))
  assert(original.value.snapshot.checklist.retainers.find(r=>r.rootId===families[1].id).exception)
  assert(!JSON.stringify(original.value.snapshot).includes('fifoState'),'Agency close links retainer immutable snapshots without copying them')
+
+ const unbilled=original.value.snapshot.checklist.unbilled
+ assert(unbilled.some(l=>l.id===held.id&&l.held))
+ assert(unbilled.some(l=>l.id===second.id&&l.reserved))
+ // The frozen selection excludes work reserved at close even after its packet is cancelled.
+ await cmd('packet:cancel',reservedPacket)
+ await cmd('packet:create',{engagementId:project.id,title:'Reserved since close',sources:[`expenses:${lateCost.id}`]})
+ const selected=[`time:${first.id}`,`expenses:${unapproved.id}`]
+ const roll={...close,engagementId:project.id,sources:selected},before=(await state()).data.packets.length
+ for(const user of [staff,lead,agent])await cmd('period:roll-forward',roll,user.cookie,403)
+ await cmd('period:roll-forward',{...roll,revision:randomUUID()},reviewer.cookie,409)
+ await cmd('period:roll-forward',{...roll,engagementId:capped.id,consolidate:true},reviewer.cookie,409)
+ for(const blocked of [`time:${held.id}`,`time:${second.id}`,`expenses:${lateCost.id}`,`expenses:${invoiceCost.id}`]){
+  await cmd('period:roll-forward',{...roll,sources:[...selected,blocked]},reviewer.cookie,409)
+ }
+ assert.equal((await state()).data.packets.length,before,'A refused selection creates no partial draft')
+ const retry={...roll,key:randomUUID()},carried=await cmd('period:roll-forward',retry,reviewer.cookie)
+ assert.deepEqual(await cmd('period:roll-forward',retry,reviewer.cookie),carried,'Retry returns the same draft receipt')
+ await cmd('period:roll-forward',roll,reviewer.cookie,409)
+ const after=await state(),draftPacket=after.data.packets.find(p=>p.id===carried.id)
+ assert.equal(after.data.packets.length,before+1)
+ assert.equal(draftPacket.value.billingMonth,'2026-10')
+ assert.equal(draftPacket.value.closeId,close.id)
+ assert.equal(draftPacket.value.closeRevision,close.revision)
+ assert.equal(draftPacket.value.status,'draft')
+ assert.equal(draftPacket.value.currency,'USD')
+ assert.equal(draftPacket.value.totalMinor,15500)
+ assert.deepEqual(draftPacket.value.lines.map(l=>[l.kind+':'+l.sourceId,l.sourceRevision,l.amountMinor]),
+  selected.map(key=>{const l=unbilled.find(l=>l.kind+':'+l.id===key);return [key,l.revision,l.amountMinor]}))
+ assert.equal(await(await request(`/api/gauge/closes/${close.id}`,owner)).text(),download,'Draft reservations leave the locked download byte-identical')
  // SETUP-003: a rate effective inside the closed month would rewrite that month's conversion, so it is refused.
  const midMonthRate={currency:'NZD',rate:'0.5900',effective:'2026-09-15',source:'Published rate synthetic-gauge-61',reason:'Mid-September rate approved after the close'}
  assert.match((await cmd('fx:approve',midMonthRate,owner,409)).error,/closed period protects exchange rates through 2026-09-30/)
@@ -392,6 +426,7 @@ export async function agencyCloseJourney(h){
  for(const user of [staff,lead,agent]){await cmd('period:preview',{month:'2026-09'},user.cookie,403);await cmd('period:reopen-prepare',{...close,reason:'Unauthorized reopening'},user.cookie,403);const view=await state(user.cookie);for(const kind of ['periodMatches','periodCloses','periodCloseDrafts','periodReopenRequests','periodReopens'])assert.deepEqual(view.data[kind],[]);assert.equal((await request(`/api/gauge/history/periodCloses/${close.id}`,user.cookie)).status,403);assert.equal((await request(`/api/gauge/closes/${close.id}`,user.cookie)).status,403)}
  const reopening=await cmd('period:reopen-prepare',{...close,reason:'Authorize a late September correction with retained original snapshot'})
  await cmd('period:reopen',reopening,owner,403);await cmd('period:reopen',reopening,reviewer.cookie)
+ await cmd('period:roll-forward',roll,reviewer.cookie,409)
  assert.equal((await state()).data.timePolicies[0].value.lockThrough,'2026-08-31')
  await cmd('fx:approve',midMonthRate) // the authorized reopen lifts the protection, as for every dated financial fact
  let late=await cmd('time:save',timeInput);late=await cmd('time:approve',await cmd('time:submit',late))
@@ -403,9 +438,18 @@ export async function agencyCloseJourney(h){
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
  try{const context=await browser.newContext({ignoreHTTPSErrors:true});await context.addCookies(owner.split('; ').map(part=>{const at=part.indexOf('=');return {name:part.slice(0,at),value:part.slice(at+1),url:h.origin}}));const page=await context.newPage();await page.goto(h.origin+'/app/review');const closeForm=page.locator('form').filter({has:page.locator('input[name=action][value="period:preview"]')});await closeForm.getByLabel('Agency month',{exact:true}).fill('2026-09');await closeForm.getByLabel('Open retainer exception: Retained B',{exact:true}).fill('Retained B remains an explicitly named open usage exception');await closeForm.getByRole('button',{name:'Review close checklist',exact:true}).click();await page.waitForURL('**/app/action');assert.match(await page.locator('#period-close').innerText(),/already closed/)
   for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.locator('#period-close').scrollIntoViewIfNeeded();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Agency close fits ${width}`);assert.match(await page.locator('#period-close').innerText(),/September|2026-09/);if(process.env.GAUGE_CLOSE_SHOTS){await mkdir(process.env.GAUGE_CLOSE_SHOTS,{recursive:true});await page.locator('#period-close').screenshot({path:`${process.env.GAUGE_CLOSE_SHOTS}/agency-close-${width}.png`})}}
+  const carryForm=page.locator('form').filter({has:page.locator('input[name=action][value="period:roll-forward"]')}).filter({has:page.locator(`input[value="time:${late.id}"]`)})
+  assert.equal(await carryForm.count(),1)
+  for(const id of [held.id,first.id])assert.equal(await page.locator(`#period-close input[value="time:${id}"]`).count(),0)
+  await carryForm.locator(`input[value="time:${late.id}"]`).check()
+  await carryForm.getByRole('button',{name:'Create next-month draft'}).click()
+  await page.waitForURL('**/app/billing?saved=1#*')
+  const created=(await state()).data.packets.find(p=>p.id===new URL(page.url()).hash.slice(1))
+  assert.equal(created.value.closeId,revised.id)
+  assert.deepEqual(created.value.lines.map(l=>l.sourceId),[late.id],'The form reserves only the checked source')
  }finally{await browser.close()}
  const finalPolicy=(await state()).data.approvalPolicies[0];await cmd('approval:limit',{...finalPolicy,reviewAboveMinor:oldLimit?.value.reviewAboveMinor??null,reason:'Restore review policy after isolated close proof'})
- console.log('PASS FINANCE-004 agency close: missing time/cost/unapproved cost/unmatched invoice refused then resolved; explicit WIP/unbilled reconciliation; held TIME-003 cutoff; immutable retainer links/open exception; stale and independent review; financial-date lock; authorized late reopen and linked reclose; role privacy at 1440 and 390')
+ console.log('PASS FINANCE-004 agency close: missing time/cost/unapproved cost/unmatched invoice refused then resolved; selected next-month drafts with exact revisions, held/reserved exclusions and idempotent retries; held TIME-003 cutoff; immutable retainer links/open exception; stale and independent review; financial-date lock; authorized late reopen and linked reclose; role privacy at 1440 and 390')
 }
 
 // SETUP-004: typed source fields, native creation doors, reports and scoped resource search.

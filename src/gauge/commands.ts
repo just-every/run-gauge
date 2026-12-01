@@ -109,6 +109,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='case:preview-close')return caseClosePreview(env,a,input)
  if(action==='privacy:preview'){const {snapshot,...preview}=await privacyPreview(env,a,input);return preview}
  if(action==='field:import-preview')return customPreview(env,a,input)
+ if(action==='period:roll-forward')need(finance(a),'Finance access required',403) // Also applies to receipt replays.
  if(action==='period:preview')return periodPreview(env,a,input)
  if(action==='change:preview')return scopeChangePreview(env,a,input)
  if(action==='recovery:outcome-capture'||action==='recovery:outcome-compare')return recoveryOutcome(env,a,action,input)

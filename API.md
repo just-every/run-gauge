@@ -552,6 +552,21 @@ or unknown monetary work uses GOVERN-001's independent-review protection wheneve
 a limit is set. Above-limit closes/reopens require a different active owner or
 finance approver. No automatic close or reopen exists.
 
+On Review, finance can select unbilled work from a locked close for a billing
+draft. `period:roll-forward` takes the close's `id` and `revision`, one
+`engagementId`, and 1–100 distinct `sources` in the same `kind:id` format as
+`packet:create`. The close determines the next calendar month. That month must
+be open. Each selected line must match the frozen revision, billable amount and
+currency and still qualify for ordinary billing. A hold or reservation at close
+excludes the line, and a new reservation prevents the whole selection from
+committing. Retainer estimates and time portions use their dedicated workflows.
+
+The command returns the native draft packet receipt. The packet records
+`closeId`, `closeRevision` and `billingMonth`. Replaying the same request key
+returns the same receipt. Finance can open the packet in Billing for normal
+approval or cancellation. The close download continues to show the reconciliation
+as it stood when finance locked the month.
+
 An active agency close holds the TIME-003 cutoff. Native time, costs, invoices,
 receipts, corrections, fixed charges and retainer charges cannot be dated into
 or moved out of it. Current-period linked invoices/credits may still reference

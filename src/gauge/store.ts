@@ -6,12 +6,24 @@ import { assertPeriodWritable } from './period-locks'
 import { agency } from './agency'
 import type { Session } from '../modules/operator-auth/index.mjs'
 import { decode, type Kind, type Row, type Value, need, uuid } from './model'
-export interface Actor { clientChange?:{id:string;reviewId:string;tokenHash:string}; clientPortal?:{id:string;revision:string}; appKey?: {id:string;hash:string;ownerId:string;scope:string;engagementIds:string[];issueHosts:string[]}; session: Session; role: string; personId: string | null; grantVersion: number | null; resourceScope?:{engagementIds:string[];personIds:string[];grantedBy:string}; currency: string; timezone: string; customDefinitions?:Row[];customHistory?:Row[];customStamp?:string;agentScope?: AgentScope; clientMilestone?: {id:string;reviewId:string;tokenHash:string;portal?:{id:string;revision:string}}; clientInvoice?: {id:string;revision:string}; clientProposal?: {id:string;revision:string}; scheduled?: {id:string;revision:string} }
+export interface Actor { clientScope?:{releaseId:string}; clientChange?:{id:string;reviewId:string;tokenHash:string|null}; clientPortal?:{id:string;revision:string}; appKey?: {id:string;hash:string;ownerId:string;scope:string;engagementIds:string[];issueHosts:string[]}; session: Session; role: string; personId: string | null; grantVersion: number | null; resourceScope?:{engagementIds:string[];personIds:string[];grantedBy:string}; currency: string; timezone: string; customDefinitions?:Row[];customHistory?:Row[];customStamp?:string;agentScope?: AgentScope; clientMilestone?: {id:string;reviewId:string;tokenHash:string;portal?:{id:string;revision:string}}; clientInvoice?: {id:string;revision:string}; clientProposal?: {id:string;revision:string}; scheduled?: {id:string;revision:string} }
 export async function actor(env: Bindings, session: Session): Promise<Actor> {
  const grant = await env.DB.prepare('SELECT * FROM g_grants WHERE operator_id=? AND enabled=1').bind(session.operator.id).first<{ role: string; person_id: string; version: number; purpose: string; engagement_ids: string; planning_people:string; granted_by: string }>()
  const customDefinitions=await all(env,'customFields'),customHistory=(await env.DB.prepare("SELECT record_id AS id,revision,data FROM g_history WHERE kind='customFields'").all<any>()).results.map(decode)
  return {customDefinitions,customHistory,customStamp:definitionStamp(customDefinitions), ...await agency(env), session, role: session.operator.role === 'owner' ? 'owner' : grant?.role ?? 'none', personId: grant?.person_id ?? null, grantVersion: grant?.version ?? null, ...(grant?.role==='resource-manager'?{resourceScope:{engagementIds:JSON.parse(grant.engagement_ids),personIds:JSON.parse(grant.planning_people),grantedBy:grant.granted_by}}:{}), ...(grant?.role==='agent'?{agentScope:{purpose:grant.purpose,engagementIds:JSON.parse(grant.engagement_ids),grantedBy:grant.granted_by}}:{}) }
 }
+const portalTables=`FROM g_client_portal_authority portal
+ JOIN g_engagements project ON project.id=portal.engagement_id
+ JOIN oa_operators recipient ON recipient.id=portal.recipient_id
+ JOIN oa_operators issuer ON issuer.id=portal.owner_id`
+const portalCurrent=`recipient.status='active' AND recipient.role='member' AND lower(recipient.email)=portal.contact
+ AND portal.client_id=json_extract(project.data,'$.clientId') AND portal.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
+ AND issuer.status='active' AND issuer.role='owner' AND issuer.version=portal.owner_version
+ AND NOT EXISTS(SELECT 1 FROM g_grants g WHERE g.operator_id=recipient.id AND g.enabled=1)`
+const sponsorPermission="portal.client_role='sponsor' AND portal.review_enabled=1"
+export const sponsorGrantSql=`SELECT portal.id,portal.revision,portal.contact,recipient.id AS recipient_id,recipient.version AS recipient_version
+ ${portalTables} WHERE ${portalCurrent} AND ${sponsorPermission}`
+
 // Both the standalone invoice door and the project portal use the exact invoice release.
 export function invoiceRecipientScope(a: Actor) {
  const portal = a.clientPortal ? authority({...a,clientInvoice:undefined}) : null
@@ -40,12 +52,43 @@ export function invoiceRecipientScope(a: Actor) {
  }
 }
 export function authority(a: Actor, privileged = false):{sql:string;params:any[]} {
- if(a.clientChange)return {sql:`EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id JOIN g_change_review_authority c ON c.recipient_id=o.id JOIN g_projectScenarios r ON r.id=c.change_id JOIN oa_operators owner ON owner.id=c.owner_id WHERE s.id=? AND o.id=? AND s.operator_version=o.version AND o.status='active' AND o.role='member' AND s.revoked_at IS NULL AND s.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER) AND r.id=? AND c.review_id=? AND (c.token_hash=?${a.clientPortal?" OR EXISTS(SELECT 1 FROM g_client_portal_authority p JOIN g_engagements project ON project.id=p.engagement_id JOIN oa_operators issuer ON issuer.id=p.owner_id WHERE p.id=? AND p.revision=? AND p.engagement_id=json_extract(r.data,'$.engagementId') AND p.recipient_id=o.id AND p.contact=lower(o.email) AND p.client_id=json_extract(project.data,'$.clientId') AND p.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER) AND issuer.status='active' AND issuer.role='owner' AND issuer.version=p.owner_version)":""}) AND c.review_id=json_extract(r.data,'$.clientReview.id') AND lower(o.email)=c.contact AND c.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER) AND owner.status='active' AND owner.role='owner' AND owner.version=c.owner_version AND o.version=c.recipient_version AND NOT EXISTS(SELECT 1 FROM g_grants g WHERE g.operator_id=o.id AND g.enabled=1))`,params:[a.session.id,a.session.operator.id,a.clientChange.id,a.clientChange.reviewId,a.clientChange.tokenHash,...(a.clientPortal?[a.clientPortal.id,a.clientPortal.revision]:[])]}
  if(a.clientInvoice){
   const scope=invoiceRecipientScope(a)
   return {sql:`EXISTS(SELECT 1 ${scope.sql} AND r.id=? AND r.revision=?)`,params:[...scope.params,a.clientInvoice.id,a.clientInvoice.revision]}
  }
- if(a.clientPortal)return {sql:`EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id JOIN g_client_portal_authority c ON c.recipient_id=o.id JOIN g_engagements p ON p.id=c.engagement_id JOIN oa_operators owner ON owner.id=c.owner_id WHERE s.id=? AND o.id=? AND s.operator_version=o.version AND o.status='active' AND o.role='member' AND s.revoked_at IS NULL AND s.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER) AND c.id=? AND c.revision=? AND lower(o.email)=c.contact AND c.client_id=json_extract(p.data,'$.clientId') AND c.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER) AND owner.status='active' AND owner.role='owner' AND owner.version=c.owner_version AND NOT EXISTS(SELECT 1 FROM g_grants g WHERE g.operator_id=o.id AND g.enabled=1))`,params:[a.session.id,a.session.operator.id,a.clientPortal.id,a.clientPortal.revision]}
+ if(a.clientPortal){
+  const params:any[]=[a.session.id,a.session.operator.id,a.clientPortal.id,a.clientPortal.revision]
+  let review=''
+  if(a.clientScope){
+   review=`AND ${sponsorPermission} AND EXISTS(SELECT 1 FROM g_scopeReviews review
+    JOIN oa_operators owner ON owner.id=json_extract(review.data,'$.ownerId')
+    WHERE review.id=portal.id AND json_extract(review.data,'$.releaseId')=?
+    AND json_extract(review.data,'$.recipientId')=recipient.id AND json_extract(review.data,'$.recipientVersion')=recipient.version
+    AND json_extract(review.data,'$.document.engagementId')=project.id AND json_extract(review.data,'$.document.engagementRevision')=project.revision
+    AND json_extract(review.data,'$.document.clientId')=portal.client_id
+    AND json_extract(review.data,'$.expiresAt')>CAST(unixepoch('subsec')*1000 AS INTEGER)
+    AND owner.status='active' AND owner.role='owner' AND owner.version=json_extract(review.data,'$.ownerVersion'))`
+   params.push(a.clientScope.releaseId)
+  }
+  if(a.clientChange){
+   review=`AND ${sponsorPermission} AND EXISTS(SELECT 1 FROM g_change_review_authority change
+    JOIN g_projectScenarios scenario ON scenario.id=change.change_id JOIN oa_operators owner ON owner.id=change.owner_id
+    WHERE scenario.id=? AND change.review_id=? AND change.recipient_id=recipient.id
+    AND project.id=json_extract(scenario.data,'$.engagementId')
+    AND portal.id=change.portal_id
+    AND change.review_id=json_extract(scenario.data,'$.clientReview.id') AND lower(recipient.email)=change.contact
+    AND change.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
+    AND owner.status='active' AND owner.role='owner' AND owner.version=change.owner_version
+    AND recipient.version=change.recipient_version${a.clientChange.tokenHash===null?'':' AND change.token_hash=?'})`
+   params.push(a.clientChange.id,a.clientChange.reviewId)
+   if(a.clientChange.tokenHash!==null)params.push(a.clientChange.tokenHash)
+  }
+  return {sql:`EXISTS(SELECT 1 ${portalTables} JOIN oa_sessions s ON s.operator_id=recipient.id
+   WHERE s.id=? AND recipient.id=? AND s.operator_version=recipient.version AND s.revoked_at IS NULL
+   AND s.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER) AND portal.id=? AND portal.revision=?
+   AND ${portalCurrent} ${review})`,params}
+ }
+ if(a.clientScope||a.clientChange)return {sql:'0',params:[]}
  if(a.clientMilestone){
   const review=a.clientMilestone
   const portal=review.portal?authority({...a,clientMilestone:undefined,clientPortal:review.portal}):null

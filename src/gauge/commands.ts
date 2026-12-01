@@ -7,7 +7,7 @@ import { cashAssumptionCommand } from './cash-assumptions'
 import { recoveryBaseline, recoveryFormPreview } from './recovery-feasibility'
 import { learningPreview, learningCommand } from './learning'
 import { analystCapture } from './analyst-snapshots'
-import { changeReviewCommand } from './scope-review'
+import { scopeReviewCommand } from './scope-review'
 import { intakeCommand } from './intake'
 import { statusReportCommand, mayPublishStatus, assertMayReplyToStatus } from './client-status-reports'
 import { retainerReviewCommand } from './retainer-overage-review'
@@ -91,8 +91,9 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
    ||(scope.split(' ').includes('time:write')&&action==='time:save')
   need(permitted,'Command is outside this app credential',403)
  }
+ need(!a.clientScope||action==='scope:respond','Client scope review permits only its exact response',403)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
- need(!a.clientPortal||['intake:submit','client:reply-status','retainer:approve-overage'].includes(action)||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
+ need(!a.clientPortal||['intake:submit','client:reply-status','retainer:approve-overage'].includes(action)||(!!a.clientScope&&action==='scope:respond')||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
  need(!a.clientInvoice||action==='invoice:client-dispute','Invoice access permits only an exact invoice dispute',403)
  need(!a.clientMilestone||action==='milestone:respond','Client review authorizes only an exact delivery response',403)
  need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403)
@@ -206,7 +207,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await leaveCommand(env,a,tx,action,input)
  if(!result)result=await agencyProfileCommand(env,a,tx,action,input)
  if(!result)result=await fxCommand(env,a,tx,action,input)
- if(!result)result=await changeReviewCommand(env,a,tx,action,input)
+ if(!result)result=await scopeReviewCommand(env,a,tx,action,input)
  if(!result)result=await scopeChangeCommand(env,a,tx,action,input)
  if(!result)result=await projectScenarioCommand(env,a,tx,action,input)
  if(!result)result=await demandScenarioCommand(env,a,tx,action,input)

@@ -189,6 +189,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='import:preview')return new Response(await appPage(env,a,'imports',{preview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action.startsWith('import:clockify:'))return new Response(null,{status:303,headers:{...headers,location:'/app/imports?saved=1#clockify-import'}})
    if(action==='client:publish-status')return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?${new URLSearchParams({edit:input.engagementId,statusReport:result.id,saved:'1'})}#weekly-status`}})
+   if(action==='scope:release-review')return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#client-project-access`}})
    if(action==='template:apply')return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#delivery-schedule`}})
    if(proofActions.includes(action))return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#deliverable-proofing`}})
    if(action==='invoice:reminder-draft')return new Response(null,{status:303,headers:{...headers,location:'/app/review?saved=1#invoice-follow-up'}})

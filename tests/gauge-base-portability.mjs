@@ -418,6 +418,14 @@ export async function prepareCurrentPortability(h,{importJob}) {
  portableChange=await cmd('change:prepare',{...scopeInput,previousId:previousPortableChange.id,fingerprint:scopePreview.fingerprint,name:'Portable revised scope request',reason:'Retain the reviewed second version'})
  portableChange=await cmd('change:review',{...portableChange,outcome:'approved',reason:'Independent internal review, no client acceptance'},scopeReviewer.cookie)
  const portableChangeRecipient=await h.invite('synthetic-gauge-92504')
+ const scopeInvitation=await cmd('client:invite-project',{engagementId:scopeSource.id,contact:'synthetic-gauge-92504@example.test',days:30,reason:'Invite the sponsor to approve portable scope'})
+ const scopeRelease=await cmd('scope:release-review',{...scopeInvitation,engagementId:scopeSource.id,engagementRevision:scopeSource.revision,reason:'Preserve exact project scope evidence'})
+ const scopePortalPath=`/api/gauge/client-projects/${scopeSource.id}`
+ const scopeLink=(await(await request(scopePortalPath,portableChangeRecipient.cookie)).json()).scopeReview.href
+ const scopePath=scopeLink.replace('/app/','/api/gauge/')
+ const scopeReview=await(await request(scopePath,portableChangeRecipient.cookie)).json()
+ await cmd('scope:respond',{revision:scopeReview.revision,outcome:'accepted',reason:'Role commands are not the client review door'},portableChangeRecipient.cookie,403)
+ assert.equal((await h.post(scopePath,{key:crypto.randomUUID(),revision:scopeReview.revision,outcome:'accepted',reason:'Accepted the exact portable original scope'},portableChangeRecipient.cookie)).status,200)
  const portableChangeRelease=await cmd('change:release-review',{...portableChange,contact:'synthetic-gauge-92504@example.test',description:'Exact portable change description',reason:'Retain direct response history without authority'})
  const portableChangeRow=(await state()).data.projectScenarios.find(r=>r.id===portableChange.id),portableChangeReview=portableChangeRow.value.clientReview
  const portableChangePath=`/api/gauge/client-changes/${portableChange.id}/${portableChangeReview.id}`
@@ -603,6 +611,11 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const changeConfirmed=await restored.post('/auth/confirm',{token:changeConfirmation.searchParams.get('token')});assert.equal(changeConfirmed.status,303)
    const freshChangeCookie=changeConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
    assert.equal((await(await restored.request('/auth/session',freshChangeCookie)).json()).operator.email,'synthetic-gauge-92504@example.test')
+   assert.deepEqual((await restored.state()).data.scopeReviews.find(r=>r.id===scopeRelease.id),before.data.scopeReviews.find(r=>r.id===scopeRelease.id))
+   assert.equal((await restored.request(scopePath,freshChangeCookie)).status,403,'Restoring the decision does not restore the review link')
+   await restored.cmd('client:invite-project',{engagementId:scopeSource.id,contact:'synthetic-gauge-92504@example.test',reason:'New project access after restore'})
+   assert.equal((await restored.request(scopePath,freshChangeCookie)).status,403,'A fresh grant cannot revive the archived release')
+   assert.equal((await restored.request(portableChangePath,freshChangeCookie)).status,403,'A fresh grant cannot recover the change-order release')
    assert.equal((await restored.request(portableChangePath,freshChangeCookie,{headers:{'x-gauge-review-token':portableChangeRelease.token}})).status,403,'Fresh matching email and old key cannot revive restored change authority')
    assert.equal(restoredChange.value.reviewStatus,'approved');assert.equal(restoredChange.value.status,'prepared')
    assert.deepEqual(restoredChange.value.baseline,scopePreview.baseline);assert.deepEqual(restoredChange.value.scenario,scopePreview.scenario)

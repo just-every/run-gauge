@@ -81,6 +81,9 @@ export async function scopeScenarioJourney(h,browser) {
  }finally{await approvalContext.close()}
  // SALES-005 conservative direct-review carrier: private comparisons never leave native finance.
  const clientRecipient=await h.invite('synthetic-gauge-92502'),otherRecipient=await h.invite('synthetic-gauge-92503')
+ const contact='synthetic-gauge-92502@example.test'
+ await cmd('change:release-review',{...revised,contact,description:'Uninvited recipient',reason:'A live sponsor is required'},owner,403)
+ await cmd('client:invite-project',{engagementId:projects[0].id,contact,days:30,reason:'Invite the project sponsor to review exact changes'})
  const clientRead=async(path,token,cookie=clientRecipient.cookie)=>request(path,cookie,{headers:{'x-gauge-review-token':token}})
  const directReview=async(record,outcome)=>{
   const releaseInput={...record,key:randomUUID(),contact:'synthetic-gauge-92502@example.test',description:'Extra prototype only; no automatic business effects',days:7,reason:'Owner explicitly releases this exact internally reviewed version'}
@@ -271,6 +274,15 @@ export async function acceptedChangeJourney(h,browser){
   for(const kind of ['engagements','budgets','tasks','staffing'])assert.deepEqual(pending.data[kind],before.data[kind],`Consent alone changes no ${kind}`)
   await cmd('change:adopt',{id:signed.id,revision:signed.revision,reason:'Finance cannot adopt'},finance.cookie,403)
   await cmd('change:adopt',{id:signed.id,revision:signed.revision,reason:'Recipient cannot adopt'},recipient.cookie,403)
+  invitation=await cmd('client:configure-role',{...invitation,clientRole:'collaborator',reviewEnabled:'no',reason:'Reduce project access to delivery'})
+  const keyHeaders={'x-gauge-review-token':acceptedRelease.token}
+  assert.equal((await request(readPath(signed),recipient.cookie,{headers:keyHeaders})).status,403,'A direct review key cannot bypass a downgrade')
+  assert.equal((await request(pagePath(signed),recipient.cookie)).status,403)
+  assert.equal((await response(signed,{...exact,key:randomUUID(),revision:signed.revision})).status,403)
+  assert.equal((await request(readPath(signed),recipient.cookie,{method:'POST',headers:{...keyHeaders,origin:h.origin,'content-type':'application/json'},body:JSON.stringify(exact)})).status,403)
+  assert.deepEqual(await listed(),[],'A downgraded collaborator sees no change reviews')
+  await cmd('change:adopt',{id:signed.id,revision:signed.revision,reason:'Current sponsor permission is required to adopt'},owner,403)
+  invitation=await cmd('client:configure-role',{...invitation,clientRole:'sponsor',reviewEnabled:'yes',reason:'Repermit sponsor scope reviews'})
   const adoption={id:signed.id,revision:signed.revision,key:randomUUID(),reason:'Owner adopts exactly the signed smaller increment'}
   const [a,b]=await Promise.all([cmd('change:adopt',adoption),cmd('change:adopt',adoption)]);assert.deepEqual(a,b)
   await cmd('change:adopt',{...adoption,key:randomUUID()},owner,409)
@@ -288,12 +300,12 @@ export async function acceptedChangeJourney(h,browser){
   assert.equal((await request(readPath(signed),recipient.cookie)).status,200,'Signed adopted terms remain inspectable')
   await cmd('client:revoke-project',{...invitation,reason:'Project access ends now'})
   assert.equal((await request(readPath(signed),recipient.cookie)).status,403,'Portal withdrawal stops the keyless change door')
-  assert.equal((await request(readPath(signed),recipient.cookie,{headers:{'x-gauge-review-token':acceptedRelease.token}})).status,200,'Separately released exact key remains independently scoped')
-  await cmd('change:revoke-review',{id:a.id,revision:a.revision,reviewId:signed.value.clientReview.id,reason:'End separately released review'})
-  assert.equal((await request(readPath(signed),recipient.cookie,{headers:{'x-gauge-review-token':acceptedRelease.token}})).status,403)
-
+  assert.equal((await request(readPath(signed),recipient.cookie,{headers:{'x-gauge-review-token':acceptedRelease.token}})).status,403,'Separately released exact key requires current sponsor permission')
   invitation=await cmd('client:invite-project',{engagementId:project.id,contact:'synthetic-gauge-95502@example.test',days:30,reason:'Continue current review navigation'})
-  assert.deepEqual(await listed(),[],'Revoked reviews are absent from project navigation')
+  assert.equal((await request(readPath(signed),recipient.cookie,{headers:keyHeaders})).status,403,'A replacement invitation cannot revive an older review')
+  assert.deepEqual(await listed(),[],'Reviews from the replaced invitation are absent from navigation')
+  await cmd('change:revoke-review',{id:a.id,revision:a.revision,reviewId:signed.value.clientReview.id,reason:'End separately released review'})
+  assert.equal((await request(readPath(signed),recipient.cookie,{headers:keyHeaders})).status,403)
   const signedNext=async(label,releaseCookie=owner)=>{
    const projectNow=(await state()).data.engagements.find(r=>r.id===project.id),latest=(await state()).data.projectScenarios.filter(r=>r.value.changeOrder&&r.value.engagementId===project.id).sort((a,b)=>a.value.number-b.value.number).at(-1)
    let next=await prepare({type:'scope',...projectNow,scope:label},latest.id)

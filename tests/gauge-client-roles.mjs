@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {mkdir} from 'node:fs/promises'
 
 // Extend the existing role journey through the built Worker, never a domain stub.
@@ -93,4 +93,125 @@ export async function clientRoleJourney(h,browser){
  const audit=await h.db.prepare("SELECT data FROM g_audit WHERE action='client:configure-role' AND record_id=?").bind(project.id).all()
  assert.equal(audit.results.length,3);assert(audit.results.some(r=>JSON.parse(r.data).reason==='Owner narrows sponsor to delivery only'))
  console.log('PASS clientRoleJourney: sponsor shared budget and exact delivery decision; collaborator delivery-only projection, direct billing and download refusals; owner role ceilings, native form, narrowing, stale grant and replay revocation; screens 1440 and 390')
+}
+
+export async function scopeSignOffJourney(h,browser){
+ const {cmd,state,request,owner}=h
+ const sponsor=await h.invite('scope-sponsor'),collaborator=await h.invite('scope-collaborator'),finance=await h.invite('scope-finance')
+ const person=await cmd('save:people',{name:'Scope review lead',timezone:'UTC'})
+ await cmd('grant',{operatorId:finance.id,personId:person.id,role:'finance',enabled:true})
+ const client=await cmd('save:clients',{name:'Scope review client'}),otherClient=await cmd('save:clients',{name:'Separate scope review client'})
+ const details={name:'Identity engagement',clientId:client.id,leadId:person.id,members:[],scope:'Deliver 3 identity concepts.\nInclude one revision.',timezone:'UTC'}
+ let project=await cmd('save:engagements',details)
+ const other=await cmd('save:engagements',{...details,clientId:otherClient.id,name:'Separate client engagement'})
+ const invite=(engagementId,contact,clientRole)=>cmd('client:invite-project',{engagementId,contact,clientRole,reason:'Set project-specific client access'})
+ let grant=await invite(project.id,'scope-sponsor@example.test','sponsor')
+ const limited=await invite(project.id,'scope-collaborator@example.test','collaborator')
+ await invite(other.id,'scope-sponsor@example.test','sponsor')
+ const releaseInput=(reviewRevision)=>({...grant,engagementId:project.id,engagementRevision:project.revision,reviewRevision,days:7,reason:'Release the exact agreed project scope'})
+ const portalPath=(id=project.id)=>`/api/gauge/client-projects/${id}`
+ const portal=async(cookie=sponsor.cookie)=>{
+  const response=await request(portalPath(),cookie)
+  assert.equal(response.status,200)
+  return response.json()
+ }
+ const read=async path=>{
+  const response=await request(path,sponsor.cookie)
+  assert.equal(response.status,200)
+  return response.json()
+ }
+ const respond=(path,input,cookie=sponsor.cookie)=>h.post(path,input,cookie)
+ const apiPath=href=>href.replace('/app/','/api/gauge/')
+ const scopeEvidence=async()=>(await state()).data.scopeReviews.find(row=>row.id===grant.id)
+ const setRole=async(clientRole,reviewEnabled)=>grant=await cmd('client:configure-role',{...grant,clientRole,reviewEnabled,reason:'Narrow or restore the current project sponsor permission'})
+ assert.equal((await portal()).scopeReview,null)
+ await cmd('scope:release-review',releaseInput(),finance.cookie,403)
+ await cmd('scope:release-review',{...releaseInput(),...limited},owner,403)
+ await cmd('scope:release-review',{...releaseInput(),engagementRevision:'stale'},owner,409)
+ await cmd('scope:release-review',{...releaseInput(),revision:'stale'},owner,409)
+ await cmd('scope:release-review',{...releaseInput(),days:31},owner,400)
+
+ const open=async cookie=>{
+  const context=await browser.newContext({ignoreHTTPSErrors:true})
+  await context.addCookies(cookie.split('; ').map(part=>{const i=part.indexOf('=');return {name:part.slice(0,i),value:part.slice(i+1),url:h.origin}}))
+  return {context,page:await context.newPage()}
+ }
+ const manager=await open(owner),customer=await open(sponsor.cookie)
+ try{
+  const startOutbound=h.providerRequests.length
+  await manager.page.goto(`${h.origin}/app/engagements?edit=${project.id}`)
+  const releaseForm=manager.page.locator('form').filter({has:manager.page.getByRole('button',{name:'Release exact scope'})})
+  await releaseForm.getByLabel('Release reason').fill('Owner reviewed the saved scope')
+  await releaseForm.getByRole('button',{name:'Release exact scope'}).click()
+  assert.match(await manager.page.locator('#client-project-access').innerText(),/Awaiting sponsor decision/)
+  assert.equal(h.providerRequests.length,startOutbound)
+  const firstHref=(await portal()).scopeReview.href,firstPath=apiPath(firstHref)
+  const first=await read(firstPath)
+  assert.deepEqual(first.document,{engagementId:project.id,engagementRevision:project.revision,clientId:client.id,name:details.name,scope:details.scope})
+  assert.equal(first.decision,null)
+  assert.equal((await request(firstPath,collaborator.cookie)).status,403)
+  assert.equal((await request(firstHref,collaborator.cookie)).status,403)
+  assert.equal((await request(firstPath.replace(project.id,other.id),sponsor.cookie)).status,403)
+  const input={key:randomUUID(),revision:first.revision,outcome:'accepted',reason:'Accept three concepts and one revision'}
+  assert.equal((await respond(firstPath,input,collaborator.cookie)).status,403)
+  assert.equal((await request(firstPath,sponsor.cookie,{method:'POST',headers:{origin:'https://untrusted.example.test','content-type':'application/json'},body:JSON.stringify(input)})).status,403)
+  assert.equal((await respond(firstPath,{...input,revision:'stale'})).status,409)
+  for(const width of [390,1440]){
+   await customer.page.setViewportSize({width,height:1000})
+   await customer.page.goto(h.origin+`/app/client-projects/${project.id}`)
+   await customer.page.getByRole('link',{name:'Review released scope'}).click()
+   assert.equal(new URL(customer.page.url()).pathname,firstHref)
+   assert.equal(await customer.page.locator('.g-scope-text').textContent(),details.scope)
+   assert(await customer.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Scope sign-off fits ${width}`)
+  }
+  await customer.page.getByLabel('Your decision').selectOption('accepted')
+  await customer.page.getByLabel('Decision reason').fill(input.reason)
+  const key=await customer.page.locator('[name=key]').inputValue()
+  await customer.page.getByRole('button',{name:'Save scope decision'}).click()
+  assert.match(await customer.page.getByRole('status').innerText(),/Scope accepted/)
+  const accepted=await read(firstPath),decision=accepted.decision
+  const canonical=JSON.stringify(Object.fromEntries(Object.entries(first.document).sort(([left],[right])=>left.localeCompare(right))))
+  assert.equal(first.documentDigest,createHash('sha256').update(canonical).digest('hex'))
+  assert.deepEqual({...decision,at:undefined},{outcome:'accepted',reason:input.reason,releaseId:first.releaseId,engagementRevision:project.revision,reviewRevision:first.revision,documentDigest:first.documentDigest,operatorId:sponsor.id,at:undefined})
+  assert(Number.isFinite(decision.at))
+  assert.deepEqual((await scopeEvidence()).value.decision,decision)
+  assert.equal((await state()).data.engagements.find(row=>row.id===project.id).revision,project.revision)
+  assert.equal((await respond(firstPath,{...input,key})).status,200,'The same request key replays the saved decision')
+  assert.equal((await respond(firstPath,{...input,revision:accepted.revision})).status,409)
+  const audit=await(await request(`/api/gauge/audit?recordId=${grant.id}`,owner)).json()
+  assert(audit.entries.some(entry=>entry.action==='scope:respond'&&entry.actor.id===sponsor.id&&entry.requestKey===key&&entry.previousRevision===first.revision))
+
+  await setRole('collaborator','no')
+  assert.equal((await portal()).scopeReview,null)
+  assert.equal((await request(firstHref,sponsor.cookie)).status,403)
+  assert.equal((await request(firstPath,sponsor.cookie)).status,403)
+  assert.equal((await respond(firstPath,{...input,key})).status,403,'A downgrade blocks successful decision replay')
+  await setRole('sponsor','no')
+  assert.equal((await respond(firstPath,{...input,key})).status,403,'A sponsor can have decisions disabled')
+  await setRole('sponsor','yes')
+
+  const nextScope='Deliver 3 identity concepts and two revisions.'
+  project=await cmd('save:engagements',{...details,...project,scope:nextScope})
+  assert.equal((await portal()).scopeReview,null)
+  assert.equal((await request(firstPath,sponsor.cookie)).status,403,'An older engagement revision is no longer reviewable')
+  assert.equal((await respond(firstPath,{...input,key})).status,403,'An older engagement revision blocks replays')
+  await cmd('scope:release-review',releaseInput('stale'),owner,409)
+  let release=await cmd('scope:release-review',releaseInput(accepted.revision))
+  const expiredHref=(await portal()).scopeReview.href,expiredPath=apiPath(expiredHref),expiring=await read(expiredPath)
+  await h.db.prepare("UPDATE g_scopeReviews SET data=json_set(data,'$.expiresAt',1) WHERE id=?").bind(release.id).run()
+  assert.equal((await portal()).scopeReview,null)
+  assert.equal((await request(expiredHref,sponsor.cookie)).status,403)
+  assert.equal((await respond(expiredPath,{...input,revision:expiring.revision})).status,403)
+  release=await cmd('scope:release-review',releaseInput(release.revision))
+  const nextPath=apiPath((await portal()).scopeReview.href),next=await read(nextPath)
+  assert.equal(next.document.scope,nextScope)
+  assert.equal((await request(expiredPath,sponsor.cookie)).status,403)
+  const declined={key:randomUUID(),revision:next.revision,outcome:'declined',reason:'Please clarify the second revision'}
+  assert.equal((await respond(nextPath,declined)).status,200)
+  assert.equal((await read(nextPath)).decision.outcome,'declined')
+  const history=await(await request(`/api/gauge/history/scopeReviews/${release.id}`,owner)).json()
+  assert.deepEqual(history.history.find(row=>row.revision===accepted.revision).value.decision,decision)
+  assert.equal(h.providerRequests.length,startOutbound)
+ }finally{await customer.context.close();await manager.context.close()}
+ console.log('PASS GOVERN-003 exact scope sign-off: owner release, sponsor accept and decline, project and client isolation, revision and expiry, downgrade and replay, audit and retained evidence')
 }

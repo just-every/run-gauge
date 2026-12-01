@@ -23,6 +23,32 @@ rer dev
 
 Setup makes you the owner again, because sessions are never restored, and then you sign in as usual.
 
+## Verify the copy you kept
+
+After copying a backup to its storage destination, check the copy before you need it.
+Run this from an installed Gauge checkout. The command reads the whole archive and
+checks its product, metadata, record and attachment integrity without opening a
+database or displaying business records.
+
+```sh
+rer run --script scripts/installer/verify-backup.mjs /absolute/path/gauge.rer
+```
+
+For a restore drill, use the same Gauge source revision on both sides. In the
+fresh checkout, run `rer install`, import the backup, and export again to a new
+path **before** setup or sign-in. Compare the two archives in the fresh checkout:
+
+```sh
+rer export --output exports/restored.rer
+rer run --script scripts/installer/verify-backup.mjs /absolute/path/gauge.rer exports/restored.rer
+```
+
+The comparison checks portable content and schema. The two archive files can have
+different bytes because export metadata such as the creation time changes. An
+intentional schema change can also change the content hash. For an upgrade, do
+the comparison before the upgrade, then verify representative records, revision
+history and attachment downloads under the new code.
+
 ## Reset
 
 `rer reset --yes` removes this copy's local data, owner and settings. Export first if you want to keep anything.

@@ -112,6 +112,18 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const favoriteUser=await h.invite('portability-timesheet-person');await cmd('grant',{operatorId:favoriteUser.id,personId:person.id,role:'staff',enabled:true})
  const favorite=await cmd('time:favorite',{personId:person.id,taskId:task.id,name:'Research training',service:'Research',timezone:zone,billable:false},favoriteUser.cookie)
  await cmd('time:favorite',{...favorite,personId:person.id,taskId:task.id,name:'Research workshop',service:'Research',timezone:zone,billable:false},favoriteUser.cookie)
+ const calendarForm=new FormData()
+ calendarForm.set('action','calendarEvidence:upload');calendarForm.set('key',crypto.randomUUID())
+ calendarForm.set('file',new File([
+  'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:portable@example.test\r\n',
+  'DTSTART;TZID=Australia/Brisbane:20201008T151242\r\nDURATION:PT27M15S\r\n',
+  'SUMMARY:Portable private calendar event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n',
+ ],'private-portable.ics',{type:'text/calendar'}))
+ const calendarResponse=await request('/api/gauge/command',favoriteUser.cookie,{method:'POST',headers:{origin:h.origin},body:calendarForm})
+ assert.equal(calendarResponse.status,200,await calendarResponse.clone().text())
+ const calendar=await calendarResponse.json()
+ const calendarRow=await h.db.prepare('SELECT * FROM g_calendar_evidence WHERE id=?').bind(calendar.id).first()
+ assert(calendarRow,'The source installation has an inbox record to restore')
  // REPORT-002 / BASE-002: billability targets travel as business records.
  await cmd('target:set',{scope:'person',personId:person.id,percent:'72.5',effectiveFrom:'2026-10-01'})
  // CONNECT-020 / BASE-002: a live utilization key is installation authority and never travels.
@@ -357,6 +369,17 @@ export async function prepareCurrentPortability(h,{importJob}) {
    await restored.cmd('projectScenario:adopt',{...portableOutcome.adopted,asOf:portableOutcome.asOf,selectedIds:[],reason:'History grants no adoption'},restored.owner,409)
    assert.equal(restored.providerRequests.filter(r=>!r.url.includes('resend.com')).length,0,'Fresh authorized observation replays no provider action')
    const favoritePage=await restored.request(`/app/time?sheetPerson=${person.id}&sheetFrom=2026-10-05`,restored.owner);assert.equal(favoritePage.status,200);assert((await favoritePage.text()).includes('Research workshop'),'Restored private favorite is available when the owner acts for its person on Time')
+   assert.deepEqual(await restored.db.prepare('SELECT * FROM g_calendar_evidence WHERE id=?').bind(calendar.id).first(),calendarRow,'Every stored calendar field survives installation restore')
+   const ownerTime=await restored.request(`/app/time?sheetPerson=${person.id}`,restored.owner)
+   assert.equal(ownerTime.status,200);assert(!(await ownerTime.text()).includes('private-portable.ics'),'Restored evidence stays private to the uploading operator')
+   const calendarLogin=await restored.post('/auth/magic-link',{email:'portability-timesheet-person@example.test'})
+   assert.equal(calendarLogin.status,202)
+   const calendarLink=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
+   const calendarSession=await restored.post('/auth/confirm',{token:calendarLink.searchParams.get('token')})
+   assert.equal(calendarSession.status,303)
+   const calendarCookie=calendarSession.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   const calendarPage=await restored.request('/app/time',calendarCookie)
+   assert.equal(calendarPage.status,200);assert((await calendarPage.text()).includes('Portable private calendar event'),'Fresh worker sign-in recovers the restored inbox')
    assert.equal((await restored.request('/api/gauge/vendor-files/'+before.data.vendorBills[0].value.attachmentIds[0],portableVendor.approver.cookie)).status,401,'Old finance session cannot read restored bill originals')
    await restored.cmd('vendorBill:approve',{...portableVendor.approved,reason:'Restored bill cannot match twice'},restored.owner,409)
    assert.notEqual(restored.vars.SESSION_SECRET,h.vars.SESSION_SECRET,'restore uses fresh private settings')

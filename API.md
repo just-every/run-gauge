@@ -274,6 +274,8 @@ Native `POST /api/gauge/command` accepts multipart `calendarEvidence:upload` wit
 
 `calendarEvidence:dismiss` takes the source `id`, its current `revision` and the `suggestionId`. The worker can dismiss an irrelevant suggestion from Time. Dismissal removes that suggestion, advances the source revision and creates no time entry.
 
+Installation archives include retained inbox records. Restore requires a fresh native sign-in and keeps the inbox scoped to the uploading operator and worker profile. An exited worker’s calendar sources are included in the owner’s erasure preview and use evidence retention measured from upload.
+
 `time:policy` lets finance save the singleton policy with `lockThrough` (inclusive YYYY-MM-DD, or null to reopen all) and mandatory `reason`; updates bind its returned `id` and `revision`. An empty installation starts unlocked. Policy history records the actor, date, prior cutoff and reopening reason. A running timer in the affected period prevents locking. The cutoff uses the start work date in each entry's explicit timezone, or an imported date-only entry's stated work date. Edits check both old and proposed dates. Save, timer, submit, review, historical correction and agent-confirmed time use the same fenced policy; import application and reversal check it atomically with their native writes. No finance bypass exists: reopen with a reason first, then use the ordinary audited correction and renewed approval. Original actual duration, approver and frozen billing rounding remain in revision history, and billed-source immutability remains enforced.
 
 ## Delivery dependencies and baselines (DELIVERY-002)

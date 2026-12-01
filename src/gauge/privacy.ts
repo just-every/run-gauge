@@ -20,12 +20,13 @@ export async function privacyPreview(env:Bindings,a:Actor,input:Value){
  need(exit,'Record the worker exit before previewing erasure',409)
  const today=workDate(Date.now(),a.timezone),files=(await env.DB.prepare('SELECT f.id,f.size,e.data FROM g_files f JOIN g_expenses e ON e.id=f.expense_id WHERE e.person_id=? ORDER BY f.id').bind(person.id).all<any>()).results
  const leave=(await all(env,'leave')).filter(r=>r.value.personId===person.id),favorites=(await all(env,'timeFavorites')).filter(r=>r.value.personId===person.id)
- const calendarSources=(await env.DB.prepare('SELECT id,revision FROM g_calendar_evidence WHERE person_id=? ORDER BY id').bind(person.id).all<{id:string;revision:string}>()).results
+ const calendarSources=(await env.DB.prepare('SELECT id,revision,created_at FROM g_calendar_evidence WHERE person_id=? ORDER BY id').bind(person.id).all<{id:string;revision:string;created_at:number}>()).results
  const financial={time:(await all(env,'time')).filter(r=>r.value.personId===person.id).length,expenses:(await all(env,'expenses')).filter(r=>r.value.personId===person.id).length,rates:(await all(env,'rates')).filter(r=>r.value.personId===person.id).length}
  const blockers:string[]=[]
  if(!due(exit.value.date,policy.value.personalDays,today))blockers.push('Personal-data retention has not elapsed since exit')
  if(files.some(f=>!due(JSON.parse(f.data).date,policy.value.fileDays,today)))blockers.push('A receipt is still inside file retention')
  if(leave.some(r=>!due(r.value.to,policy.value.evidenceDays,today)))blockers.push('Leave evidence is still inside evidence retention')
+ if(calendarSources.some(r=>!due(workDate(r.created_at,a.timezone),policy.value.evidenceDays,today)))blockers.push('A calendar source is still inside evidence retention')
  if(await env.DB.prepare('SELECT 1 FROM g_grants WHERE person_id=? AND enabled=1').bind(person.id).first())blockers.push('Revoke every Gauge grant for this worker')
  if((await all(env,'engagements')).some(r=>r.value.leadId===person.id))blockers.push('Reassign engagement leadership before erasure')
  if((await all(env,'operationalCases')).some(r=>r.value.ownerId===person.id&&r.value.status!=='closed'))blockers.push('Reassign open operational cases before erasure')

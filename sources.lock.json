@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "0faf13847aae6967f6d504c490069af32a1e4b7fde5668e6b5819f5c1912b97a",
+      "sha256": "bc022eec21bb8596aa84d2879108be6ff7c5d67ad98e3eb19d1767256d02883a",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "3a51b294c1e7f7bfc306f516220eec66bf5dd68f5f5d6de54d5563d34aa9be6d",
+      "sha256": "ecc9dfeba66536361452c43ac5a6c3bc217afdc0569ab9ad798bcefb2512ba73",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "df7abcb959a1fba6dabc3310d5f5218a28c255b7c07019ecf44eb53e32d411d3",
+      "sha256": "1cc835e8029476a7c8d0dcf5f97904024ec294e29d6baaaa2bc6a87a9d5a4d82",
       "executable": false
     },
     "DEMO.md": {
@@ -535,7 +535,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "b92313e28dd93d054f9cd3e9da9c57ccb12c6626afac01e4bfed40f7319af027",
+      "sha256": "aadb6eaca437089b7a1970fe8782b8e5db08f865de19d4722b2d9027d5b25c56",
       "executable": false
     },
     "docs/engagements.md": {
@@ -2007,7 +2007,7 @@
       "executable": false
     },
     "src/gauge/privacy.ts": {
-      "sha256": "e76dd037af32bd2c11e2abce698aa1450d7208e7d20935780764788ed33e0f93",
+      "sha256": "725e7c8d79ff9d0d1feba16e56b707c92bc092c3693c368fbc2441acd8eb6e1a",
       "executable": false
     },
     "src/gauge/productive.ts": {
@@ -4699,7 +4699,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "341fffc890f6d12cf1e888634ff64287d414d64fe0e3c0784596cfbcf1405ed5",
       "executable": false
     },
     "tests/gauge-calendar-evidence.mjs": {
@@ -4823,7 +4823,7 @@
       "executable": false
     },
     "tests/gauge-privacy.mjs": {
-      "sha256": "ff690831088d23bf84c1b12b333f31ec3ce76fb85cd896d864fbcd1f1af9d93e",
+      "sha256": "15c23869cf2f16196d88e76fab942673316d1ca6d8da3aa2b2bac8f0a83073cf",
       "executable": false
     },
     "tests/gauge-productive.mjs": {

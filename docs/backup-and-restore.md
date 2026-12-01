@@ -12,7 +12,8 @@ rer export --output exports/gauge.rer
 The archive holds portable business records, the saved agency currency and timezone, every revision history row, every receipt file and every import original, with an integrity receipt. Restoring it preserves stored currencies and amounts; it does not convert them. It leaves out sign-in sessions, private installer settings, integration credentials
 and the client-link and scheduled-job authority listed by the export receipt.
 Internal person-to-role mappings can travel with the operator records. Verify
-the intended access with fresh sign-ins before reopening the restored workspace. Keep it somewhere safe: it contains your rates and costs.
+the intended access with fresh sign-ins before reopening the restored workspace.
+Archived development personas are suspended. [Restore a staff test session](/docs/access#repeat-the-staff-check-after-a-restore). Keep it somewhere safe: it contains your rates and costs.
 
 ## Restore into an empty Gauge
 
@@ -29,7 +30,9 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Setup makes you the owner again, because sessions are never restored, and then you sign in as usual.
+Setup establishes owner sign-in for the restored checkout. Gauge receipts are
+stored in database rows, so the CLI can report zero files even when receipts
+were restored. Open and download a receipt as part of the readback.
 
 ## Verify the copy you kept
 
@@ -51,7 +54,8 @@ rer export --output exports/restored.rer
 rer run --script scripts/installer/verify-backup.mjs /absolute/path/gauge.rer exports/restored.rer
 ```
 
-The comparison checks portable content and schema. The two archive files can have
+The comparison checks portable content and schema and accepts the provider
+sign-in reset that RER applies during import. The two archive files can have
 different bytes because export metadata such as the creation time changes. An
 intentional schema change can also change the content hash. For an upgrade, do
 the comparison before the upgrade, then verify representative records, revision

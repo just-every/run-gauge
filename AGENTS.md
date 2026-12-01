@@ -112,6 +112,10 @@ Base (`node scripts/edition-authoring/cli.mjs refresh-base ...`). Applied
 migrations never change: add a new numbered migration. After any tracked change
 run `pnpm run source:lock` so CI's source check passes.
 
+For a published guide, register its file in `docs/site.json` and start article
+headings at level 2. The site adds the page title. Link to other articles via
+`/docs/SLUG`. Check with `rer build --site`.
+
 Every Gauge handler checks the native session, operator and Gauge grant itself
 (`src/gauge/store.ts`), and every write repeats that check inside the D1 batch
 that commits it. Keep it that way for new commands; route guards alone are not

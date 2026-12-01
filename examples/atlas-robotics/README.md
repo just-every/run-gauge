@@ -31,7 +31,7 @@ issuer form currently supports US addresses.
    `l200 | Lift L200` and `p400 | Pallet P400` on separate option lines.
 2. In **Engagements**, create field technician **Rosa Keller** with **Lift L200**
    and test engineer **Niko Brandt** with **Pallet P400**. The People list shows
-   the labels for roles permitted to see the field. Create a customer engagement
+   the labels for the owner and finance. Create a customer engagement
    **Nordhafen L200 commissioning**, with Niko as delivery lead and Rosa as a
    member. Add a **Gate 4 acceptance** task for time entry and an unrelated
    engagement as a negative control.
@@ -62,9 +62,24 @@ the grant and check that her next data request is refused.
 Use the [backup guide](../../docs/backup-and-restore.md) to verify the archive
 and compare it with a re-export from an empty checkout. After setup in that
 checkout, reopen Rosa's record and the saved report, confirm the review rule,
-and download one restored expense receipt. Check Rosa's access with a fresh
-sign-in.
+and download one restored expense receipt. Follow the access guide’s restore steps to reactivate the local staff
+persona and check Rosa’s scope with a fresh sign-in.
 
 Use the [upgrade guide](../../docs/upgrading-an-adapted-copy.md) to rehearse on
 an isolated restore. Preserve the example branding and database settings, and
 resolve shared source files before regenerating the source lock.
+
+## Rehearsal result
+
+A separate checkout imported the Atlas archive and re-exported matching
+business contents and schema after RER's provider sign-in reset. It retained
+the certification field, saved report, minimum-note rule, revision history
+and receipt bytes. The staff persona could sign in after the owner
+reactivated it and still saw only its assigned engagement.
+
+The tagged v0.1.1 → v0.1.2 rehearsal kept the Atlas example and applied
+branding without a merge conflict. A deliberate business edit to the seed's
+release notes conflicted in `RELEASE.json`. The source lock also conflicted.
+Taking the incoming release declaration and regenerating the lock resolved
+the merge. This release pair had identical migrations. The same restored
+checkout passed the record, report, receipt and staff checks after the update.

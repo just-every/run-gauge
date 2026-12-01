@@ -454,7 +454,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "442285fe573b809ed88a9f482ce9892c97eb211905737757d1a6ecf513f0f61e",
+      "sha256": "44c86cfbd0e2de6b7f117c56053d6f3cd8eef3d2df68004cb79406e29ddf996a",
       "executable": false
     },
     "API.md": {
@@ -514,7 +514,7 @@
       "executable": false
     },
     "docs/access.md": {
-      "sha256": "44b74392b037694ee04b07ff9aff0595dae32aa99c8f01c5e73af80dc99be3d0",
+      "sha256": "81f8d1e6c5a3737e5e7342e2e8c4d328b6763fe4d18e334cf222fff962270929",
       "executable": false
     },
     "docs/agents.md": {
@@ -522,7 +522,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "fa01fb4ce5d6b6863dcc5a1d8cc7b945efaf28dc966dbb859f55dd121f8e375f",
+      "sha256": "1bb0797a17e117825ba8c448d8d4dd5c99b9630cf4c057ef6caa50d215db842a",
       "executable": false
     },
     "docs/billing.md": {
@@ -538,7 +538,7 @@
       "executable": false
     },
     "docs/engagements.md": {
-      "sha256": "6809547a0ae22be10732fd1a59de2a7725ba83b28558a0422339198ac3927541",
+      "sha256": "258d02fd116a9cdf233db84c554b6ad98baf843f2e880f2af921d41a347ee646",
       "executable": false
     },
     "docs/expenses.md": {
@@ -570,7 +570,7 @@
       "executable": false
     },
     "docs/upgrading-an-adapted-copy.md": {
-      "sha256": "6753b0411b81c58c4c3c4bfc3acc3836464115af61ad136167f5b4e321a8de54",
+      "sha256": "910e25bafa0a4166f932dfa0adeaa11200f5447bd0aa8f8949ae55d5ed4743d0",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -586,7 +586,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "91468921aa25af2fa0b744b3e814b2d126f44622b239a7506f4e88b11e005f48",
+      "sha256": "716bc27aa47090bf2552b096f1c2d997e20e484e831fe1513e89b8b98c246d41",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1438,7 +1438,7 @@
       "executable": false
     },
     "scripts/installer/verify-backup.mjs": {
-      "sha256": "3d237803e26ea4183344d2592985c7a128a3fba1de637a63672a1367d2507daa",
+      "sha256": "20fe697083be30e8410b722efa54d575ddf55840291febbe92ba3f090ee4d1a8",
       "executable": false
     },
     "scripts/integrations/webhook-receiver.mjs": {

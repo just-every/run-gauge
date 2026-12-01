@@ -22,8 +22,11 @@ Staff and leads never see private costs or rates.
 ## Check a staff account locally
 
 Use a separate browser profile so an owner cookie cannot make a staff check
-pass. Run `rer dev --as staff` and open its private sign-in link in that
-profile to create the **Dev staff** operator. Development suppresses mail.
+pass. Open the local `RER_OPEN` link in that profile. Visit
+`/auth/dev/enter?as=signed-out` on the same local address to clear the owner
+session while keeping access to the local sign-in picker. Click **Sign in**
+and choose **Dev staff**. This creates the local operator on first use.
+Development suppresses mail.
 Back in the owner profile, add the person in **Engagements → People**, add
 them as a **member** of the intended engagement, and map **Dev staff** to
 that person with the **staff** role on **Access**. A sign-in that has no
@@ -35,6 +38,36 @@ a direct **Rates** or **Billing** URL while still signed in as staff.
 Revoke the grant from the owner profile and confirm the next staff request to
 the workspace is refused. For the live team, use the native email sign-in with
 the intended operator instead of a development persona.
+
+### Repeat the staff check after a restore
+
+Archives suspend development personas. The person-to-role mapping can still
+appear on **Access → Current grants**, even while the persona cannot sign in.
+For a local rehearsal, confirm the saved **staff** mapping and reactivate only
+the intended persona. In the restored checkout, open the browser console on
+**Access** in the owner profile and run the native operator status request.
+
+```js
+const operators = await fetch('/auth/operators').then(response => {
+  if (!response.ok) throw new Error('Open Access as the owner.')
+  return response.json()
+})
+const staff = operators.find(operator => operator.email === 'staff@dev.localhost')
+if (staff?.role !== 'member' || staff.status !== 'inactive') {
+  throw new Error('Expected the inactive Dev staff operator.')
+}
+const response = await fetch('/auth/operator/status', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ operatorId: staff.id, status: 'active' }),
+})
+if (!response.ok) throw new Error(`Activation failed with HTTP ${response.status}.`)
+```
+
+Open a fresh staff session and repeat the assigned-work and billing denials.
+For live team access, verify the intended native sign-in and saved grant.
+Restore disables provider sign-in, so the owner must configure and verify
+that provider again if the installation uses one.
 
 ## Revoke access
 

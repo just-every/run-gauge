@@ -1,9 +1,7 @@
-# Upgrade an adapted Gauge checkout
-
 Keep the Gauge release or commit you started from recorded in your own Git
 history. Commit public branding and other source adaptations on your business
 branch. Gauge settings such as custom fields, report definitions and timesheet
-policy live in the database. Keep an [installation backup](backup-and-restore.md)
+policy live in the database. Keep an [installation backup](/docs/backup-and-restore)
 and a private copy of any configuration you need to reconstruct the installation.
 
 ## Rehearse before updating the working installation

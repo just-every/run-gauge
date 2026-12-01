@@ -22,8 +22,9 @@ export type { LineageFigure, LineageSource, ReportLineageInput } from './report-
 export function buildLineage(report: ReportLineageInput) {
  const c = new Lineage(report)
  for(const v of vendorCosts(report.data,report.forecast?.asOf)){
-  for(const [field,label,value,formula] of [['actualMinor','Vendor actual',v.actualMinor,'SUM(current approved user-recorded bills, each matched once)'],['remainingMinor','Vendor remaining',v.remainingMinor,'approved commitment minus current approved matched bills'],['totalMinor','Vendor forecast',v.actualMinor+v.remainingMinor,'current approved user-recorded bills plus unbilled commitment remainder']] as const){
+  for(const [field,label,value,formula] of [['actualMinor','Vendor actual',v.actualMinor,'Approved bill cost plus matched approved expenses'],['remainingMinor','Vendor remaining',v.remainingMinor,'Approved commitment minus approved bill cost and matched approved expenses'],['totalMinor','Vendor forecast',v.actualMinor+v.remainingMinor,'Vendor actual plus remaining commitment']] as const){
    const e=c.evidence();c.row(e,'vendorCommitments',v.commitment.id);for(const b of v.bills)c.row(e,'vendorBills',b.id)
+   for(const m of v.expenseMatches){c.row(e,'vendorExpenseMatches',m.id);c.row(e,'expenses',m.value.expenseId)}
    c.add(`vendor:${v.commitment.id}:${field}`,label,value,'minor',formula,e,v.commitment.value.currency)
   }
  }

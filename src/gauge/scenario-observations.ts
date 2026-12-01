@@ -9,7 +9,7 @@ import { retainerStatements } from './retainer-statements'
 
 // Bump this when a calculation or its source coverage ceases to be comparable.
 export const observationBasis = 'native-finance-006-cash-007-v1'
-export const scenarioKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','retainers','retainerPeriods','retainerCloses','retainerAdjustments','deliveryPlans','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments','cashAssumptions','estimates','estimateConversions','resourceRequests','packets','vendorCommitments','vendorBills']
+export const scenarioKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','retainers','retainerPeriods','retainerCloses','retainerAdjustments','deliveryPlans','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments','cashAssumptions','estimates','estimateConversions','resourceRequests','packets','vendorCommitments','vendorBills','vendorExpenseMatches']
 export const observationHash = (value: unknown) => sha256(canonicalJson(value))
 export async function scenarioData(env: Bindings, tx?: Transaction) {
  const data = Object.fromEntries(await Promise.all(kinds.map(async kind => [kind, scenarioKinds.includes(kind) ? await all(env, kind) : []]))) as Record<Kind, Row[]>

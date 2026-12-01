@@ -40,6 +40,14 @@ connection, payment instruction or provider verification.
   revision once, with a reason and the same independent-review rule.
   `GET /api/gauge/vendor-files/{id}` downloads the retained original; current
   owner or finance authority is required on every read.
+- `expense:match` takes an approved expense's `id` and `revision`, the current
+  approved `commitmentId` and `commitmentRevision`, a `reason`, and a request
+  `key`. The expense must have a positive amount and share the commitment's
+  project, phase, currency, vendor name and date range. Vendor names are
+  compared without case or surrounding whitespace. The match preserves the
+  approved expense and records both source revisions. Replaying the same
+  request returns the original acknowledgment. A different request for an
+  already matched expense conflicts.
 - Approved records cannot be edited. A new draft with `previousId` and
   `previousRevision` prepares a linked correction of the current approved
   record. A bill correction retains its commitment and cannot predate the
@@ -47,17 +55,20 @@ connection, payment instruction or provider verification.
   records and files remain inspectable. An amount reduction is a signed cost
   delta on the correction date, preserving earlier monthly actuals.
 
-Approved received bills reduce the unbilled commitment remainder once. The
-forecast includes actual bills plus that remainder, with exact revision sources
-in calculation drills and the captured report CSV. Project, phase, margin and
-portfolio totals use the same ledger. Drafts have no effect on costs. Received
+Approved received bills and matched expenses reduce one shared commitment
+balance. The engagement vendor panel shows both kinds of actual cost and the
+remaining balance. In project, phase, margin and portfolio totals, the approved
+expense contributes actual cost through the expense ledger once. Calculation
+drills and captured report CSVs include the match and its source expense.
+Drafts have no effect on costs. Received
 unapproved bills appear on the monthly close checklist; an approved close
 retains its native vendor sources and signed cost totals. Backdated writes to a
 closed period require the ordinary finance reopening.
 
-The native commitment link is mandatory on every bill. Expense costs without a distinct native phase or period,
-billable expense budgets and contractor work in the same project, phase and
-period are refused instead of silently counted as another cost source.
+The native commitment link is mandatory on every bill. An overlapping expense
+with the same vendor, phase and currency can await finance matching in the
+vendor panel. Ambiguous expense overlaps, overlapping billable expense budgets
+and overlapping contractor work are refused.
 The same checks run on later native writes and classification changes.
 Leads, staff, client recipients, agents and scoped keys gain no vendor costs or
 bill-original access. Restore retains records, originals and exact match history

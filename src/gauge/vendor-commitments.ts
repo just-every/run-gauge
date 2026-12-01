@@ -11,17 +11,31 @@ export function currentVendors(rows:Row[]) {
 }
 export function vendorCosts(data:Record<string,Row[]>,asOf='9999-12-31') {
  const bills=(data.vendorBills??[]).filter(r=>r.value.status==='approved'&&r.value.date<=asOf)
+ // The committed forecast includes every approved expense in its incurred month.
+ const expenseMatches=data.vendorExpenseMatches??[]
  return currentVendors(data.vendorCommitments??[]).map(commitment=>{
   const matched=bills.filter(b=>b.value.commitmentRootId===commitment.value.rootId)
-  const entries=matched.map(bill=>({bill,amountMinor:bill.value.amountMinor-(matched.find(p=>p.id===bill.value.previousId)?.value.amountMinor??0)})),actualMinor=sum(entries.map(b=>b.amountMinor))
-  return {commitment,bills:matched,entries,actualMinor,remainingMinor:Math.max(0,commitment.value.amountMinor-actualMinor)}
+  const entries=matched.map(bill=>({bill,amountMinor:bill.value.amountMinor-(matched.find(p=>p.id===bill.value.previousId)?.value.amountMinor??0)}))
+  const expenses=expenseMatches.filter(m=>m.value.commitmentRootId===commitment.value.rootId)
+  const billActualMinor=sum(entries.map(b=>b.amountMinor))
+  // Matched expenses already enter project actuals through the expense ledger.
+  const actualMinor=sum([billActualMinor,...expenses.map(m=>m.value.amountMinor)])
+  return {commitment,bills:matched,entries,expenseMatches:expenses,billActualMinor,actualMinor,remainingMinor:Math.max(0,commitment.value.amountMinor-actualMinor)}
  })
 }
 const same=(a:Value,b:Value)=>a.engagementId===b.engagementId&&(!a.phaseKey||!b.phaseKey||a.phaseKey===b.phaseKey)
 const vendorName=(s:unknown)=>String(s??'').trim().toLowerCase()
+export function expenseInCommitment(c:Value,expense:Value) {
+ return c.engagementId===expense.engagementId&&(c.phaseKey??null)===(expense.phaseKey??null)
+  && c.currency===expense.currency&&expense.date>=c.from&&expense.date<=c.to
+  && vendorName(c.vendor)!==''&&vendorName(c.vendor)===vendorName(expense.vendor)
+}
+export function matchableVendorExpense(c:Value,expense:Value) {
+ return expense.status==='approved'&&expense.amountMinor>0&&expenseInCommitment(c,expense)
+}
 const overlaps=(c:Value,kind:string,v:Value,people:Row[])=>{
  if(!same(c,v))return false
- if(kind==='expenses')return v.date>=c.from&&v.date<=c.to
+ if(kind==='expenses')return v.date>=c.from&&v.date<=c.to&&!expenseInCommitment(c,v)
  const person=people.find(p=>p.id===v.personId)
  if(!person?.value.contractor)return false
  return kind==='staffing'?v.from<=c.to&&v.to>=c.from:v.workDate>=c.from&&v.workDate<=c.to
@@ -55,7 +69,26 @@ export async function assertVendorSource(env:Bindings,tx:Transaction,k:Kind,valu
   for(const source of ['time','staffing'] as const){const sources=await observed(env,tx,source);need(!currentVendors(rows).some(c=>sources.some(r=>overlaps(c.value,source,r.value,updated))),'Contractor classification would overlap an approved vendor commitment',409)}
   return
  }
- need(!currentVendors(rows).some(c=>overlaps(c.value,k,value,people)),'Ambiguous vendor cost overlaps an approved commitment; use its received-bill workflow',409)
+ need(!currentVendors(rows).some(c=>overlaps(c.value,k,value,people)),'Ambiguous vendor cost overlaps an approved commitment; check project, phase, vendor and dates',409)
+}
+export async function matchVendorExpense(env:Bindings,tx:Transaction,expense:Row,input:Value) {
+ const commitments=await observed(env,tx,'vendorCommitments')
+ const commitment=currentVendors(commitments).find(c=>c.id===input.commitmentId)
+ need(commitment&&commitment.revision===input.commitmentRevision,'Review the current approved commitment revision',409)
+ need(matchableVendorExpense(commitment.value,expense.value),'Choose a positive approved expense for this commitment’s project, phase, vendor, currency and dates',409)
+ const matches=await observed(env,tx,'vendorExpenseMatches')
+ need(!matches.some(m=>m.id===expense.id),'This expense is already matched to a commitment',409)
+ const bills=await observed(env,tx,'vendorBills')
+ const ledger=vendorCosts({vendorCommitments:[commitment],vendorBills:bills,vendorExpenseMatches:matches})[0]
+ need(expense.value.amountMinor<=ledger.remainingMinor,'Expense exceeds the remaining commitment',409)
+ tx.observe('expenses',expense)
+ return tx.record('vendorExpenseMatches',{
+  expenseId:expense.id,expenseRevision:expense.revision,engagementId:expense.value.engagementId,
+  phaseKey:commitment.value.phaseKey,commitmentId:commitment.id,commitmentRevision:commitment.revision,
+  commitmentRootId:commitment.value.rootId,amountMinor:expense.value.amountMinor,
+  date:expense.value.date,currency:expense.value.currency,reason:text(input.reason,'Match reason'),
+  matchedBy:tx.actor.session.operator.id,matchedAt:Date.now()
+ },undefined,expense.id,'expense:match')
 }
 export async function vendorCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Row|null> {
  if(!action.startsWith('vendor:')&&!action.startsWith('vendorBill:'))return null
@@ -115,13 +148,15 @@ export async function vendorCommand(env:Bindings,a:Actor,tx:Transaction,action:s
  }else await phaseFor(env,tx,e.id,old.value.phaseKey)
  await noOverlap(env,tx,commitment.value)
  const bills=isBill?rows:await observed(env,tx,'vendorBills')
+ const expenses=(await observed(env,tx,'vendorExpenseMatches')).filter(m=>m.value.commitmentRootId===commitment.value.rootId)
  const matched=currentVendors(bills).filter(b=>b.value.commitmentRootId===commitment.value.rootId&&b.id!==old.value.previousId)
- const total=sum([...matched.map(b=>b.value.amountMinor),...(isBill?[old.value.amountMinor]:[])])
- need(total<=commitment.value.amountMinor,'Received bills exceed the approved commitment',409)
+ const total=sum([...matched.map(b=>b.value.amountMinor),...expenses.map(m=>m.value.amountMinor),...(isBill?[old.value.amountMinor]:[])])
+ need(total<=commitment.value.amountMinor,'Received bills and matched expenses exceed the approved commitment',409)
  if(!isBill){
   const commitments=currentVendors(rows).filter(c=>c.value.rootId!==old.value.rootId)
   need(!commitments.some(c=>same(c.value,old.value)&&vendorName(c.value.vendor)===vendorName(old.value.vendor)&&c.value.from<=old.value.to&&c.value.to>=old.value.from),'Overlapping vendor commitments are ambiguous; use a linked correction',409)
   need(bills.filter(b=>b.value.commitmentRootId===old.value.rootId&&b.value.status==='approved').every(b=>b.value.date>=old.value.from&&b.value.date<=old.value.to),'Corrections must retain all received bill dates')
+  need(expenses.every(m=>m.value.date>=old.value.from&&m.value.date<=old.value.to),'Corrections must retain all matched expense dates')
  }
  const prior=old.value.previousId?rows.find(r=>r.id===old.value.previousId):undefined
  await assertIndependentReview(env,a,tx,{createdBy:old.value.createdBy,currency:old.value.currency,amountMinor:Math.max(old.value.amountMinor,prior?.value.amountMinor??0)})

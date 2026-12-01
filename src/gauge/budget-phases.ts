@@ -32,7 +32,7 @@ export function phaseViews(data:Record<string,Row[]>){
    const linePhase=(line:Value)=>line.phaseKey??sourcePhase(line.kind,line.sourceId)
    const view={...data}
    view.budgets=(data.budgets??[]).filter(b=>b.value.engagementId!==e.id).concat([{...budget!,value:{...budget!.value,phases:[],mode:phase.mode,amountMinor:phase.feeBudgetMinor,effortSeconds:phase.hourBudgetSeconds,expenseBudgetMinor:phase.expenseBudgetMinor}}])
-   for(const kind of ['time','expenses','tasks','milestones','staffing','fixedCharges','vendorCommitments','vendorBills'])view[kind]=(data[kind]??[]).filter(r=>r.value.engagementId!==e.id||r.value.phaseKey===phase.key)
+   for(const kind of ['time','expenses','tasks','milestones','staffing','fixedCharges','vendorCommitments','vendorBills','vendorExpenseMatches'])view[kind]=(data[kind]??[]).filter(r=>r.value.engagementId!==e.id||r.value.phaseKey===phase.key)
    const billing=projectBillingData(data,e.id,'9999-12-31',phase.key)
    for(const kind of ['packets','invoices','invoiceCorrections','payments','paymentPromises','invoiceDisputes'])view[kind]=billing[kind]
    return {engagementId:e.id,phase,budget:budget!,data:view}
@@ -62,6 +62,7 @@ export async function phaseCommand(env:Bindings,a:Actor,tx:Transaction,action:st
  return tx.record('budgets',{...budget.value,phases,status:'draft',createdAt:Date.now(),reason:text(input.reason,'Transfer reason'),transfer:{from:input.fromPhase,to:input.toPhase,metric:input.metric,amount,fromBudgetId:budget.id,fromBudgetRevision:budget.revision},approvedAt:null,approvedBy:null})
 }
 export async function observeBudgetAlerts(env:Bindings,tx:Transaction,action:string){
+ if(action==='expense:match')return null
  if(!/^(time:|timer:|expense:|milestone:|budget:|save:budgets)/.test(action))return null
  const kinds:Kind[]=['engagements','budgets','time','expenses','milestones','budgetAlertPolicies','budgetAlerts','rates','rateWithdrawals','people','tasks','estimates','estimateConversions','resourceRequests']
  const data=Object.fromEntries(await Promise.all(kinds.map(async k=>[k,await all(env,k)]))) as Record<string,Row[]>

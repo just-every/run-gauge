@@ -114,7 +114,7 @@ try {
  assert.equal((await h.post('/api/gauge/command',{...replayInput,reason:'Changed replay'},owner)).status,409)
 
  // Ambiguous costs are refused in either write order, including proposal-created sources.
- for(const vendor of [input.vendor,'Different display name'])await noEffect(()=>cmd('expense:save',{personId:worker.id,engagementId:project.id,date:'2026-10-10',description:'Ambiguous expense cannot duplicate a vendor cost',vendor,amountMinor:200000,reimbursable:false},owner,409))
+ for(const vendor of ['','Different display name'])await noEffect(()=>cmd('expense:save',{personId:worker.id,engagementId:project.id,date:'2026-10-10',description:'Ambiguous expense cannot duplicate a vendor cost',vendor,amountMinor:200000,reimbursable:false},owner,409))
  await noEffect(()=>cmd('save:staffing',{personId:contractor.id,engagementId:project.id,phaseKey:'vendor',from:'2026-10-10',to:'2026-10-11',dailySeconds:3600,commitment:'committed'},owner,409))
  const other=await cmd('save:engagements',{name:'Ambiguous source project',clientId:client.id,leadId:worker.id,members:[contractor.id],scope:'Existing native contractor work',timezone:'Etc/UTC'})
  await cmd('save:staffing',{personId:contractor.id,engagementId:other.id,from:'2026-10-10',to:'2026-10-11',dailySeconds:3600,commitment:'committed'})
@@ -182,10 +182,74 @@ try {
  const closeValue=await download.json();assert.equal(closeValue.value.snapshot.totals.vendorCostByCurrency.USD,50000)
  await noEffect(()=>cmd('vendorBill:save',{engagementId:project.id,phaseKey:'vendor',commitmentId:historical.id,commitmentRevision:historical.revision,reference:'BILL-CLOSED',amountMinor:10000,date:'2020-09-20',reason:'Cannot alter closed actuals'},owner,409))
  assert.deepEqual(await(await request('/api/gauge/closes/'+close.id,owner)).json(),closeValue,'Refused dated writes preserve the close original')
+
+ // An ordinary approved expense is matched from the engagement page.
+ const matchProject=await cmd('save:engagements',{name:'Expense match project',clientId:client.id,leadId:worker.id,members:[worker.id],scope:'Vendor services',timezone:'Etc/UTC'})
+ await cmd('budget:approve',await cmd('save:budgets',{engagementId:matchProject.id,mode:'hourly',amountMinor:1000000,effortSeconds:0,roundingSeconds:1,reason:'Exclusive vendor phase',phases:[{key:'vendor',name:'Vendor services',service:'Vendor',mode:'hourly',feeBudgetMinor:1000000,hourBudgetSeconds:0,expenseBudgetMinor:0}]}))
+ const matchingPO=await cmd('vendor:approve',{...await cmd('vendor:save',{...input,engagementId:matchProject.id,poReference:'PO-EXPENSE'}),reason:'Reviewed purchase order'},finance.cookie)
+ const expenseInput={personId:worker.id,engagementId:matchProject.id,date:'2026-10-12',description:'Production expense',vendor:'native vendor',amountMinor:300000,reimbursable:false}
+ const draft=await cmd('expense:save',expenseInput,staff.cookie)
+ const matchInput={commitmentId:matchingPO.id,commitmentRevision:matchingPO.revision,reason:'The invoice applies to this purchase order'}
+ await cmd('expense:match',{...draft,...matchInput},finance.cookie,409)
+ const expense=await cmd('expense:approve',await cmd('expense:submit',draft,staff.cookie),finance.cookie)
+ await cmd('expense:match',{...expense,...matchInput,commitmentRevision:'old'},finance.cookie,409)
+ await cmd('expense:match',{...expense,...matchInput,commitmentId:commitment.id,commitmentRevision:commitment.revision},finance.cookie,409)
+ await cmd('expense:match',{...expense,...matchInput},lead.cookie,403)
+ const originalExpense=await row('expenses',expense.id)
+
+ await page.goto(h.origin+'/app/engagements?edit='+matchProject.id)
+ const matchCard=page.locator('#vendor-'+matchingPO.id)
+ await matchCard.getByText('Match approved expenses',{exact:true}).click()
+ await matchCard.locator('summary').filter({hasText:'Match expense'}).click()
+ const matchForm=matchCard.locator('form').filter({has:page.locator('input[name="action"][value="expense:match"]')})
+ await matchForm.getByLabel('Reason').fill(matchInput.reason)
+ const replayMatch=await matchForm.evaluate(form=>Object.fromEntries(new FormData(form)))
+ await submit(matchForm,'Match expense')
+ assert.match(await page.locator('#vendor-commitments').innerText(),/Actual \$3,000\.00 · Remaining \$5,000\.00 · Forecast \$8,000\.00/)
+ assert.equal(await matchCard.locator('form input[value="expense:match"]').count(),0)
+ assert.match(await matchCard.locator('#expense-match-'+expense.id).innerText(),/Production expense/)
+
+ const firstRetry=await h.post('/api/gauge/command',replayMatch,finance.cookie)
+ const secondRetry=await h.post('/api/gauge/command',replayMatch,finance.cookie)
+ assert.equal(firstRetry.status,200);assert.equal(secondRetry.status,200)
+ const ack=await firstRetry.json();assert.deepEqual(await secondRetry.json(),ack)
+ await cmd('expense:match',{...expense,...matchInput},finance.cookie,409)
+ const matched=await report()
+ assert.deepEqual(await row('expenses',expense.id),originalExpense)
+ assert.deepEqual(matched.data.vendorExpenseMatches.map(r=>[r.id,r.revision,r.value.expenseRevision]),[[ack.id,ack.revision,expense.revision]])
+ const matchForecast=matched.forecast.engagements.find(f=>f.engagementId===matchProject.id)
+ assert.deepEqual([matchForecast.actualCostMinor,matchForecast.etcCostMinor,matchForecast.eacCostMinor],[300000,500000,800000])
+ const matchMargin=matched.margin.find(m=>m.engagementId===matchProject.id)
+ assert.deepEqual([matchMargin.approvedCostMinor,matchMargin.approvedExpenseCostMinor,matchMargin.approvedVendorCostMinor,matchMargin.approvedLaborCostMinor],[300000,300000,0,0])
+ const matchPhase=matched.phaseMargins.find(m=>m.engagementId===matchProject.id&&m.phase.key==='vendor')
+ assert.deepEqual([matchPhase.approvedCostMinor,matchPhase.etcCostMinor,matchPhase.eacCostMinor],[300000,500000,800000])
+ assert.equal(matched.economics.find(e=>e.engagementId===matchProject.id).costMinor,300000)
+ assert.equal(matched.portfolio.projects.find(p=>p.engagementId===matchProject.id).costMinor,300000)
+ const matchDrill=matched.lineage.find(f=>f.id==='vendor:'+matchingPO.id+':remainingMinor')
+ assert.equal(matchDrill.value,500000)
+ for(const [kind,revision] of [['expenses',expense.revision],['vendorExpenseMatches',ack.revision]])assert(matchDrill.sources.some(s=>s.kind===kind&&s.id===expense.id&&s.revision===revision))
+
+ // A received bill cannot spend the balance that the expense already used.
+ const billTooLarge=await attachVendorOriginal(h,await cmd('vendorBill:save',{engagementId:matchProject.id,commitmentId:matchingPO.id,commitmentRevision:matchingPO.revision,reference:'BILL-EXPENSE-EXCESS',amountMinor:500001,date:'2026-10-13',reason:'Received original bill'}))
+ await noEffect(()=>cmd('vendorBill:approve',{...billTooLarge,reason:'Exceeds shared balance'},finance.cookie,409))
+
+ // Distinct concurrent match requests share the same bounded remainder.
+ const contendersForExpense=[]
+ for(const description of ['Materials','Additional services']){
+  const entry=await cmd('expense:save',{...expenseInput,description})
+  contendersForExpense.push(await cmd('expense:approve',await cmd('expense:submit',entry)))
+ }
+ const expenseRace=await Promise.all(contendersForExpense.map(x=>h.post('/api/gauge/command',{...x,...matchInput,key:crypto.randomUUID(),action:'expense:match'},finance.cookie)))
+ assert.deepEqual(expenseRace.map(r=>r.status).sort(),[200,409])
+ assert.equal((await report()).lineage.find(f=>f.id==='vendor:'+matchingPO.id+':remainingMinor').value,200000)
+ assert((await cmd('period:preview',{month:'2026-10'})).snapshot.sources.vendorExpenseMatches.some(m=>m.id===expense.id))
+
  // Every private read and write boundary is checked using populated ledger data.
  const privatePath='/api/gauge/history/vendorBills/'+originalBill.id,originalPath='/api/gauge/vendor-files/'+originalBill.value.attachmentIds[0]
  for(const user of [lead,staff,agent]){
   const view=await report(user.cookie);assert.deepEqual(view.data.vendorBills,[]);assert.deepEqual(view.data.vendorCommitments,[]);assert.equal(view.forecast,null)
+  assert.deepEqual(view.data.vendorExpenseMatches,[])
+  assert.equal((await request('/api/gauge/history/vendorExpenseMatches/'+expense.id,user.cookie)).status,403)
   assert(!JSON.stringify(view).includes('PO-8001'));assert.equal((await request(privatePath,user.cookie)).status,403);assert.equal((await request(originalPath,user.cookie)).status,403)
   await noEffect(()=>cmd('vendor:save',input,user.cookie,403))
  }
@@ -193,7 +257,8 @@ try {
  await cmd('grant',{operatorId:finance.id,personId:worker.id,role:'finance',enabled:false})
  for(const path of [privatePath,originalPath,'/api/gauge/state'])assert.equal((await request(path,finance.cookie)).status,403)
  await noEffect(()=>cmd('vendor:save',input,finance.cookie,403))
+ await noEffect(()=>cmd('expense:match',{...expense,...matchInput},finance.cookie,403))
  assert.equal((await request(originalPath,owner)).status,200,'Owner custody continues after finance revocation')
  assert((await(await request('/api/gauge/audit?kind=vendorBills',owner)).json()).entries.some(e=>e.action==='vendorBill:approve'))
- console.log('PASS native vendor commitment and received-bill journey: independent review, originals, exact once-only actuals and remainder, source drills and CSV, project and phase totals, immutable corrections, overlap refusals, concurrent and stale decisions, private boundaries and revocation')
+ console.log('PASS native vendor commitment journey: approved expense matching and received bills, exact once-only actuals and remainder, sources, immutable corrections, concurrent and stale decisions, private boundaries and revocation')
 } finally {await browser?.close();await h.dispose()}

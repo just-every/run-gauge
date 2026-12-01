@@ -43,7 +43,7 @@ export function projectMargin(data: Record<string, Row[]>, forecast: Forecast) {
   const billing=projectBillingData(data,e.id,forecast.asOf)
   const standings = liveInvoices(billing, forecast.asOf).filter(s => s.invoice.value.engagementId === e.id), invoices = standings.map(s => s.invoice), invoiceCredits = standings.flatMap(s => s.credits), payments=billing.payments.filter(p=>p.value.date<=forecast.asOf&&invoices.some(i=>i.id===p.value.invoiceId))
   const packets = billing.packets.filter(p => p.value.status === 'approved'), credits = packets.filter(p => p.value.correctsPacketId && p.value.totalMinor < 0)
-  const approvedVendorCostMinor=sum(vendorCosts(data,forecast.asOf).filter(c=>c.commitment.value.engagementId===e.id).map(c=>c.actualMinor))
+  const approvedVendorCostMinor=sum(vendorCosts(data,forecast.asOf).filter(c=>c.commitment.value.engagementId===e.id).map(c=>c.billActualMinor))
   const approvedExpenseMinor = sum(approvedExpenses.map(x => x.value.amountMinor)), knownApprovedCostMinor = f.actualCostMinor
   const actualUnknown = [...costUnknown, ...feesUnknown], knownActualMarginMinor = f.actualFeesMinor - knownApprovedCostMinor
   // Remaining effort: open task estimates, and committed allocation seconds after the as-of day.

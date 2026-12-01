@@ -27,7 +27,7 @@ export function economicLineage(c: Lineage) {
    time.filter(r => r.value.economics?.costMinor == null).forEach(r => e.unknown.push(`time:${r.id}: frozen costMinor unknown`))
    for (const id of figure.missingCostSources ?? []) { c.row(e, 'time', id); e.unknown.push(`time:${id}: frozen costMinor unknown`) }
    other.forEach(r => e.unknown.push(`time:${r.id}: cost declared in ${r.value.economics.costCurrency}; not summed with ${figure.currency} without SETUP-003 exchange rates`))
-   const total = sum([...same.map(r => r.value.economics.costMinor), ...expenses.map(r => r.value.amountMinor),...vendors.map(v=>v.actualMinor)])
+   const total = sum([...same.map(r => r.value.economics.costMinor), ...expenses.map(r => r.value.amountMinor),...vendors.map(v=>v.billActualMinor)])
    c.add(prefix + 'costMinor', 'Approved actual cost', total, 'minor', 'SUM(approved time.economics.costMinor in the engagement currency) + SUM(approved expenses.amountMinor) + approved user-recorded vendor bills with linked signed corrections. Time cost is frozen at approval: round-half-up(durationSeconds × the declared cost rate chosen by RATE-002 precedence / 3600), per entry; no billing increment. Costs declared in another currency stay in their own bucket and make the total unknown; unknown cost is excluded from knownValue only.', e, figure.currency, total)
    if ('knownCostMinor' in figure) {
     const subtotal = base(); same.forEach(r => c.timeEvidence(subtotal, r)); expenses.forEach(r => c.row(subtotal, 'expenses', r.id)); vendorSources(subtotal)

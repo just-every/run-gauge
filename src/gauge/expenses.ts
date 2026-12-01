@@ -4,8 +4,10 @@ import { type Value, need, text, date, money, flag, uuid, integer, sum } from '.
 import { type Actor, Transaction, finance, access, get, all } from './store'
 import { rateOn } from './fx-rates'
 import { currencies } from './agency'
+import { matchVendorExpense } from './vendor-commitments'
 export async function expenseCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value) {
  if (!action.startsWith('expense:')) return null
+ if(action==='expense:match')need(finance(a),'Finance access required to match vendor expenses',403)
  if(action==='expense:rate'){
   need(finance(a),'Finance sets expense unit rates',403)
   need(['mileage','per-diem'].includes(input.unit),'Choose mileage or per-diem')
@@ -37,6 +39,10 @@ export async function expenseCommand(env: Bindings,a: Actor,tx: Transaction,acti
  need(old,'Expense not found',404)
  const e = await access(env,a,old.value.engagementId,['expense:approve','expense:return'].includes(action)); tx.observe('engagements',e)
  need(input.currency === undefined || input.currency === old.value.currency, 'Currency differs from expense; no implicit FX')
+ if(action==='expense:match'){
+  need(old.value.currency===a.currency&&e.value.currency===a.currency,'Native vendor costs require the agency and project currency to match',409)
+  return matchVendorExpense(env,tx,old,input)
+ }
  if (action === 'expense:file') {
   need(finance(a) || a.personId === old.value.personId,'Only your own attachment',403); need(['draft','returned'].includes(old.value.status),'Attachments are fixed at submission')
   const file=input.file; need(file instanceof File && file.size>0 && file.size<=1024*1024,'Upload a receipt up to 1 MiB'); need(['application/pdf','image/jpeg','image/png','text/plain'].includes(file.type),'Use PDF, PNG, JPEG or text')

@@ -2,6 +2,7 @@
 // one labelled link per workspace page; the top bar with today's date in the workspace calendar, its timezone and the
 // signed-in person (no sync status: Gauge syncs nothing); and the agent strip, which names the agent and what waits for this person's decision.
 import type { Actor } from './store'
+import { identity } from '../identity'
 import { escape as e } from './ui-forms'
 
 export const tabLabels: Record<string, string> = { review: 'Review', engagements: 'Engagements', capacity: 'Staffing', time: 'Time', expenses: 'Expenses', billing: 'Billing', rates: 'Rates', imports: 'Imports', access: 'Access' }
@@ -21,12 +22,12 @@ const paths: Record<string, string> = {
 export const icon = (name: string) => `<svg class="g-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">${paths[name] ?? ''}</svg>`
 
 /** The brand lockup: the picked mark and the serif name. */
-export const lockup = (href: string, name: string) => `<a class="g-brand" href="${href}" data-tooltip="Open workspace"><img src="/brand/mark.svg" alt="" width="28" height="28"><span data-rer-name>${name}</span></a>`
+const lockup = (href: string, name: string) => `<a class="g-brand" href="${href}" data-tooltip="Open workspace"><img src="/brand/mark.svg" alt="" width="28" height="28"><span data-rer-name>${e(name)}</span></a>`
 
 /** The rail. Under 900 px it folds into a top bar whose links open from Menu (no script: the app's CSP allows none). */
 export function rail(tabs: string[], section: string) {
  const links = tabs.map(t => `<li><a href="/app/${t}" data-tooltip="${e(tabLabels[t])} page"${section === t ? ' aria-current="page"' : ''}>${icon(t)}<span>${tabLabels[t]}</span></a></li>`).join('')
- return `<nav class="g-rail" aria-label="Workspace">${lockup('/app', 'Gauge')}<details class="g-menu"><summary>Menu</summary><ul role="list">${links}</ul></details></nav>`
+ return `<nav class="g-rail" aria-label="Workspace">${lockup('/app', identity.product)}<details class="g-menu"><summary>Menu</summary><ul role="list">${links}</ul></details></nav>`
 }
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')

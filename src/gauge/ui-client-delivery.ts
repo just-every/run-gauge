@@ -1,11 +1,13 @@
 import { operatorAuth, type Bindings } from '../auth.server'
+import { identity } from '../identity'
 import { Fault, need, uuid } from './model'
 import { escape as e, input, area } from './ui-forms'
 import { milestoneClientResponse } from './milestone-review'
 
 const headers={'cache-control':'no-store','referrer-policy':'same-origin','x-content-type-options':'nosniff','x-robots-tag':'noindex,nofollow','content-security-policy':"default-src 'self'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
 export function clientDeliveryPage(body:string,status=200,title='Client delivery review') {
- return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · Gauge</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/gauge.css"><link rel="stylesheet" href="/gauge-shell.css"></head><body class="g-app"><aside class="g-rail" aria-label="Gauge"><span class="g-brand">Gauge</span></aside><div class="g-work"><main class="g-main"><h1>${e(title)}</h1>${body}</main></div></body></html>`,{status,headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+ const name = e(identity.product)
+ return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · ${name}</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/gauge.css"><link rel="stylesheet" href="/gauge-shell.css"></head><body class="g-app"><aside class="g-rail" aria-label="${name}"><span class="g-brand">${name}</span></aside><div class="g-work"><main class="g-main"><h1>${e(title)}</h1>${body}</main></div></body></html>`,{status,headers:{...headers,'content-type':'text/html; charset=utf-8'}})
 }
 /** The secret is entered in a POST body, never in a link, referrer or cookie. */
 export async function clientDeliveryResponse(request:Request,env:Bindings):Promise<Response> {

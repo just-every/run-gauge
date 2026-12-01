@@ -181,7 +181,7 @@ Finance and the owner keep the client workspace with `save:clients` beside `name
 
 ## Engagement register
 
-`GET /api/gauge/engagements.csv?q=` downloads the current engagement list for a native owner or finance session. The optional query matches a case-insensitive substring of the engagement name, client name or displayed active custom-field value. An empty query includes all engagements. Each row includes the engagement ID and one column per active engagement field. Use the installation archive for revision history and restoration.
+`GET /api/gauge/engagements.csv?q=` downloads the current engagement list for a native owner or finance session. The optional query accepts up to 200 characters and matches a case-insensitive substring of the engagement name, client name or displayed active custom-field value. An empty query includes all engagements. Each row includes the engagement ID and one column per active engagement field. Names that collide with another column include the field ID. This report carries display labels and formats. Use the installation archive to recover exact typed values, reference IDs, definitions and history.
 
 ## Agent preparation
 

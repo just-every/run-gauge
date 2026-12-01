@@ -15,7 +15,7 @@ rer setup --owner-email owner@juniper-legal.example
 rer dev
 ```
 
-Use your own owner mailbox outside this example. Open the private sign-in link printed by `rer dev`, select **CAD** and **America/Toronto** on **Finish setup**, and confirm the owner. In a signed-out tab, check the installed lobby for the name and forest-green accent, then check **Sign in** for the name. Commit the public branding and source lock on the business branch so they travel with the edition.
+Use your own owner mailbox outside this example. Open the private sign-in link printed by `rer dev`, select **CAD** and **America/Toronto** on **Finish setup**, and confirm the owner. Check the signed-in workspace for the Juniper Legal name. In a signed-out tab, check the installed lobby for the name and forest-green accent, then check **Sign in** for the name. Commit the public branding and source lock on the business branch so they travel with the edition.
 
 ## Set client-facing invoice wording
 

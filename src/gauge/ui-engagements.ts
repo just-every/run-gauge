@@ -6,7 +6,7 @@ import { currencies } from './agency'
 import { estimateSection } from './ui-estimates'
 import { acceptanceSummary } from './ui-estimate-attestation'
 import { fieldInputs } from './ui-custom-fields'
-import { engagementRegister } from './engagement-register'
+import { engagementRegister, engagementSearchLimit } from './engagement-register'
 import { type Actor, finance } from './store'
 import type { Kind, Row, Value } from './model'
 import { escape as e, input as i, amount, duration, area, select as s, choices as c, check, checks, form, decision, table, open } from './ui-forms'
@@ -67,7 +67,7 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
   : ''
  let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div>'
  body += `<section id="engagement-register"><form class="g-form" method="get" action="/app/engagements#engagement-register">
-  ${i('engagementSearch', fields.length ? 'Search by engagement, client or custom field value' : 'Search by engagement or client', query, 'search', false)}
+  <label class="g-field"><span>${fields.length ? 'Search by engagement, client or custom field value' : 'Search by engagement or client'}</span><input name="engagementSearch" type="search" value="${e(query)}" maxlength="${engagementSearchLimit}"></label>
   <div class="g-actions"><button class="g-btn g-btn--secondary">Search engagements</button>
   ${query ? '<a href="/app/engagements#engagement-register">Clear search</a>' : ''}${download}</div></form>`
  body += table('Engagements', rows.map(({ row }) => row), [

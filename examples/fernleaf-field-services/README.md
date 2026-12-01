@@ -59,7 +59,7 @@ a crew after intake and leaves existing accounts valid.
 In **Time → Set timesheet policy**, set **Weekly due weekday** to Monday and
 **Weekly due time** to `07:00`. Leave the other settings as they are, enter
 `Review last week's crew time before Monday dispatch.` as the reason and save.
-The policy summary and review queue use the Portland timezone. The queue marks
+Set each crew member’s timezone to `America/Los_Angeles` on their person record so the review queue uses Portland time. The queue marks
 unapproved entries from the prior week overdue after Monday at 7:00 a.m.
 Those entries can still be submitted and reviewed.
 

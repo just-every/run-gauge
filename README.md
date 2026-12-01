@@ -32,7 +32,7 @@ Gauge starts with no business records. Local operation uses the real Worker with
 - **Engagements:** clients, people, engagements with lead, members and scope, terms and change orders, tasks and fixed-fee milestones.
 - **Time** and **Expenses:** record, submit, return, approve and correct with history; receipts stay private.
 - **Capacity:** dated calendars, leave, tentative and committed staffing, next-month remaining time.
-- **Rates**, **Billing**, **Imports** (finance): effective-dated rates, billing packets approved and downloaded once, Harvest move-in and owner-run Toggl Track import.
+- **Rates**, **Billing**, **Imports** (finance): effective-dated rates, billing packets approved and downloaded once, Harvest move-in and owner-run [Clockify](MOVE-IN.md#clockify-move-in) and [Toggl Track](MOVE-IN.md#toggl-track-move-in) imports.
 - **Review:** the week's exceptions and agent proposals awaiting your decision.
 - **Access** (owner): invite operators and grant staff, lead, finance or agent roles.
 
@@ -57,7 +57,7 @@ The owner holds finance authority. Other operators have no Gauge authority until
   business needs to capture them later.
 - Use **Time → Set timesheet policy** to adjust the submission deadline and
   review rules. The review queue marks unapproved entries overdue after the
-  deadline in the agency timezone.
+  deadline in the worker’s saved timezone (the agency timezone is the fallback).
 
 The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md)
 applies all three changes from an empty installation.
@@ -67,6 +67,8 @@ wording, a finance-only engagement field in search and CSV, and an owner-set
 billing approval rule. See [Back up and restore](docs/backup-and-restore.md) to
 preserve the edition and rehearse an upgrade. Run `rer run source:lock` and
 `rer run source:check` with the checkout’s pinned package manager.
+
+The [Kettle & Crumb runbook](examples/kettle-and-crumb/RUNBOOK.md) takes an Auckland bakery from a Clockify Detailed Report to a reconciled 40-café directory, driver access and a Monday dispatch deadline. It includes the fictional export and a check against the opening roster.
 
 ## Commands
 

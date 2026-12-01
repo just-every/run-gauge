@@ -476,7 +476,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "4e6000ef10b562a0f64d90e0f41f08c5b857bbaf7e5f297a6881062b0b726d8c",
+      "sha256": "ef949df7ebefe28b53194dc471cf366c5bdc304835f7d0868ed19213024a0e3a",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -532,7 +532,7 @@
       "executable": false
     },
     "docs/access.md": {
-      "sha256": "90d8c302afb19976a87a45e71a196265d9251be55a645a9d1d7bcaa786ee0030",
+      "sha256": "b4bbd5f7541994e6323506be0ea583ea8128a4873109e9cc81d49f566b9b8b77",
       "executable": false
     },
     "docs/agents.md": {
@@ -564,7 +564,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "8fc3030de92daac693f38d43b4c024dc7f4a07a31980762830d1673080327eb3",
+      "sha256": "bbf84bb3f585f245ab837353c9b96d05890dd4b750479cdaabdb290c56f75b4c",
       "executable": false
     },
     "docs/move-in.md": {
@@ -584,7 +584,7 @@
       "executable": false
     },
     "docs/time.md": {
-      "sha256": "8357353644acdb2521e8d47f167f357b9fc50b70980c1b4cd2654db2e6d77204",
+      "sha256": "94724c72d89c5235eb7ead8fc0f84116353c8795193bb4ab054ab2430f9004c2",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -600,7 +600,7 @@
       "executable": false
     },
     "examples/fernleaf-field-services/README.md": {
-      "sha256": "b377856672f8f7ef6e7a11a7b6074acdb54d67b16f473baf4ba396234e804c0e",
+      "sha256": "c9a02b3021ae8f19f253ee096415eecfa0154ce0a2913e57edf13e5e63557e43",
       "executable": false
     },
     "examples/juniper-legal/branding.json": {
@@ -609,6 +609,22 @@
     },
     "examples/juniper-legal/README.md": {
       "sha256": "bc29d524884a90cdf5bcb0622ad19b5532fec4cd7812a6ca632f560d8be28faa",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/branding.json": {
+      "sha256": "82c22348eb835f13eb7107fa14284a9653658b029b595fc100d9ded88af97e5b",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/check-dispatch.py": {
+      "sha256": "ff6a3e7128055bf27b34ef7dee54b8a27ee1fc29b1603a92496a45089c0bdf0b",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/clockify-detailed.csv": {
+      "sha256": "339b93d314f89900300fc6147acc0a8a83afe61f1fdc024e2e633dfed2781bf4",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/RUNBOOK.md": {
+      "sha256": "16efc0527046d8a702c38abb7faee4dd193014680d77582fe94046d9958524b9",
       "executable": false
     },
     "extensions/browser-timer/issue.d.mts": {
@@ -1088,7 +1104,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "99959425db31f8cef43c2670298be3f100488865295ab5f0711cf7326626e9a4",
+      "sha256": "14533b7090526cb9b5bbfe5cf4f7f593cf68ede040246b01049ffb44fe0f0edf",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1220,7 +1236,7 @@
       "executable": false
     },
     "public/move-in.html": {
-      "sha256": "eef6dda4ba0f3cd937a9f77021ae265affb06e402722dd31e868cdbfc6e3eb6c",
+      "sha256": "aa323927b12f81454e9c05529a758ae4eb7dea14d1d0e4774b61aeb83b23003f",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -1348,7 +1364,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "b9626822b3aa70c4cb856cdb3f438582c023035b7874769bf4c44df697f58759",
+      "sha256": "2e92d4713655b84ca6cd94fee40c8bd43f84be076612eb72f11c9031aa550de4",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1368,7 +1384,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "0d6dc88a709f97c60ce3d1271ecbacb8abd48ce88c988b30cd575f249dcfe6a5",
+      "sha256": "ae1263084465300aa0847586b5edef66fccc9fdf7a40504a576cf9a40b11803b",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -2584,7 +2600,7 @@
       "executable": false
     },
     "src/gauge/setup.ts": {
-      "sha256": "d90a8f519471350997dc4be9add54cfb6b00ad86d94d84443e7900e54ec39e7d",
+      "sha256": "d5e6b24093f9bff2d9c79388b30b2b88c743428cd799accfca9da59f122958b3",
       "executable": false
     },
     "src/gauge/signed-scope.ts": {
@@ -2724,7 +2740,7 @@
       "executable": false
     },
     "src/gauge/ui-clockify.ts": {
-      "sha256": "7fcfd689c52166e67921c825282600d2cad82f573f40d2f7e3b7adc88a8bbdff",
+      "sha256": "163b0bb94740b150cdc02f8409b709e2e3b75ac3d3620322345c02e6e49d2a3d",
       "executable": false
     },
     "src/gauge/ui-commercial-proposal-document.ts": {

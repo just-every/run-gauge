@@ -17,7 +17,9 @@ Staff and leads never see private costs or rates.
 1. **Invite operator** with their **Email** and **Display name**. They receive a sign-in link.
 2. Once they accept, **Assign or revoke Gauge access**: choose the **Active operator**, the **Person** they are, and the **Gauge role**, with **Enabled** ticked.
 
-**Current grants** lists who has which role.
+**Current grants** lists who has which role. Imported people are person records. Match the accepted operator to the existing imported person. On **Engagements**, review **Responsible lead** and **Assigned people** on each job so staff can use their grant on the right work.
+
+To rehearse locally after a native import, stop preview with `rer preview --stop`, run `rer dev` in the same checkout, and open the private owner link. Open `/signin` and choose a staff or lead persona to register its operator. Before a grant, that operator has no Gauge access. Return to `/signin`, choose the owner, and assign the local operator to the imported person. Select the persona again to check its projects. Use individual invited accounts for the business.
 
 ## Revoke access
 

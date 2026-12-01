@@ -31,7 +31,7 @@ Desktop and web share one running timer. After five minutes of device idle time 
 
 Approval fixes the rate and rounding that applied on the day the work was done, so adding a new rate later never rewrites approved work.
 
-An owner or finance operator sets the weekly deadline in **Time → Set timesheet policy**. Choose the weekday and time in the following week. Gauge reads that deadline in the saved agency timezone and shows it in the reviewer queue. Each time entry still uses its own work timezone.
+An owner or finance operator sets the weekly deadline in **Time → Set timesheet policy**. Choose the weekday and time in the following week. The review queue reads that deadline in each worker’s saved timezone and uses the agency timezone if the worker has none. Each time entry still uses its own work timezone.
 
 ## Correct approved time
 

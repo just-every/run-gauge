@@ -10,7 +10,8 @@ const action = (verb: string) => `import:clockify:${verb}`
 const fullDuration = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, '0')).join(':')
 
 export async function clockifySection(env: Bindings, a: Actor, options: Value) {
- if (a.role !== 'owner' || a.session.kind !== 'native') return ''
+ if (a.role !== 'owner') return ''
+ if (a.session.kind !== 'native') return `<section id="clockify-import"><h2>Clockify move-in</h2><p>Use a native owner session to upload a report. In a local checkout, stop dev with <code>rer dev --stop</code>, start <code>rer preview</code> and open its private <code>RER_OWNER_OPEN</code> link. Then return to Imports.</p></section>`
  const preview = options.moveInPreview?.provider === 'clockify' ? options.moveInPreview : undefined
  const settings = preview?.package
  let html = `<section id="clockify-import"><h2>Clockify move-in</h2><p class="g-note">Export an unfiltered Detailed Report from Clockify with Full duration and rounding off. Copy the entry count and durations independently from Clockify for those dates.</p><p><a href="/move-in.html#clockify-move-in">Read the Clockify move-in guide</a></p>`

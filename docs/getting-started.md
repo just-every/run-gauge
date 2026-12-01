@@ -18,7 +18,7 @@ To stop Gauge, run `rer dev --stop`. Run `rer dev` again whenever you want to us
 
 The first time you open Gauge it shows **Finish setup**. Check your name and email, choose your **Agency currency** and **Work timezone**, tick **I confirm this owner account is ready to use.** and choose **Finish setup**. Gauge opens on **Review**, which is empty until you add work.
 
-New agencies default to USD and `America/Los_Angeles`. Setup also supports AUD, CAD, EUR, GBP, NZD, CHF and SGD. All supported currencies use two decimal places. New engagements and rates use the saved agency currency; existing records retain their stored currency. Gauge does not convert money.
+New agencies default to USD and `America/Los_Angeles`. Setup also supports AUD, CAD, EUR, GBP, NZD, CHF and SGD. All supported currencies use two decimal places. The setup choice sets the agency reporting currency. When adding a client on **Engagements**, set **Default billing currency** explicitly if it bills outside USD. A new client engagement inherits that client’s currency unless you choose another. Existing records keep their currency.
 
 After setup, the address Gauge prints shows a small page with **Sign in**. Gauge itself lives at `/app`.
 

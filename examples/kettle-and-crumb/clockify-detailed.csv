@@ -1,0 +1,40 @@
+Project,Client,Description,Task,User,Email,Tags,Billable,Start Date,Start Time,End Date,End Time,Duration (h)
+Morning bread round,Karangahape Coffee Room,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,05:00,30/11/2026,05:15,00:15:00
+Morning bread round,Eden Rise Espresso,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,05:15,30/11/2026,05:30,00:15:00
+Morning bread round,Dominion Lane,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,05:30,30/11/2026,05:45,00:15:00
+Morning bread round,Kingsland Corner,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,05:45,30/11/2026,06:00,00:15:00
+Morning bread round,Māra Courtyard,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,06:00,30/11/2026,06:15,00:15:00
+Morning bread round,Sandringham Press,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,06:15,30/11/2026,06:30,00:15:00
+Morning bread round,Owairaka Kiosk,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,06:30,30/11/2026,06:45,00:15:00
+Morning bread round,Albert Park Table,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,06:45,30/11/2026,07:00,00:15:00
+Morning bread round,Grey Lynn Steps,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,07:00,30/11/2026,07:15,00:15:00
+Morning bread round,Ponsonby Pantry,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,07:15,30/11/2026,07:30,00:15:00
+Morning bread round,Western Springs Window,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,07:30,30/11/2026,07:45,00:15:00
+Morning bread round,Point Chevalier Jetty,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,07:45,30/11/2026,08:00,00:15:00
+Morning bread round,Avondale Mill,Deliver standing bread order and collect trays,Wholesale delivery,Moana Rangi,moana@kettle-and-crumb.example,Isthmus AM,No,30/11/2026,08:00,30/11/2026,08:15,00:15:00
+Morning bread round,Devonport Landing,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,05:00,30/11/2026,05:15,00:15:00
+Morning bread round,Narrow Neck Coffee,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,05:15,30/11/2026,05:30,00:15:00
+Morning bread round,Belmont Bench,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,05:30,30/11/2026,05:45,00:15:00
+Morning bread round,Bayswater Boatshed,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,05:45,30/11/2026,06:00,00:15:00
+Morning bread round,Hauraki Kitchen,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,06:00,30/11/2026,06:15,00:15:00
+Morning bread round,Takapuna Terrace,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,06:15,30/11/2026,06:30,00:15:00
+Morning bread round,Milford Mews,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,06:30,30/11/2026,06:45,00:15:00
+Morning bread round,Castor Bay Corner,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,06:45,30/11/2026,07:00,00:15:00
+Morning bread round,Campbells Cup,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,07:00,30/11/2026,07:15,00:15:00
+Morning bread round,Mairangi Pantry,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,07:15,30/11/2026,07:30,00:15:00
+Morning bread round,Murrays Steps,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,07:30,30/11/2026,07:45,00:15:00
+Morning bread round,Browns Bay Terrace,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,07:45,30/11/2026,08:00,00:15:00
+Morning bread round,Torbay Lookout,Deliver standing bread order and collect trays,Wholesale delivery,Pita Lau,pita@kettle-and-crumb.example,Bays AM,No,30/11/2026,08:00,30/11/2026,08:15,00:15:00
+Morning bread round,Waterview Coffee Room,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,05:00,30/11/2026,05:15,00:15:00
+Morning bread round,New Lynn Foundry,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,05:15,30/11/2026,05:30,00:15:00
+Morning bread round,Kelston Kiosk,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,05:30,30/11/2026,05:45,00:15:00
+Morning bread round,Glendene Garden,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,05:45,30/11/2026,06:00,00:15:00
+Morning bread round,Henderson Press,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,06:00,30/11/2026,06:15,00:15:00
+Morning bread round,Te Atatū Wharf,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,06:15,30/11/2026,06:30,00:15:00
+Morning bread round,Ranui Rail Stop,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,06:30,30/11/2026,06:45,00:15:00
+Morning bread round,Massey Morning,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,06:45,30/11/2026,07:00,00:15:00
+Morning bread round,Westgate Commons,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,07:00,30/11/2026,07:15,00:15:00
+Morning bread round,Hobsonville Ferry Table,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,07:15,30/11/2026,07:30,00:15:00
+Morning bread round,Herald Island Jetty,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,07:30,30/11/2026,07:45,00:15:00
+Morning bread round,Whenuapai Green,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,07:45,30/11/2026,08:00,00:15:00
+Morning bread round,Kumeū Coffee Shed,Deliver standing bread order and collect trays,Wholesale delivery,Anika Shah,anika@kettle-and-crumb.example,West AM,No,30/11/2026,08:00,30/11/2026,08:15,00:15:00

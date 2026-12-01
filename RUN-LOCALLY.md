@@ -85,7 +85,9 @@ for the last completed step. In a Linux container, check whether exited
 its setup processes to be reaped before it reports success. Use a container
 with an init process (for example, Docker's `--init`). In an existing
 container, run the launch under a child subreaper such as
-`tini -s -- rer dev --foreground`. When using the npm fallback above, place
+`tini -s -- rer dev --foreground`. Docker-based images may install Tini as
+`docker-init`; check `docker-init --version` and use
+`docker-init -s -- rer dev --foreground` in that case. When using the npm fallback above, place
 `tini -s --` before `npm exec`. Retry in the same checkout to keep the owner
 and local data that setup already saved.
 
@@ -146,7 +148,9 @@ Heavy work (install, setup, build, verify, export and import) waits in a machine
 `~/.rer/jobs` (or `RER_JOBS_DIR`) when its job slots are full or available memory
 is at or below the default 2 GiB floor. Slot limits depend on the machine and
 the shared queue's `config.json`. On a one-slot machine, a fresh checkout's
-setup can queue behind another checkout's verify. Available memory is what the OS can
+setup can queue behind another checkout's verify. Restarting an already configured
+checkout can also wait while RER prepares the server. On a shared machine, let
+verification release its slot, then continue in the same checkout. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and

@@ -298,8 +298,29 @@ Custom-field adoption can be reversed by the native owner with `field:import-und
 
 ## Clockify move-in
 
+For a local move-in, finish first-run setup, stop development with `rer dev --stop`, run `rer preview` in the same checkout, and open the private one-time `RER_OWNER_OPEN` link in your browser. This starts a native owner session with the same saved records. A dev persona can see instructions on Imports. The upload and batch controls require the native owner. Stop preview with `rer preview --stop` before returning to dev.
+
 As a Clockify administrator, open **Reports → Detailed**, clear the filters, and select a date window. Turn rounding off, use **Full duration**, and export the CSV. Keep the English columns `Project`, `Client`, `Description`, `Task`, `User`, `Email`, `Billable`, `Start Date`, `Start Time`, `End Date`, `End Time` and `Duration (h)`. Record the entry count, worked duration and billable duration separately from the CSV, using Clockify for the same dates. Gauge compares these controls to the distinct rows before apply. [Clockify Detailed Report](https://clockify.me/help/reports/detailed-report) · [Export customization](https://clockify.me/help/reports/customize-exports)
 
 In **Imports → Clockify move-in**, the native owner uploads the CSV and enters the source workspace ID, report dates, controls, timezone and date format. Use the Clockify email of a person in the report or previously imported from that workspace as the responsible lead. Review engagement totals, row findings and duplicates, then select **Apply first Clockify batch** and **Continue Clockify import** until complete. Blank client, project and task cells map to labeled records. Review leads, employment types and timezones before assigning project members or Gauge roles. The CSV leaves invoice status unknown, so historical time remains held from billing even after native approval. The preview lists every column held in the byte-for-byte original. These can include tags, groups, custom fields, approval metadata, rates, amounts and wall-clock times. This import covers the declared dates and the time records present on the report.
 
 The importer accepts up to 1,000 time rows and 2 MiB per CSV. Use the same workspace ID, timezone, Clockify email, export columns and report time precision for overlapping windows. Identical rows in a file collapse. Differing details for the same interval require reconciliation. A changed interval or renamed client or project can appear as new data because the CSV lacks stable IDs. Import and reconcile history before editing native records. From the job card you can download the original CSV, undo an untouched import or roll back a partial import. The [synthetic fixture](tests/fixtures/clockify-detailed.csv) exercises the documented format.
+
+### Carry a reviewed Clockify tag into a client field
+
+Clockify tags describe **time rows**. A client can have several conflicting tags. Keep the original, group the rows by client, and have the owner settle missing or conflicting assignments before writing a client-level value. On **Access → Custom fields**, define the client field and its stable option IDs. On **Engagements**, open each imported client and use **Edit custom values**. This keeps the imported client, its engagements and its history together.
+
+An authorized owner or finance session can make the same updates through the [command API](API.md#commands). Read the client and field IDs from `GET /api/gauge/state`. Match the client within its import workspace (`value.source.namespace` is `clockify:<workspace>`) and use its current revision. Submit one reviewed assignment per request, for example:
+
+```json
+{
+  "action": "field:values",
+  "key": "<unique request ID>",
+  "scope": "clients",
+  "id": "<imported client ID>",
+  "revision": "<current client revision>",
+  "customFields": { "<field ID>": "<option ID>" }
+}
+```
+
+A stale revision calls for a fresh read and review. Search by the displayed option label, download the matching CSV, then reconcile the full directory against the source. The [bakery runbook](examples/kettle-and-crumb/RUNBOOK.md) includes a 39-row export and the 40th account opened after migration.

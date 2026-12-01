@@ -190,14 +190,8 @@ try {
  const history=async db=>(await db.prepare("SELECT revision,data FROM g_history WHERE kind='retainerOverageReviews' AND record_id=? ORDER BY revision").bind(review.id).all()).results
  const historyBefore=await history(h.db)
  assert(historyBefore.length>=4,'Prior requests and approvals are retained')
-
- // A later client merge must not repurpose the original company's consent.
- await cmd('client:merge',{survivorId:otherClient.id,survivorRevision:otherClient.revision,duplicateId:client.id,duplicateRevision:client.revision,reason:'Consolidate client workspace'})
- const issue={...approvedPacket,issueDate:'2026-12-02',dueDate:'2027-01-01',billTo:'Separate client',remitTo:'Agency',reference:'November support'}
- assert.match((await cmd('invoice:issue',issue,finance.cookie,409)).error,/approved retainer overage belongs to a different client/)
- assert.equal((await state()).data.invoices.length,0)
- assert.equal((await request(clientApi,sponsor.cookie)).status,403)
- assert.deepEqual((await clientRead(otherSponsor.cookie,`/api/gauge/client-projects/${other.id}`)).overageReviews,[])
+ const issue={...approvedPacket,issueDate:'2026-12-02',dueDate:'2027-01-01',billTo:'Service subscription client',remitTo:'Agency',reference:'November support'}
+ const workOrder=(await h.db.prepare('SELECT id FROM g_time ORDER BY rowid').all()).results.map(r=>r.id)
 
  await restoreInstallation(h,async restored=>{
   const restoredState=await restored.state()
@@ -207,8 +201,22 @@ try {
   assert.deepEqual(await history(restored.db),historyBefore)
   assert.equal((await restored.db.prepare('SELECT count(*) AS n FROM g_client_portal_authority').first()).n,0)
   assert.notEqual((await restored.request(clientApi,sponsor.cookie)).status,200)
- })
- console.log('PASS RECOVER-004: exact scoped sponsor approval, pending and stale holds, owner case assignment, one USD 900 draft across concurrent retries, client-merge refusal and complete restore')
+  // Ensure physical row order differs even when the randomly assigned IDs happen
+  // to export in insertion order. All business fields and revisions stay intact.
+  await restored.db.batch(workOrder.map((id,index)=>restored.db.prepare('UPDATE g_time SET rowid=? WHERE id=?').bind(-index-1,id)))
+  const issued=await restored.cmd('invoice:issue',issue)
+  const invoice=(await restored.state()).data.invoices.find(r=>r.id===issued.id)
+  assert.deepEqual([invoice.value.clientId,invoice.value.currency,invoice.value.totalMinor],[client.id,'USD',90000])
+ },{closeSource:false})
+
+ // A later client merge must not repurpose the original company's consent.
+ await cmd('client:merge',{survivorId:otherClient.id,survivorRevision:otherClient.revision,duplicateId:client.id,duplicateRevision:client.revision,reason:'Consolidate client workspace'})
+ assert.match((await cmd('invoice:issue',{...issue,billTo:'Separate client'},finance.cookie,409)).error,/approved retainer overage belongs to a different client/)
+ assert.equal((await state()).data.invoices.length,0)
+ assert.equal((await request(clientApi,sponsor.cookie)).status,403)
+ assert.deepEqual((await clientRead(otherSponsor.cookie,`/api/gauge/client-projects/${other.id}`)).overageReviews,[])
+
+ console.log('PASS RECOVER-004: exact scoped sponsor approval, pending and stale holds, owner case assignment, one USD 900 draft across concurrent retries, and exact issuance after restore with client-merge refusal')
 } finally {
  await browser?.close()
  await h.dispose()

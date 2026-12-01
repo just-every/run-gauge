@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "cfff385656127e6858c0315cf09919c2703bd31883779829e54532ec7917180d",
+      "sha256": "fdf2bef78c556322fa8dfd74e4343eddd02e13e41daedf471199150bcc271152",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4d944b087eb1ec35d112e3fe74b86b625fa7ad3d66b10b9451057dde6e49aee1",
+      "sha256": "c9bcb3de0647c69a7d90b2cdf4893670a84332bc723102d04df2181162ce3b6f",
       "executable": false
     },
     "DEMO.md": {
@@ -1931,7 +1931,7 @@
       "executable": false
     },
     "src/gauge/invoices.ts": {
-      "sha256": "7423e54c0658946a48a5ec97b346c52d3f92ca98a6acc5f54e72dc0eed8076d1",
+      "sha256": "0c7a19152891c249788be66072cd1bde24f7f97bfd32ee69a4bb73af9074661f",
       "executable": false
     },
     "src/gauge/kantata-native.ts": {
@@ -2231,11 +2231,11 @@
       "executable": false
     },
     "src/gauge/retainer-overage-review.ts": {
-      "sha256": "8328ac33077b61e95cf8af670e5d439dbf760e1750a3826f573c3fc1d8b51c08",
+      "sha256": "d3ed287aab99fd0579c7e695cdea247693eaa20d6ede5b05c3b42ac7b570b6ab",
       "executable": false
     },
     "src/gauge/retainer-overages.ts": {
-      "sha256": "3b72f94af52fc6bd6441431a5ce4f3077f32424a3feec58cba7334187408f7d6",
+      "sha256": "1ea9d1592717df7dd0ce53b7b01adf24fcc948c86b529d0352a3ba700c50ccad",
       "executable": false
     },
     "src/gauge/retainer-periods.ts": {
@@ -4603,7 +4603,7 @@
       "executable": false
     },
     "tests/fixtures/installation-portability.mjs": {
-      "sha256": "612f9744e4177e352202eca62547d696165bc132cef5979af3f7142a16bcd241",
+      "sha256": "57193eae95ce5ba351298dc427024835d7913f79acb13cdf695c28a5c3772d42",
       "executable": false
     },
     "tests/fixtures/kantata.mjs": {
@@ -4891,7 +4891,7 @@
       "executable": false
     },
     "tests/gauge-retainer-overage-review.mjs": {
-      "sha256": "5dbc1322ede768fa6f9111a03f851fa1a1ad597abe8d234317cacfbf11a410df",
+      "sha256": "eb43933c1873873d6b2666adbd0baeef06cd87a98bbcd3b5193e40a97ce9639d",
       "executable": false
     },
     "tests/gauge-retainer-rules.mjs": {

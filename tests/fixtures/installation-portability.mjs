@@ -9,14 +9,14 @@ import { portabilityPolicy } from '../../scripts/installer/portability-policy.mj
 import { harness } from '../gauge-harness.mjs'
 
 // Exercise the complete-installation transport used by rer export and import.
-export async function restoreInstallation(h, verify) {
+export async function restoreInstallation(h, verify, {closeSource=true}={}) {
  const source = await createPortability({ db: h.db, policy: portabilityPolicy })
  const job = await source.exports.create()
  while ((await source.exports.advance(job, { maxParts: 16 })).phase === 'building') {}
  const records = []
  for await (const record of readArchive(await source.exports.download(job))) records.push(record)
  await source.exports.abort(job)
- await h.close()
+ if(closeSource)await h.close()
  const directory = await mkdtemp(join(tmpdir(), 'gauge-installation-restored-'))
  let proxy, restored
  try {

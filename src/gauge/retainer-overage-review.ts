@@ -84,12 +84,12 @@ async function scheduleHold(env:Bindings,period:Row,tx?:Transaction){
  if(!held)tx?.guard(`NOT ${hold}`,...args)
  return held
 }
-async function reviewedLine(env:Bindings,tx:Transaction,period:Row){
+async function reviewedLine(env:Bindings,tx:Transaction,period:Row,portableFingerprint=true){
  const data=await overageInputs(env,period.value.engagementId,tx)
  const blocker=reviewBlocker(data,period,workDate(Date.now(),tx.actor.timezone))
  need(!blocker,blocker??'',409)
  need(!await scheduleHold(env,period,tx),'The billing schedule holds this overage',409)
- return retainerOverage(env,tx,period,data)
+ return retainerOverage(env,tx,period,data,portableFingerprint)
 }
 function sameQuote(review:Row|undefined,line:Value,project:Row){
  const q=review?.value.quote
@@ -105,7 +105,7 @@ export async function overageForPacketApproval(env:Bindings,tx:Transaction,perio
   need(!await needsOverageReview(env,period,tx),'Prepare this overage from the retainer review queue',409)
   return retainerOverage(env,tx,period)
  }
- const current=await reviewedLine(env,tx,period)
+ const current=await reviewedLine(env,tx,period,line.overageApproval.version===2)
  const review=await reviewFor(env,period.id)
  need(review&&review.id===line.overageApproval.id&&review.revision===line.overageApproval.revision&&approved(review)&&sameQuote(review,current,project),'Current client overage approval is required',409)
  tx.observe('retainerOverageReviews',review)
@@ -164,7 +164,7 @@ export async function retainerReviewCommand(env:Bindings,a:Actor,tx:Transaction,
  }
  need(approved(review),'Current client overage approval is required',409)
  tx.observe('retainerOverageReviews',review)
- return billingDraft(tx,project,[project.id],line.description,[{...line,engagementId:project.id,projectName:project.value.name,overageApproval:{id:review.id,revision:review.revision}}])
+ return billingDraft(tx,project,[project.id],line.description,[{...line,engagementId:project.id,projectName:project.value.name,overageApproval:{id:review.id,revision:review.revision,version:2}}])
 }
 
 export async function retainerReviewQueue(env:Bindings,a:Actor,project:Row){
@@ -183,7 +183,7 @@ export async function retainerReviewQueue(env:Bindings,a:Actor,project:Row){
   if(!review&&!exception&&!work.unallocated.length&&!work.late.length&&!(statement.overage>0)&&!(statement.projectedRemaining<0))return null
   let blocker=reviewBlocker(data,period,today,work),line:Value|undefined
   if(!blocker&&await scheduleHold(env,period))blocker='The billing schedule holds this overage'
-  if(!blocker)try{line=overageLine(data,period).line}catch(error){if(!(error instanceof Fault))throw error;blocker=error.message}
+  if(!blocker)try{line=overageLine(data,period,true).line}catch(error){if(!(error instanceof Fault))throw error;blocker=error.message}
   const packet=packets.find(p=>p.value.status!=='cancelled'&&p.value.lines.some((l:Value)=>l.kind==='retainerPeriods'&&l.sourceId===period.id))
   const current=!!line&&sameQuote(review,line,project)&&contacts.some(g=>sponsorIsCurrent(g,review?.value.invitation))
   const status=blocker??(current?(approved(review!)?'Ready to prepare invoice draft':'Awaiting client overage approval'):review?'Client review is stale. Request a new decision.':contacts.length?'Request client overage approval':'Invite a project sponsor with review permission')
@@ -203,7 +203,7 @@ export async function clientOverageReviews(env:Bindings,a:Actor,project:Row,data
   const period=data.retainerPeriods.find(p=>p.id===review.value.periodId)!
   let current=false
   if(!reviewBlocker(data,period,today)&&!await scheduleHold(env,period)){
-   try{current=sameQuote(review,overageLine(data,period).line,project)}catch(error){if(!(error instanceof Fault))throw error}
+   try{current=sameQuote(review,overageLine(data,period,true).line,project)}catch(error){if(!(error instanceof Fault))throw error}
   }
   const {description,durationSeconds,billRateMinor,amountMinor,currency}=review.value.quote
   return {id:period.id,revision:period.revision,reviewRevision:review.revision,description,durationSeconds,billRateMinor,amountMinor,currency,status:!current?'stale':approved(review)?'approved':'awaiting-approval'}

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "gauge-local/edition",
-  "manifest": "65bd49d9d7f53044b0db26efea8965e081b782ecf6b45a6add0c1db93b2b7fbe",
+  "manifest": "91fba4f3967a7f72d3b1a420f38a9439ac21543f4a3ee1f872233171a814c6e9",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -94,7 +94,8 @@
           "migrations/core/0088_gauge_late_fee_drafts.sql",
           "migrations/core/0089_gauge_app_key_scope.sql",
           "migrations/core/0090_gauge_webhook_previews.sql",
-          "migrations/core/0091_gauge_app_draft_reads.sql"
+          "migrations/core/0091_gauge_app_draft_reads.sql",
+          "migrations/core/0092_gauge_desktop_timer_scope.sql"
         ]
       },
       "baseline": null
@@ -446,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "b2b32b1848c37511b921d3f6ef175746a9f7bf8ea4e254a34029f5e2e3865e3c",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -458,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "bd6a010ff06d90f836c330c0edfc9aeb674d1c666a8806ee6fe27b79ec3e88f9",
+      "sha256": "10e3efcdd2b9b0b6f5731761d5bbfd28731ec574582687d3015ba22d4a9ea0e5",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -494,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "76fb4e74ccfc3881ce964af1821ea5c48fb094d872fd87256f4b020808a812a8",
       "executable": false
     },
     "DEMO.md": {
@@ -534,7 +535,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "3781fbc78768847e983bc164a5294319aebf0b323b5a0d1235f55d53059edf8c",
       "executable": false
     },
     "docs/engagements.md": {
@@ -566,7 +567,7 @@
       "executable": false
     },
     "docs/time.md": {
-      "sha256": "3cea7c6ec6b0ee3d118471dda4f73d616d92788ef684a28f1b72e3dec96abf0a",
+      "sha256": "039d3bfe6ac56318853c610911c33ce6f6cd9ca3bee02eb88188d677d9adc84f",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -574,7 +575,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "65bd49d9d7f53044b0db26efea8965e081b782ecf6b45a6add0c1db93b2b7fbe",
+      "sha256": "91fba4f3967a7f72d3b1a420f38a9439ac21543f4a3ee1f872233171a814c6e9",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1398,7 +1399,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "50941034e63447178e49162b5f5ef5e1441662709817b052d23fbc6010e25ce9",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1630,7 +1631,7 @@
       "executable": false
     },
     "src/gauge/app-keys.ts": {
-      "sha256": "8cc35fa808ee7344e21d160a110396a26ba05d013e61b7cebf6b49cc406a6e55",
+      "sha256": "4a343871c5afb2960e0bd9443656706e116bac21d3e921fa8715e0001f63cf82",
       "executable": false
     },
     "src/gauge/approval-policy.ts": {
@@ -1698,7 +1699,7 @@
       "executable": false
     },
     "src/gauge/commands.ts": {
-      "sha256": "d7a755c33bebdc17a448ba1c9078462b1a0c94157588ef07a18413479ac958c1",
+      "sha256": "b84e9bf9f687c52c6f36fe9f011fb8e57622fb60a6e61e2b2491fdb58faded5e",
       "executable": false
     },
     "src/gauge/commercial-client.ts": {
@@ -1763,6 +1764,58 @@
     },
     "src/gauge/demand-scenarios.ts": {
       "sha256": "ee122738bddd0e72da61b80d10e5ee01cc221eec1325987c04be2533ce0c8448",
+      "executable": false
+    },
+    "src/gauge/desktop-download.ts": {
+      "sha256": "8f38e5cacde129f4214749bfd5c23d6143f0097695a8a222ed84cb8e8538424b",
+      "executable": false
+    },
+    "src/gauge/desktop/client.mjs": {
+      "sha256": "9f7c2b221c35cca3eff2477daec4aca844cc82090b3b8e9b08cfb86e5925a6ef",
+      "executable": false
+    },
+    "src/gauge/desktop/main.mjs": {
+      "sha256": "b084d10cfc84aa4b1e8518a39ca18da7a298b3b59e7972924cae6729694e4669",
+      "executable": false
+    },
+    "src/gauge/desktop/package-lock.json": {
+      "sha256": "196bc6247c351c9699ce328d13b69e1fd81c3aeef05ff29a21874c8895c3a0c6",
+      "executable": false
+    },
+    "src/gauge/desktop/package.json": {
+      "sha256": "f902cc1048d785937d9eb25078647364ea2d57637f81a205ef09fae6c5a03ab3",
+      "executable": false
+    },
+    "src/gauge/desktop/panel.css": {
+      "sha256": "c810b0a6caf22947d15b47e6cbd3dde7ee3742be51faaf61bf35e86d4a401a55",
+      "executable": false
+    },
+    "src/gauge/desktop/panel.html": {
+      "sha256": "70fa4dbeb7ce5b0117a0592b9701bfc85df592e10b32af242d15772a798511e1",
+      "executable": false
+    },
+    "src/gauge/desktop/panel.js": {
+      "sha256": "f43f66d05c33cd0287fa891d9e453bc35a906a8b4f4dab16ea815923efff8406",
+      "executable": false
+    },
+    "src/gauge/desktop/preload.cjs": {
+      "sha256": "f508a898a8e18105a564d85c26303c3d0ea822213357d16f491b873c62282c9b",
+      "executable": false
+    },
+    "src/gauge/desktop/README.md": {
+      "sha256": "e02362c6cb610140c865ec28894f02bd8b1e6ce2270380366370cb6c400be380",
+      "executable": false
+    },
+    "src/gauge/desktop/timer.png": {
+      "sha256": "5fa14dca6ffc5ca146f930408be855793a8137baf060fa131045c6b0d2543740",
+      "executable": false
+    },
+    "src/gauge/desktop/timerTemplate.png": {
+      "sha256": "bbdb58bc7a0745c75ac12f07a59ca345801a15ccf6610a440d578ea9f81397e9",
+      "executable": false
+    },
+    "src/gauge/desktop/timerTemplate@2x.png": {
+      "sha256": "d7eaac98ce267bbcbeac9f4f980b74ea9a1fa6a46036f24d32440a472859d47e",
       "executable": false
     },
     "src/gauge/estimate-attestation.ts": {
@@ -1862,7 +1915,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "175e4242edee68a5e020989f839172c1f9de7afb3a8d3771359704a026dab1db",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2386,7 +2439,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "277a4ab2325e36fa2b9374e825000e81d75607a20c12d92ebf0a64606257e737",
+      "sha256": "290f589e8eefa7eb4c82c5eaf4e8cacd1200803b21d2f9059d3e7824d56eef38",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -2710,7 +2763,7 @@
       "executable": false
     },
     "src/gauge/ui-time.ts": {
-      "sha256": "2f04813473e3c482bfca00f93a54687eea7f67d9ee334d2770cff8f03333a79c",
+      "sha256": "de2f2baeb00b5239cf834bf4d186efeca7e8a32d5fe6410c69ca932bacb15173",
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
@@ -4506,7 +4559,7 @@
       "executable": false
     },
     "src/site/landing/time.ts": {
-      "sha256": "1a3778590e0ec9299303ed598d18845a0d003d92b43e16b33185aa8e9a2a190f",
+      "sha256": "6c3bc1b96b5dd002996a4c5289c3f7e68587f02b8fdf8ea5e100d52a286ae8f6",
       "executable": false
     },
     "src/site/pages.ts": {
@@ -4734,7 +4787,7 @@
       "executable": false
     },
     "tests/gauge-desktop-timer.mjs": {
-      "sha256": "b9f693dda6ed69c4707d395be1d50ad443eac39911748fb46e9085ac49affd06",
+      "sha256": "1f7213a5ca7c564f174f93e3895019bfc9ae530062d2ef8bd0b2106c519bd3a3",
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {

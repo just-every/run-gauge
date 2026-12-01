@@ -33,7 +33,7 @@ import { commercialCommand } from './commercial-proposals'
 import { sendCommercial,dispatchCommercial } from './commercial-delivery'
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
-import { type Value, need, text } from './model'
+import { Fault, type Value, need, text } from './model'
 import { type Actor, Transaction, fence, get, finance } from './store'
 import { scheduleCommand as retainerScheduleCommand } from './retainer-schedule'
 import { phaseCommand, observeBudgetAlerts, recordBudgetAlerts } from './budget-phases'
@@ -121,7 +121,9 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action.startsWith('import:')){const result=await importCommand(env,a,action,input);await seal(env,true);return result}
  const followupProof=action==='providerJob:apply-followup'?await verifyProviderFollowup(env,a,input):null
  const digestInput=followupProof?{...input,signature:'verified-workflow-proof'}:input
- const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action})),previous=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
+ const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action}))
+ const receipt=()=>env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
+ const previous=await receipt()
  if(previous){need(previous.actor===a.session.operator.id && previous.digest===digest,'Request key already used for different work',409);await fence(env,a);return JSON.parse(previous.result)}
  const tx=followupProof?.tx??new Transaction(env,a)
  tx.key=key;tx.action=action
@@ -184,7 +186,17 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await customCommand(env,a,tx,action,input)
  if(!result)result=await catalog(env,a,tx,action,input)
  if(!result&&['budget:approve','milestone:approve'].includes(action))result=await approveTerms(env,a,tx,action==='budget:approve'?'budgets':'milestones',input)
- if(!result)result=await timeCommand(env,a,tx,action,input)
+ if(!result){
+  try{result=await timeCommand(env,a,tx,action,input)}catch(error){
+   // A desktop retry can read the stopped row just after the first request
+   // commits. Replay its matching receipt even if validation saw the new row.
+   if(a.appKey&&action==='timer:stop'&&error instanceof Fault&&error.status===409){
+    const retry=await receipt()
+    if(retry?.actor===a.session.operator.id&&retry.digest===digest){await fence(env,a);return JSON.parse(retry.result)}
+   }
+   throw error
+  }
+ }
  if(!result)result=await expenseCommand(env,a,tx,action,input)
  if(!result)result=await billingCommand(env,a,tx,action,input)
  if(!result)result=await proposalCommand(env,a,tx,action,input)
@@ -192,7 +204,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  await recordBudgetAlerts(tx,alertInputs,action,result)
  const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true};
  tx.sql('INSERT INTO g_receipts(key,actor,digest,result) VALUES(?,?,?,?)',key,a.session.operator.id,digest,JSON.stringify(acknowledgement))
- try {await tx.commit()}catch(error){const retry=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>();if(retry?.actor===a.session.operator.id&&retry.digest===digest){await fence(env,a);return JSON.parse(retry.result)}
+ try {await tx.commit()}catch(error){const retry=await receipt();if(retry?.actor===a.session.operator.id&&retry.digest===digest){await fence(env,a);return JSON.parse(retry.result)}
   // Distinct received-bill drafts can race the table observation. The failed D1
   // batch is atomic: rebuild once against current rows with the same request key,
   // retaining every duplicate, source-revision and authority check. Approvals

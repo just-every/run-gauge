@@ -90,15 +90,17 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
  const timerRoute=url.pathname==='/api/gauge/v1/timer'
  if(timerRoute&&request.method==='GET'){
   need(key.scope===desktopTimerScope,'Desktop timer scope required',403)
-  const row=await env.DB.prepare(`SELECT t.id,t.revision,t.data FROM g_time t JOIN g_engagements e ON e.id=t.engagement_id
+  const row=await env.DB.prepare(`SELECT t.id,t.revision,t.data,json_extract(e.data,'$.name') AS projectName,
+   json_extract(task.data,'$.name') AS taskName FROM g_time t JOIN g_engagements e ON e.id=t.engagement_id
+   LEFT JOIN g_tasks task ON task.id=json_extract(t.data,'$.taskId') AND task.engagement_id=e.id
    WHERE t.person_id=? AND t.start_ms IS NOT NULL AND t.end_ms IS NULL AND t.status='draft'
    AND t.engagement_id IN (SELECT value FROM json_each(?))
-   AND EXISTS(SELECT 1 FROM json_each(e.data,'$.members') WHERE value=t.person_id)`).bind(a.personId,key.engagement_ids).first<RecordRow>()
+   AND EXISTS(SELECT 1 FROM json_each(e.data,'$.members') WHERE value=t.person_id)`).bind(a.personId,key.engagement_ids).first<RecordRow & {projectName:string;taskName:string|null}>()
   await fence(env,a)
   const timer=row?decode(row):null
-  return Response.json({version:'1',serverNow:Date.now(),timer:timer?{
+  return Response.json({version:'1',serverNow:Date.now(),timer:row&&timer?{
    id:timer.id,revision:timer.revision,projectId:timer.value.engagementId,taskId:timer.value.taskId,
-   start:timer.value.start,timezone:timer.value.timezone,
+   projectName:row.projectName,taskName:row.taskName,start:timer.value.start,timezone:timer.value.timezone,
   }:null},{headers:responseHeaders})
  }
  const timeRoute=url.pathname.match(/^\/api\/gauge\/v1\/time(?:\/([^/%]+))?$/)

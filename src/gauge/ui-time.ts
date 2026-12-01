@@ -17,6 +17,7 @@ export function timeSection(a: Actor, report: Report, options: Value) {
  const own = finance(a) || t.personId === a.personId, editable = !row || (own && ['draft', 'returned'].includes(t.status))
  const people = finance(a) ? d.people : d.people.filter(p => p.id === a.personId)
  let body = '<div class="g-titlebar"><h1>Time and approvals</h1></div><p class="g-lede">Record actual duration in an explicit work timezone. Approval fixes rates, rounding and the exact revision. Correct an approved entry with a reason before editing it.</p>'
+ body += '<section class="g-card"><h2>Desktop timer</h2><p>Use the same timer from your macOS menu bar or Windows tray. Extract the download and run <code>npm ci</code> followed by <code>npm start</code> with Node.js 22.12 or later. Ask your Gauge owner for a desktop timer credential for your assigned projects.</p><div class="g-actions"><a class="g-btn g-btn--primary" href="/app/time/desktop-timer.zip" download>Download Gauge Timer source package</a></div></section>'
  const zone = t.timezone ?? report.agency.timezone
  // Start and End are wall-clock times in the Work timezone below; the server adds its UTC offset.
  const interval = t.source?.clockInstants === 'not-supplied' ? i('workDate', 'Work date', t.workDate, 'date') + duration('durationHours', 'Actual duration (hours)', t.durationSeconds) : i('startLocal', 'Start', localValue(t.start, zone), 'datetime-local') + i('endLocal', 'End', localValue(t.end, zone), 'datetime-local')

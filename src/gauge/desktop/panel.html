@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+ <title>Gauge Timer</title>
+ <link rel="stylesheet" href="panel.css">
+ <script src="panel.js" defer></script>
+</head>
+<body>
+ <header><h1>Gauge Timer</h1><p id="company"></p></header>
+ <main>
+  <p id="status" role="status" tabindex="-1"></p>
+  <section id="connection" hidden>
+   <h2>Connect this device</h2>
+   <p>Ask the Gauge owner for a desktop timer credential for your assigned projects.</p>
+   <form id="connect">
+    <label>Company address<input type="url" name="origin" autocomplete="url" placeholder="https://gauge.example.com" required></label>
+    <label>Desktop credential<input type="password" name="credential" autocomplete="off" required></label>
+    <div class="actions"><button class="primary">Connect</button></div>
+   </form>
+  </section>
+  <section id="work" hidden>
+   <h2>Start a timer</h2>
+   <form id="start">
+    <label>Project<select name="project" required></select></label>
+    <label>Task<select name="task" required></select></label>
+    <label>Service<input name="service" value="Delivery" maxlength="120" required></label>
+    <label class="check"><input name="billable" type="checkbox" checked>Billable</label>
+    <div class="actions">
+     <button class="primary" id="start-timer">Start timer</button>
+     <button type="button" id="save-shortcut">Save tray shortcut</button>
+    </div>
+   </form>
+   <div id="shortcuts" hidden><h3>Tray shortcuts</h3><ul></ul></div>
+  </section>
+  <section id="running" hidden>
+   <h2 id="running-title">Timer running</h2>
+   <p id="started"></p>
+   <p id="idle"></p>
+   <div class="actions">
+    <button class="primary" id="stop-now">Save through now</button>
+    <button id="trim-idle" hidden>Stop at idle start</button>
+   </div>
+   <form id="custom-stop">
+    <label>Or choose an exact end in your device time zone<input name="end" type="datetime-local" step="1" required></label>
+    <div class="actions"><button>Save chosen end</button></div>
+   </form>
+  </section>
+  <section id="pending" hidden>
+   <h2>Stop awaiting sync</h2>
+   <p id="pending-end"></p>
+   <p id="pending-status"></p>
+   <div class="actions">
+    <button class="primary" id="retry">Retry sync</button>
+    <button id="dismiss">Remove from queue</button>
+   </div>
+  </section>
+ </main>
+ <footer id="tools" hidden>
+  <button id="sync">Sync with Gauge</button>
+  <button id="settings" aria-controls="connection" aria-expanded="false">Change connection</button>
+ </footer>
+</body>
+</html>

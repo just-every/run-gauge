@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "df040376ae2a3ecd9f7f220873e886baa2c13f1cb280e4e94683036c23a04119",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "2414a89f4d6185d1aa12a288a613b05417d884eee15201ded27dd1423544ec7f",
       "executable": false
     },
     "DEMO.md": {
@@ -535,7 +535,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "25bd4320b5433dffecfa28342bf9f464a20d3d9099ddecf0aeed4db62a52a12b",
       "executable": false
     },
     "docs/engagements.md": {
@@ -4795,7 +4795,7 @@
       "executable": false
     },
     "tests/gauge-milestone-delivery.mjs": {
-      "sha256": "0650e05434a95d91f900ae1f4d1b3073ffdf8b8cced0e1896c6aeb07ea001d97",
+      "sha256": "9f1e085540c929667cec7e9e260d4845c7ac7b435f1cf5407e368578340fc63e",
       "executable": false
     },
     "tests/gauge-pipeline.mjs": {

@@ -275,3 +275,5 @@
 
 /* Keep cash source balances readable beside their expected amounts. */
 #cash-forecast small { font-size: 13px; }
+
+.g-status-narrative { white-space: pre-wrap; overflow-wrap: anywhere; }

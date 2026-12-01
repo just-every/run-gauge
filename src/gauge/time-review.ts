@@ -70,8 +70,12 @@ export async function enforceTimeReview(env:Bindings,a:Actor,tx:Transaction,row:
  const flags=policyFlags(row,settings,time);need(!flags.length,flags.join('; '))
  return settings
 }
-export function reviewQueue(data:{time:Row[];timePolicies:Row[]},timezone:string,allTime:Row[]=data.time) {
+export function reviewQueue(data:{time:Row[];timePolicies:Row[];people:Row[]},timezone:string,allTime:Row[]=data.time) {
  const settings=reviewSettings(data.timePolicies[0]),today=workDate(Date.now(),timezone)
- const now=localMinute(Date.now(),timezone)
- return data.time.filter(r=>r.value.status!=='approved').map(r=>({id:r.id,source:`time:${r.id}`,flags:policyFlags(r,settings,allTime),dueLocal:dueLocal(r.value.workDate,settings),overdue:now>dueLocal(r.value.workDate,settings),ageDays:r.value.status==='submitted'&&r.value.submittedAt?Math.max(0,Math.floor((Date.parse(today)-Date.parse(workDate(r.value.submittedAt,timezone)))/86400000)):null,completedLevels:r.value.reviewApprovals?.length??0,reviewLevels:settings.reviewLevels}))
+ const zones=new Map(data.people.map(p=>[p.id,p.value.timezone])),local=new Map<string,string>(),at=Date.now()
+ return data.time.filter(r=>r.value.status!=='approved').map(r=>{
+  const workerZone=zones.get(r.value.personId)??timezone,due=dueLocal(r.value.workDate,settings)
+  if(!local.has(workerZone))local.set(workerZone,localMinute(at,workerZone))
+  return {id:r.id,source:`time:${r.id}`,flags:policyFlags(r,settings,allTime),dueLocal:due,timezone:workerZone,overdue:local.get(workerZone)!>due,ageDays:r.value.status==='submitted'&&r.value.submittedAt?Math.max(0,Math.floor((Date.parse(today)-Date.parse(workDate(r.value.submittedAt,timezone)))/86400000)):null,completedLevels:r.value.reviewApprovals?.length??0,reviewLevels:settings.reviewLevels}
+ })
 }

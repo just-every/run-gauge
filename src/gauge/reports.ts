@@ -4,6 +4,7 @@ import type { Bindings } from '../auth.server'
 import { type Row, type Kind, type Value, need, date, sum, kinds } from './model'
 import { activeDelegation, reviewQueue } from './time-review'
 import { activeTimeReviewers, timesheetReminders } from './timesheet-reminders'
+import { calendarDay } from './work-calendar'
 import { workDate } from './model'
 import { pipeline } from './pipeline'
 import { buildLineage } from './report-lineage'
@@ -131,21 +132,16 @@ export function capacity(data: Pick<Awaited<ReturnType<typeof visible>>,'people'
  date(from);date(to);need(to>=from && Date.parse(to)-Date.parse(from)<=366*86400000,'Choose a capacity window of up to one year')
  return data.people.map(person=>{
   let available=0,committed=0,tentative=0,knownCommitted=0; const conflicts:any[]=[],days=[]; let missingCalendarDays=0
+  const calendars=data.calendars.filter(r=>r.value.personId===person.id),leave=data.leave.filter(r=>r.value.personId===person.id)
   for (let ms=Date.parse(from);ms<=Date.parse(to);ms+=86400000) {
-   const day=new Date(ms).toISOString().slice(0,10),weekday=String(new Date(ms).getUTCDay())
-   const c=data.calendars.find(r=>r.value.personId===person.id && r.value.from<=day && r.value.to>=day)
-   const workingDay=c?(c.value.weekdaySeconds ? c.value.weekdaySeconds[weekday] > 0 : c.value.weekdays.split(',').includes(weekday)):null
-   const holiday=!!c?.value.holidays?.includes(day)
-   const base=c?(c.value.weekdaySeconds ? c.value.weekdaySeconds[weekday] : workingDay?c.value.dailySeconds:0):null
-   const holidaySeconds=holiday?(base??0):0
-   const leave=data.leave.filter(r=>(!r.value.status || r.value.status==='approved') && r.value.personId===person.id && r.value.from<=day && r.value.to>=day)
-   const leaveSeconds=leave.reduce((n,r)=>n+r.value.dailySeconds,0),free=base===null?null:Math.max(0,base-holidaySeconds-leaveSeconds)
+   const day=new Date(ms).toISOString().slice(0,10)
+   const {calendar,workingDay,holiday,base,holidaySeconds,leaveSeconds,leaveSources,availableSeconds:free}=calendarDay(day,calendars,leave)
    const allocations=data.staffing.filter(r=>r.value.personId===person.id && r.value.from<=day && r.value.to>=day)
    const confirmed=allocations.filter(r=>r.value.commitment==='committed'),pending=allocations.filter(r=>r.value.commitment==='tentative')
    const confirmedSeconds=sum(confirmed.map(r=>r.value.dailySeconds)),pendingSeconds=sum(pending.map(r=>r.value.dailySeconds))
    committed+=confirmedSeconds;tentative+=pendingSeconds
    if(free===null)missingCalendarDays++;else{available+=free;knownCommitted+=confirmedSeconds;if(confirmedSeconds>free)conflicts.push({date:day,seconds:confirmedSeconds-free,sources:confirmed.map(r=>r.id)})}
-   days.push({date:day,calendarId:c?.id??null,timezone:c?.value.timezone??person.value.timezone,workingDay,holiday,holidaySeconds,baseSeconds:base,leaveSeconds,leaveSources:leave.map(r=>r.id),availableSeconds:free,committedSeconds:confirmedSeconds,tentativeSeconds:pendingSeconds,remainingSeconds:free===null?null:free-confirmedSeconds,committedSources:confirmed.map(r=>r.id),tentativeSources:pending.map(r=>r.id)})
+   days.push({date:day,calendarId:calendar?.id??null,timezone:calendar?.value.timezone??person.value.timezone,workingDay,holiday,holidaySeconds,baseSeconds:base,leaveSeconds,leaveSources,availableSeconds:free,committedSeconds:confirmedSeconds,tentativeSeconds:pendingSeconds,remainingSeconds:free===null?null:free-confirmedSeconds,committedSources:confirmed.map(r=>r.id),tentativeSources:pending.map(r=>r.id)})
   }
   return {personId:person.id,name:person.value.name,contractor:!!person.value.contractor,availableSeconds:missingCalendarDays?null:available,knownAvailableSeconds:available,committedSeconds:committed,tentativeSeconds:tentative,remainingSeconds:missingCalendarDays?null:available-committed,knownRemainingSeconds:available-knownCommitted,missingCalendarDays,days,conflicts}
  })
@@ -189,7 +185,7 @@ export async function reports(env: Bindings,a: Actor,from: string,to: string,fav
  const timeReview=reviewQueue(data,a.timezone,allTime)
  const reviewers=a.role==='lead'||finance(a)&&data.time.some(r=>r.value.status==='submitted')?await activeTimeReviewers(env):[]
  const timeReviewers=a.role==='lead'?(await all(env,'people')).filter(p=>reviewers.some(r=>r.personId===p.id)).map(p=>({...p,value:{name:p.value.name}})):[]
- const reminders=await timesheetReminders(env,a,data,reviewers,Date.parse(asOf))
+ const reminders=await timesheetReminders(env,a,data,allTime,reviewers,Date.parse(asOf))
  const forecast=finance(a)?financeForecast(data,forecastDay,retainerBalances):null
  // RESOURCE-005 capacity runs from the day after the forecast day for a year, whatever window the state read shows.
  const forecastCapacity=forecast?capacity(data,new Date(Date.parse(forecastDay)+86400000).toISOString().slice(0,10),new Date(Date.parse(forecastDay)+366*86400000).toISOString().slice(0,10)):[]

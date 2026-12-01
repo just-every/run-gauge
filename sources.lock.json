@@ -476,7 +476,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "3b7a5c9a3dd496a916696604ed45974d3001e39cb99c3826a2728623a7ed2de4",
+      "sha256": "4e6000ef10b562a0f64d90e0f41f08c5b857bbaf7e5f297a6881062b0b726d8c",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -1348,7 +1348,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "1d188e0162144b32538cd10ceb46701fff176514946885b013e904b134296229",
+      "sha256": "b9626822b3aa70c4cb856cdb3f438582c023035b7874769bf4c44df697f58759",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1856,7 +1856,7 @@
       "executable": false
     },
     "src/gauge/clients.ts": {
-      "sha256": "a95910b7484392a5f8135f5ed9433eae9b5696db0ac5556b445452a6a1f63ee9",
+      "sha256": "a6ab7ce9fd0da63d8bb98267f9697efacd7bad1fa309404e4b146daf7fcddc4e",
       "executable": false
     },
     "src/gauge/clockify-import.ts": {
@@ -2104,7 +2104,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "8a07d223833cca51363fc7bf8eef0324271635ad1b861dd97641ff61f9533438",
+      "sha256": "47e996d4386a34ea35855c6e828d3c5db5d2c7cebc3e4bcd02ef0c6fccf9b8da",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2720,7 +2720,7 @@
       "executable": false
     },
     "src/gauge/ui-clients.ts": {
-      "sha256": "416e3d55252e096efb2a2d49603faa9a15b25c5c9b2867b056af1e3b1eb17a37",
+      "sha256": "f80722a5f45db698717e9044d5df465a3290406481466102b74b34d6c17150dc",
       "executable": false
     },
     "src/gauge/ui-clockify.ts": {
@@ -5036,7 +5036,7 @@
       "executable": false
     },
     "tests/gauge-clients.mjs": {
-      "sha256": "6a9a9c2d2834ec64e444f404d1e6cc113629036e2226b8ec17e52ea438f5139f",
+      "sha256": "6ba88e75c483402510a7028d96add98cf0dd882b4b3dae0551601b13716429be",
       "executable": false
     },
     "tests/gauge-clockify.mjs": {

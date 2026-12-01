@@ -50,7 +50,8 @@ The owner holds finance authority. Other operators have no Gauge authority until
   fields appear in the finance-only client form and list on **Engagements**.
   **Find a client** searches displayed custom values, including choice labels.
   **Download all active clients (CSV)** includes the client name, ID and one
-  column per active client field for spreadsheet use. Use an [installation
+  column per active client field. After a search, **Download matching clients (CSV)**
+  exports just the results with the same columns. Use an [installation
   archive](MOVE-IN.md#whole-installation-portability) to move or restore exact
   records, field definitions and history. Leave new fields optional if the
   business needs to capture them later.

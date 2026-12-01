@@ -239,7 +239,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    return new Response(body, { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="gauge-engagements.csv"' } })
   }
   if(path==='/api/gauge/clients.csv'){
-   const artifact = await clientDirectoryCsv(env,a)
+   const artifact = await clientDirectoryCsv(env,a,url.searchParams.get('q'))
    return new Response(request.method==='HEAD'?null:artifact,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="gauge-clients.csv"'}})
   }
   if(path==='/api/gauge/receivables'||path==='/api/gauge/receivables.csv'){

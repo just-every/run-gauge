@@ -40,7 +40,8 @@ export function clientSearchSection(d: Report['data'], query: unknown) {
  const q = typeof query === 'string' ? query.trim() : '', results = q ? searchClients(d.clients, d.engagements, q, fields, d.people) : []
  const label: Record<string, string> = { po: 'PO', externalId: 'external ID', tag: 'tag', name: 'name', contact: 'contact', customField: 'custom field' }
  const found = !q ? '' : results.length ? `<ul class="g-rows">${results.map(r => `<li>${open('engagements', d.clients.find(c => c.id === r.id)!, r.name)}<span class="g-note">Matched by ${e(r.matches.map(m => label[m]).join(', '))} · ${r.engagementIds.length} ${r.engagementIds.length === 1 ? 'project' : 'projects'}</span></li>`).join('')}</ul>` : `<p class="g-empty">No client matches ${e(q)}.</p>`
- return `<section class="g-card" id="client-search"><h2>Find a client</h2><form class="g-form" method="get" action="/app/engagements#client-search">${i('clientSearch', fields.length ? 'Name, PO number, external ID or custom value' : 'Name, PO number or external ID', q)}<div class="g-actions"><button class="g-btn g-btn--secondary">Search</button></div></form>${found}</section>`
+ const download = q ? `<p><a href="/api/gauge/clients.csv?q=${e(encodeURIComponent(q))}">Download matching clients (CSV)</a></p>` : ''
+ return `<section class="g-card" id="client-search"><h2>Find a client</h2><form class="g-form" method="get" action="/app/engagements#client-search">${i('clientSearch', fields.length ? 'Name, PO number, external ID or custom value' : 'Name, PO number or external ID', q)}<div class="g-actions"><button class="g-btn g-btn--secondary">Search</button></div></form>${found}${download}</section>`
 }
 
 export function clientForm(row?: Row,custom='',legacyCurrency='USD') {

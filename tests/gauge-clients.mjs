@@ -127,6 +127,14 @@ try {
  assert.match(directory, /data-label="Service region"[^>]*>.*<span class="g-client-field-value">North district</)
  assert.match(directory, /Matched by custom field/)
  assert.match(directory, /href="\/api\/gauge\/clients.csv"/)
+ assert.match(directory, /href="\/api\/gauge\/clients.csv\?q=north%20district">Download matching clients/)
+ const matchingPath = '/api/gauge/clients.csv?q=north%20DIST'
+ const matching = await (await request(matchingPath, owner)).text()
+ assert.deepEqual(matching.trimEnd().split('\r\n'), [
+  '"Client ID","Client","Service region"', `"${withField.id}","Hilltop Gardens","North district"`,
+ ])
+ assert.equal((await (await request('/api/gauge/clients.csv?q=no-match-here', owner)).text()).trimEnd(), '"Client ID","Client","Service region"')
+ assert.equal((await request(matchingPath, lead.cookie)).status, 403)
  const download = await request('/api/gauge/clients.csv', owner)
  assert.equal(download.status, 200)
  assert.match(download.headers.get('content-disposition'), /attachment/)

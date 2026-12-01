@@ -203,6 +203,8 @@ Finance and the owner keep the client workspace with `save:clients` beside `name
 
 `GET /api/gauge/clients?q=` (finance and owner; 403 otherwise) returns `{query, clients: [{id, revision, name, legalName, matches, engagementIds}]}`: PO numbers, tags and external IDs (`system:id` or the bare ID) match whole and case-insensitively, names, legal names and contact names or emails by contained text; `matches` names `po`, `externalId`, `tag`, `name` or `contact`. Merged duplicates are never returned. The Engagements page offers the same search (`/app/engagements?clientSearch=`).
 
+Owner and finance can download the active directory at `GET /api/gauge/clients.csv`. Add a URL-encoded `?q=` to export the same matches as Find a client, including displayed custom values. A search with no matches returns just the header. Omitting the query exports all active clients.
+
 `client:merge` (finance and owner) takes `survivorId`, `survivorRevision`, `duplicateId`, `duplicateRevision` and `reason` (the page form sends `survivor` as `id@revision`), and `terms: "survivor"|"duplicate"` whenever the two clients' payment terms, approved days late or collection probability differ (409 otherwise). A duplicate with client rate cards in force is refused until `rate:withdraw`. Every engagement and opportunity of the duplicate moves to the survivor as a new revision; the survivor keeps its scalar fields (filling empty ones from the duplicate) and gains the duplicate's contacts, addresses, exemption references, PO numbers, tags and external identities; the duplicate keeps `merge: {into, reason, terms, by, at}` and refuses new work, edits and a second merge. Each changed record is audited as `client:merge`.
 
 ## Engagement register

@@ -118,7 +118,7 @@ export const activeClients = (rows: Row[]) => rows.filter(row => !row.value.merg
 export const clientCustomFields = (rows: Row[]) => rows.filter(row => row.value.scope === 'clients' && !row.value.retired)
 
 /** PO numbers, tags and external IDs match whole. Names, contacts and custom values match by contained text. */
-export function searchClients(clients: Row[], engagements: Row[], q: unknown, fields: Row[], people: Row[]) {
+function matchingClients(clients: Row[], q: unknown, fields: Row[], people: Row[]) {
  const query = text(q, 'Search', 200).toLowerCase(), has = (x: unknown) => typeof x === 'string' && x.toLowerCase().includes(query)
  return activeClients(clients).flatMap(r => {
   const v = r.value, matches = [
@@ -129,8 +129,15 @@ export function searchClients(clients: Row[], engagements: Row[], q: unknown, fi
    ...((v.contacts ?? []).some((c: Value) => has(c.name) || has(c.email)) ? ['contact'] : []),
    ...(fields.some(field => customFieldLabels(field, v.customFields?.[field.id], people).some(has)) ? ['customField'] : []),
   ]
-  return matches.length ? [{ id: r.id, revision: r.revision, name: v.name, legalName: v.legalName ?? null, matches, engagementIds: engagements.filter(e => e.value.clientId === r.id).map(e => e.id) }] : []
+  return matches.length ? [{ row: r, matches }] : []
  })
+}
+
+export function searchClients(clients: Row[], engagements: Row[], q: unknown, fields: Row[], people: Row[]) {
+ return matchingClients(clients, q, fields, people).map(({ row, matches }) => ({
+  id: row.id, revision: row.revision, name: row.value.name, legalName: row.value.legalName ?? null, matches,
+  engagementIds: engagements.filter(e => e.value.clientId === row.id).map(e => e.id),
+ }))
 }
 
 /** GET /api/gauge/clients?q=: finance's client search. */
@@ -141,13 +148,14 @@ export async function clientSearchRead(env: Bindings, a: Actor, q: string | null
  await fence(env, a); return result
 }
 
-export async function clientDirectoryCsv(env: Bindings, a: Actor) {
+export async function clientDirectoryCsv(env: Bindings, a: Actor, query: string | null) {
  need(finance(a), 'Finance access required', 403)
  const [clients, people] = await Promise.all([all(env, 'clients'), all(env, 'people')])
  const fields = clientCustomFields(a.customDefinitions ?? [])
+ const rows = query?.trim() ? matchingClients(clients, query, fields, people).map(match => match.row) : activeClients(clients)
  const artifact = csv([
   ['Client ID', 'Client', ...fields.map(field => field.value.name)],
-  ...activeClients(clients).map(({ id, value }) => [
+  ...rows.map(({ id, value }) => [
    id, value.name, ...fields.map(field => customFieldLabels(field, value.customFields?.[field.id], people).join(', ')),
   ]),
  ])

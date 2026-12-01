@@ -594,6 +594,12 @@
       "name": "0095_gauge_deliverable_proofs.sql",
       "sha256": "c22fecd4d05e52a3b43b9d1817761a2e99fb71315885f480c321788b8bde9fa7",
       "sql": "CREATE TABLE g_deliverableProofs (\n id TEXT PRIMARY KEY REFERENCES g_milestones(id),\n revision TEXT NOT NULL,\n data TEXT NOT NULL CHECK(json_valid(data))\n);\nCREATE INDEX g_deliverable_proof_engagement ON g_deliverableProofs(json_extract(data,'$.engagementId'));\nCREATE TABLE g_deliverable_proof_images (\n id TEXT PRIMARY KEY,\n proof_id TEXT NOT NULL REFERENCES g_deliverableProofs(id),\n bytes BLOB NOT NULL CHECK(length(bytes) BETWEEN 1 AND 524288)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0096_gauge_delivery_notices.sql",
+      "sha256": "f4ba08792d5777fcfc27ce1a3d9f8ecb6b3c07b981c2d233d3f38be3e8d3914a",
+      "sql": "-- Portal notices require the exact installation-local invitation they were posted to.\nALTER TABLE g_milestone_review_authority ADD COLUMN portal_invitation_id TEXT;\nCREATE INDEX g_milestone_review_portal_recipient ON g_milestone_review_authority(recipient_id,portal_invitation_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

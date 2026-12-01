@@ -1,7 +1,50 @@
 import type { Bindings } from '../auth.server'
 import { JpegEmbedder } from 'pdf-lib'
 import { type Value, type Row, decode, integer, need, text, date, uuid, workDate } from './model'
-import { type Actor, type Transaction, access, get, finance } from './store'
+import { type Actor, type Transaction, access, authority, get, finance } from './store'
+
+export type PortalDeliveryReview={milestoneId:string;reviewId:string;deliveryId:string;name:string;date:string;href:string}
+
+export async function observeDeliveryNoticeInvitation(env:Bindings,tx:Transaction,engagementId:string,recipientId:string,contact:string) {
+ const currentInvitation=`SELECT p.id,p.revision FROM g_client_portal_authority p
+  JOIN g_engagements project ON project.id=p.engagement_id
+  JOIN oa_operators owner ON owner.id=p.owner_id
+  WHERE p.engagement_id=? AND p.recipient_id=? AND p.contact=?
+  AND p.client_id=json_extract(project.data,'$.clientId')
+  AND p.client_role='sponsor' AND p.review_enabled=1
+  AND p.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
+  AND owner.status='active' AND owner.role='owner' AND owner.version=p.owner_version`
+ const params=[engagementId,recipientId,contact]
+ const invitation=await env.DB.prepare(currentInvitation).bind(...params).first<{id:string;revision:string}>()
+ need(invitation,'Choose a current project sponsor permitted to review deliveries',409)
+ tx.guard(`EXISTS(${currentInvitation} AND p.id=? AND p.revision=?)`,...params,invitation.id,invitation.revision)
+ return invitation.id
+}
+
+export function portalDeliveryReviews(env:Bindings,a:Actor,engagementId:string,noticesOnly=false) {
+ const portal=authority(a)
+ const reviewFilter=noticesOnly?`c.portal_invitation_id=p.id
+  AND NOT EXISTS(SELECT 1 FROM json_each(m.data,'$.delivery.decisions') d
+   WHERE json_extract(d.value,'$.deliveryId')=c.delivery_id)`:'(c.portal_invitation_id IS NULL OR c.portal_invitation_id=p.id)'
+ return env.DB.prepare(`SELECT m.id AS milestoneId,c.review_id AS reviewId,c.delivery_id AS deliveryId,
+  json_extract(r.value,'$.name') AS name,json_extract(r.value,'$.date') AS date,
+  '/app/client-milestones/'||m.id||'/'||c.review_id||CASE WHEN c.portal_invitation_id IS NOT NULL THEN '?portal=1' ELSE '' END AS href
+  FROM g_milestone_review_authority c
+  JOIN g_milestones m ON m.id=c.milestone_id
+  JOIN oa_operators owner ON owner.id=c.owner_id
+  JOIN g_client_portal_authority p ON p.id=? AND p.recipient_id=c.recipient_id
+   AND p.engagement_id=json_extract(m.data,'$.engagementId')
+  JOIN json_each(m.data,'$.delivery.clientReviews') r ON json_extract(r.value,'$.id')=c.review_id
+  WHERE ${reviewFilter} AND c.contact=p.contact AND p.engagement_id=?
+  AND c.delivery_id=json_extract(m.data,'$.delivery.currentDeliveryId')
+  AND c.delivery_id=json_extract(r.value,'$.deliveryId')
+  AND c.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
+  AND owner.status='active' AND owner.role='owner'
+  AND p.client_role='sponsor' AND p.review_enabled=1
+  AND (${portal.sql})
+  ORDER BY ${noticesOnly?"json_extract(r.value,'$.releasedAt') DESC,c.review_id":'r.key'}`)
+  .bind(a.clientPortal!.id,engagementId,...portal.params)
+}
 
 export function acceptedDelivery(value:Value) {
  const d=value.delivery, latest=d?.deliveries?.at(-1), decision=d?.decisions?.at(-1)

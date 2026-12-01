@@ -9,7 +9,7 @@ import { type Value, type Row, type Kind, need, text, integer, uuid, Fault, sum,
 import { visibleCustom } from './custom-values'
 import { retainerStatements } from './retainer-statements'
 import { clientDeliveryPage, clientProofs, clientProofSection } from './ui-client-delivery'
-import { proofRows } from './milestone-delivery'
+import { type PortalDeliveryReview, portalDeliveryReviews, proofRows } from './milestone-delivery'
 import { projectInvoiceFinancials } from './invoice-access'
 import { formInput } from './form-input'
 import { command } from './commands'
@@ -63,7 +63,10 @@ export async function clientPortalCommand(env:Bindings,a:Actor,tx:Transaction,ac
   const expiresAt=expiry();tx.sql('UPDATE g_client_portal_authority SET revision=?,owner_id=?,owner_version=?,expires_at=? WHERE id=?',revision,a.session.operator.id,a.session.operator.version,expiresAt,grant.id)
   tx.audit(action,'engagements',grant.engagement_id,{id:grant.id,revision,expiresAt,reason});return {id:grant.id,revision}
  }
- if(action==='client:revoke-project')tx.sql('UPDATE g_client_portal_authority SET revision=?,expires_at=0,review_enabled=0,share_money=0,share_budget=0,share_burn=0,share_remaining=0,share_value=0,share_fields=0 WHERE id=?',revision,grant.id)
+ if(action==='client:revoke-project'){
+  tx.sql('UPDATE g_client_portal_authority SET revision=?,expires_at=0,review_enabled=0,share_money=0,share_budget=0,share_burn=0,share_remaining=0,share_value=0,share_fields=0 WHERE id=?',revision,grant.id)
+  tx.sql('DELETE FROM g_milestone_review_authority WHERE recipient_id=? AND portal_invitation_id=?',grant.recipient_id,grant.id)
+ }
  else {need(grant.client_role!=='collaborator'||!moneyChoices.some(key=>input[key]==='yes'),'Collaborators cannot receive monetary details',403);for(const key of moneyChoices)need(['yes','no'].includes(input[key]),'Choose each monetary detail');tx.sql('UPDATE g_client_portal_authority SET revision=?,share_budget=?,share_burn=?,share_remaining=?,share_value=?,share_fields=? WHERE id=?',revision,...moneyChoices.map(key=>input[key]==='yes'?1:0),grant.id)}
  tx.audit(action,'engagements',grant.engagement_id,{id:grant.id,revision,...(action==='client:share-money'?Object.fromEntries(moneyChoices.map(key=>[key,input[key]==='yes'])):{}),reason})
  return {id:grant.id,revision}
@@ -135,10 +138,24 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
   const session=await operatorAuth(env).getSession(request);need(session&&session.kind==='native','Sign in with your invited email',401)
   if(!match[2]){
    const invitations=(await env.DB.prepare('SELECT * FROM g_client_portal_authority WHERE recipient_id=?').bind(session.operator.id).all<any>()).results,projects:Value[]=[],actors:Actor[]=[]
-   for(const invitation of invitations){const a:Actor={...await actor(env,session),role:'client',clientPortal:{id:invitation.id,revision:invitation.revision}};try{await fence(env,a)}catch{continue}const project=await get(env,'engagements',invitation.engagement_id);actors.push(a);projects.push({id:project.id,name:project.value.name,href:`/app/client-projects/${project.id}`})}
+   const noticeQueries:{statement:D1PreparedStatement;projectName:string}[]=[]
+   const recipient=await actor(env,session)
+   for(const invitation of invitations){
+    const a:Actor={...recipient,role:'client',clientPortal:{id:invitation.id,revision:invitation.revision}}
+    try{await fence(env,a)}catch{continue}
+    const project=await get(env,'engagements',invitation.engagement_id)
+    actors.push(a);projects.push({id:project.id,name:project.value.name,href:`/app/client-projects/${project.id}`})
+    if(invitation.client_role==='sponsor'&&invitation.review_enabled){
+     noticeQueries.push({statement:portalDeliveryReviews(env,a,project.id,true),projectName:project.value.name})
+    }
+   }
    for(const current of actors)await fence(env,current)
-   if(match[1]!=='app')return Response.json({projects},{headers})
-   return clientDeliveryPage(`<section class="g-card"><h2>Your invited projects</h2>${projects.map(p=>`<p><a href="${e(p.href)}">${e(p.name)}</a></p>`).join('')||'<p>No current project invitations.</p>'}</section>`,200,'Client projects')
+   // Resolve all pending notices from one database snapshot after checking project access.
+   const noticeResults=noticeQueries.length?await env.DB.batch<PortalDeliveryReview>(noticeQueries.map(q=>q.statement)):[]
+   const notifications=noticeResults.flatMap(({results},i)=>results.map(notice=>({...notice,projectName:noticeQueries[i].projectName})))
+   if(match[1]!=='app')return Response.json({projects,notifications},{headers})
+   const notices=notifications.length?`<section class="g-card" aria-labelledby="delivery-notifications"><h2 id="delivery-notifications">Delivery notifications</h2>${notifications.map(n=>`<p><a href="${e(n.href)}">Review ${e(n.name)}</a> · ${e(n.projectName)} · Delivered ${e(n.date)}</p>`).join('')}</section>`:''
+   return clientDeliveryPage(`${notices}<section class="g-card" aria-labelledby="invited-projects"><h2 id="invited-projects">Your invited projects</h2>${projects.map(p=>`<p><a href="${e(p.href)}">${e(p.name)}</a></p>`).join('')||'<p>No current project invitations.</p>'}</section>`,200,'Client projects')
   }
   const grant=await env.DB.prepare('SELECT * FROM g_client_portal_authority WHERE engagement_id=? AND recipient_id=? ORDER BY expires_at DESC LIMIT 1').bind(match[2],session.operator.id).first<any>()
   need(grant,'Project is not invited',403)
@@ -168,7 +185,7 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
   })
   const customFields=[{scope:'clients',recordId:client.id,fields:fields('clients',client)},{scope:'engagements',recordId:project.id,fields:fields('engagements',project)},...tasks.map(t=>({scope:'tasks',recordId:t.id,fields:fields('tasks',t)}))].filter(r=>r.fields.length)
   const currentBudget=latestBudget(budgets,project.id),currentBudgets=currentBudget?[currentBudget]:[]
-  const document:Value={clientRole:grant.client_role,reviewEnabled:sponsor&&!!grant.review_enabled,burn,remainingBudgets:(sponsor&&grant.share_remaining)?currentBudgets.map(r=>({id:r.id,currency:r.value.currency,amountMinor:unknownHourlyValues?null:r.value.amountMinor-knownHourlyValueMinor})):[],customFields,id:project.id,name:project.value.name,client:client.value.name,scope:project.value.scope,tasks:tasks.map(r=>({id:r.id,...pick(r.value,['name','status','from','to'])})),milestones:milestones.map(r=>({id:r.id,...pick(r.value,['name','due','status']),reviews:(sponsor&&grant.review_enabled?r.value.delivery?.clientReviews??[]:[]).filter((v:Value)=>v.recipientId===session.operator.id).map((v:Value)=>({id:v.id,name:v.name,date:v.date,href:`/app/client-milestones/${r.id}/${v.id}`}))})),budgets:(sponsor&&grant.share_budget)?currentBudgets.map(r=>({id:r.id,revision:r.revision,...pick(r.value,['amountMinor','currency','effortSeconds','mode'])})):[],budgetHistory:(sponsor&&grant.share_budget)?budgets.filter(r=>r.value.status==='approved'&&r.id!==currentBudget?.id).map(r=>({id:r.id,revision:r.revision,...pick(r.value,['amountMinor','currency','effortSeconds','mode'])})):[],statements}
+  const document:Value={clientRole:grant.client_role,reviewEnabled:sponsor&&!!grant.review_enabled,burn,remainingBudgets:(sponsor&&grant.share_remaining)?currentBudgets.map(r=>({id:r.id,currency:r.value.currency,amountMinor:unknownHourlyValues?null:r.value.amountMinor-knownHourlyValueMinor})):[],customFields,id:project.id,name:project.value.name,client:client.value.name,scope:project.value.scope,tasks:tasks.map(r=>({id:r.id,...pick(r.value,['name','status','from','to'])})),milestones:milestones.map(r=>({id:r.id,...pick(r.value,['name','due','status']),reviews:[]})),budgets:(sponsor&&grant.share_budget)?currentBudgets.map(r=>({id:r.id,revision:r.revision,...pick(r.value,['amountMinor','currency','effortSeconds','mode'])})):[],budgetHistory:(sponsor&&grant.share_budget)?budgets.filter(r=>r.value.status==='approved'&&r.id!==currentBudget?.id).map(r=>({id:r.id,revision:r.revision,...pick(r.value,['amountMinor','currency','effortSeconds','mode'])})):[],statements}
   const changes:Value[]=[]
   for(const row of (await all(env,'projectScenarios')).filter(r=>r.value.changeOrder&&r.value.engagementId===project.id&&r.value.clientReview?.recipientId===session.operator.id)) {
    if(await canReadClientChange(env,a,row))changes.push({id:row.id,version:row.value.number,description:row.value.clientReview.description,href:`/app/client-changes/${row.id}/${row.value.clientReview.id}`})
@@ -180,6 +197,16 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
   const proofs=clientProofs(await proofRows(env,project.id),project,milestones)
   document.deliverableProofs=proofs
   await fence(env,a)
+  if(sponsor&&grant.review_enabled){
+   const {results}=await portalDeliveryReviews(env,a,project.id).all<PortalDeliveryReview>()
+   const reviewsByMilestone=new Map<string,Value[]>()
+   for(const {milestoneId,reviewId,name,date,href} of results){
+    const reviews=reviewsByMilestone.get(milestoneId)??[]
+    reviews.push({id:reviewId,name,date,href})
+    reviewsByMilestone.set(milestoneId,reviews)
+   }
+   for(const milestone of document.milestones)milestone.reviews=reviewsByMilestone.get(milestone.id)??[]
+  }
   if(!html)return Response.json(document,{headers})
   return clientDeliveryPage(`<p><a href="/app/client-projects">All invited projects</a></p>${intake}<h2>${e(document.name)}</h2><p>${e(document.client)} · ${e(document.clientRole)}</p><section class="g-card"><h2>Scope</h2><p>${e(document.scope)}</p></section><section class="g-card"><h2>Scope changes</h2>${changes.map(c=>`<p><a href="${e(c.href)}">Review change ${e(c.version)} · ${e(c.description)}</a></p>`).join('')||'<p>No released scope changes.</p>'}</section><section class="g-card"><h2>Deliverables and actions</h2>${document.tasks.map((t:Value)=>`<p>${e(t.name)} · ${e(t.status)}</p>`).join('')}${document.milestones.map((m:Value)=>`<h3>${e(m.name)}</h3><p>Due ${e(m.due)}</p>${m.reviews.map((r:Value)=>`<p><a href="${e(r.href)}">Review ${e(r.name)} · ${e(r.date)}</a></p>`).join('')}`).join('')}</section>${clientProofSection(proofs)}${customFields.length?`<section class="g-card"><h2>Shared project fields</h2>${customFields.map(r=>r.fields.map(f=>`<p>${e(f.name)} · ${e(f.type==='currency'?fieldMoney(Number(f.value),f.currency):Array.isArray(f.value)?f.value.join(', '):String(f.value))}</p>`).join('')).join('')}</section>`:''}${(sponsor&&grant.share_budget)?`<section class="g-card"><h2>Shared budget</h2>${document.budgets.map((b:Value)=>`<p>${e(b.currency)} ${(b.amountMinor/100).toFixed(2)} · ${e(b.mode)}</p>`).join('')}${document.budgetHistory.length?`<details><summary>Earlier approved budgets</summary>${document.budgetHistory.map((b:Value)=>`<p>Superseded · ${e(money(b.amountMinor,b.currency))} · ${e(b.mode)}</p>`).join('')}</details>`:''}</section>`:''}${(sponsor&&grant.share_burn)?`<section class="g-card"><h3>Approved burn</h3><p>Approved effort ${e(hours(burn!.approvedSeconds))} · provisional pending ${e(hours(burn!.pendingSeconds))}</p><p>Approved hourly work value ${e(money(burn!.hourlyValueMinor,burn!.currency))} · known subtotal ${e(money(burn!.knownHourlyValueMinor,burn!.currency))} · unknown values ${e(burn!.unknownHourlyValues)}. Commercial work value, not invoiced or paid.</p></section>`:''}${(sponsor&&grant.share_remaining)?`<section class="g-card"><h2>Remaining budget</h2>${document.remainingBudgets.map((b:Value)=>`<p>${e(money(b.amountMinor,b.currency))}</p>`).join('')}<p>Approved hourly work value deducted; unknown work stays unknown.</p></section>`:''}${sponsor?financialsSection(financials,projectPath,workDate(Date.now(),a.timezone)):''}${sponsor?`<section class="g-card"><h2>Retainer statements</h2>${statements.map(b=>`<article><h3>${e(b.rules[0]?.name)}</h3><p>${e(b.periodStart)} to ${e(b.periodEnd)}</p><p>${e(b.unit)} · opening ${e(quantity(b,'opening'))} · rollover ${e(quantity(b,'rollover'))} · approved ${e(quantity(b,'consumed'))} · adjustments ${e(quantity(b,'adjustments'))} · remaining ${e(quantity(b,'remaining'))}</p><p>Provisional pending ${e(quantity(b,'pending'))} · projected remaining ${e(quantity(b,'projectedRemaining'))} · prepared adjustments ${e(quantity(b,'projectedAdjustments'))}</p><details><summary>Sources and rule versions</summary>${b.sources.map((t:Value)=>`<p>${e(t.workDate)} · ${e(t.durationSeconds)} seconds · ${e(t.status)} · revision ${e(t.revision)}</p>`).join('')}${b.linkedAdjustments.map((r:Value)=>`<p>Linked ${e(r.kind)} · ${e(r.status)} · allowance change ${e(quantity({...b,change:r.allowanceDelta},'change'))} · source ${e(r.sourceId??'None')} · source revision ${e(r.sourceRevision??'None')} · rule version ${e(r.ruleRevision)}</p>`).join('')}${b.rules.map((r:Value)=>`<p>${e(r.name)} · version ${e(r.revision)}</p>`).join('')}</details></article>`).join('')||'<p>No permitted retainer statements.</p>'}</section>`:''}`,200,'Client project')
  }catch(error){

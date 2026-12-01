@@ -5,12 +5,15 @@ import { type Actor, authority, finance, fence, all } from './store'
 import { need, text, type Value } from './model'
 import { harvest, type HarvestInput } from './harvest'
 import { targets } from './import-targets'
+import { clockifyDestination } from './clockify'
+import { clockifyCommand } from './clockify-import'
 export function importContext(env: Bindings,a: Actor,namespace:string):D1ImportContext { return {destination:'gauge',namespace,mappingVersion:'gauge-harvest-1',batchSize:10,maxBatches:1,storage:{database:env.DB,targets},authorization:{principalId:a.session.operator.id,predicate:()=>authority(a,true)}} }
 export async function importCommand(env: Bindings,a: Actor,action:string,input:Value) {
  need(finance(a),'Finance access required',403)
  const sourceAction=/^import:([a-z]+):([a-z-]+)$/.exec(action)
+ if(sourceAction?.[1]==='clockify')return clockifyCommand(env,a,sourceAction[2],input)
  if(sourceAction)return moveInCommand(env,a,sourceAction[1],sourceAction[2],input)
- if(input.id){const job=await env.DB.prepare('SELECT destination FROM ik_jobs WHERE id=? AND principal_id=?').bind(input.id,a.session.operator.id).first<{destination:string}>();const provider=job?.destination.replace(/^gauge-/, '');if(provider&&moveInSpecs[provider])return moveInCommand(env,a,provider,action.replace(/^import:/,''),input)}
+ if(input.id){const job=await env.DB.prepare('SELECT destination FROM ik_jobs WHERE id=? AND principal_id=?').bind(input.id,a.session.operator.id).first<{destination:string}>();if(job?.destination===clockifyDestination)return clockifyCommand(env,a,action.replace(/^import:/,''),input);const provider=job?.destination.replace(/^gauge-/, '');if(provider&&moveInSpecs[provider])return moveInCommand(env,a,provider,action.replace(/^import:/,''),input)}
  if(action==='import:preview'||action==='import:create') {
   const source=input.package as HarvestInput;need(source?.files,'Upload a Harvest package');const parsed=harvest(source,a.currency),ctx=importContext(env,a,parsed.namespace),plan=await planD1Import(parsed.bundle,parsed.mapping,ctx)
   const required=(await all(env,'customFields')).filter(f=>f.value.required&&!f.value.retired),fieldFindings:Value[]=[]

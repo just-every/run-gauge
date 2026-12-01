@@ -1,7 +1,7 @@
 import { vendorCosts } from './vendor-commitments'
 import { resourceData } from './resource-manager'
 import type { Bindings } from '../auth.server'
-import { type Row, type Kind, type Value, need, date, sum, kinds } from './model'
+import { timeBillingHeld, type Row, type Kind, type Value, need, date, sum, kinds } from './model'
 import { activeDelegation, reviewQueue } from './time-review'
 import { workDate } from './model'
 import { pipeline } from './pipeline'
@@ -180,7 +180,7 @@ export async function reports(env: Bindings,a: Actor,from: string,to: string,fav
  const partialSources=new Set(data.timeSlices.filter(s=>reservations.some(r=>r.kind==='timeSlices'&&r.source_id===s.id)).map(s=>s.value.sourceId))
  for(const k of ['time','expenses','milestones','budgets','fixedCharges'] as Kind[])for(const r of data[k]){
   if(r.value.status==='submitted'||((k==='milestones'||k==='budgets')&&r.value.status==='draft'))exceptions.push({type:'decision due',source:`${k}:${r.id}`})
-  if(finance(a)&&r.value.status==='approved'&&((k==='time'&&r.value.billable&&!r.value.source?.billed&&r.value.economics?.mode==='hourly')||(k==='expenses'&&(r.value.clientBillable??r.value.reimbursable))||k==='milestones'||k==='fixedCharges')&&!(k==='time'&&partialSources.has(r.id))&&!reservations.some(b=>b.kind===k&&b.source_id===r.id))exceptions.push({type:k==='time'&&retainerCovers(data.retainers,r.value)?'retainer billing held':k==='time'&&r.value.economics?.billMinor==null?'unbilled work missing bill rate':'unbilled approved work',source:`${k}:${r.id}`})
+  if(finance(a)&&r.value.status==='approved'&&((k==='time'&&r.value.billable&&!timeBillingHeld(r.value)&&r.value.economics?.mode==='hourly')||(k==='expenses'&&(r.value.clientBillable??r.value.reimbursable))||k==='milestones'||k==='fixedCharges')&&!(k==='time'&&partialSources.has(r.id))&&!reservations.some(b=>b.kind===k&&b.source_id===r.id))exceptions.push({type:k==='time'&&retainerCovers(data.retainers,r.value)?'retainer billing held':k==='time'&&r.value.economics?.billMinor==null?'unbilled work missing bill rate':'unbilled approved work',source:`${k}:${r.id}`})
  }
  const retainerEligibility=a.role==='staff'?Object.fromEntries(await Promise.all((['retainers','retainerPeriods'] as const).map(async kind=>[kind,await all(env,kind)]))) as Pick<typeof data,'retainers'|'retainerPeriods'>:data
  const correctionData=['agent','resource-manager'].includes(a.role)?{retainerCloses:[],retainerAdjustments:[]}:{retainerCloses:await all(env,'retainerCloses'),retainerAdjustments:await all(env,'retainerAdjustments')}

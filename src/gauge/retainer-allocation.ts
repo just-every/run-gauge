@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Kind, type Value, need, text } from './model'
+import { timeBillingHeld, type Kind, type Value, need, text } from './model'
 import { type Actor, type Transaction, access, all, get } from './store'
 import { assertRetainerSourceEditable } from './retainer-source-lock'
 import { retainerCandidates } from './retainer-sources'
@@ -13,7 +13,7 @@ export async function allocateRetainer(env:Bindings,a:Actor,tx:Transaction,input
  const candidates=retainerCandidates({retainers,retainerPeriods},time.value)
  const rootId=text(input.retainerRootId,'Retainer family')
  need(candidates.some(p=>p.value.rootId===rootId),'Choose one eligible retainer family for this work')
- need(!time.value.source?.billed,'Historically billed time cannot become included retainer work',409)
+ need(!timeBillingHeld(time.value),'Historical time that was billed or has unknown billing status cannot become included retainer work',409)
  need(!await env.DB.prepare("SELECT 1 FROM g_billing_sources WHERE kind='time' AND source_id=?").bind(time.id).first(),'Reserved work cannot be reallocated',409)
  tx.guard("NOT EXISTS(SELECT 1 FROM g_billing_sources WHERE kind='time' AND source_id=?)",time.id)
  await assertRetainerSourceEditable(env,tx,time)

@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Value, type Row, need, text, date, uuid, workDate } from './model'
+import { type Value, type Row, decode, integer, need, text, date, uuid, workDate } from './model'
 import { type Actor, type Transaction, access, get, finance } from './store'
 
 export function acceptedDelivery(value:Value) {
@@ -72,4 +72,77 @@ export async function milestoneDeliveryCommand(env:Bindings,a:Actor,tx:Transacti
   d.decisions.push({...(issueId?{issueId}:{}),deliveryId:delivery.id,outcome:input.outcome,contact:direct?a.session.operator.email:text(input.contact,'Named client contact',200),date:on,reason:text(input.reason,'Client decision reason'),recordedBy,recordedByName,at,...(direct?{confirmedByClient:true,reviewId:a.clientMilestone!.reviewId}:{}),notice:direct?`Confirmed by client ${recordedByName} (${a.session.operator.email})`:`recorded by ${recordedByName}, not confirmed by the client`})
  }
  return tx.record('milestones',{...row.value,delivery:d},row,undefined,action)
+}
+
+type ProofImage = {id:string;number:number;name:string;mediaType:'image/png'|'image/jpeg';at:number;by:string}
+type ProofRegion = {x:number;y:number;width:number;height:number}
+type ProofAnnotation = {id:string;imageId:string;region:ProofRegion;note:string;at:number;by:string}
+type ProofRelease = {imageId:string;clientId:string;reason:string;at:number;by:string}
+type ProofValue = {engagementId:string;images:ProofImage[];annotations:ProofAnnotation[];release:ProofRelease|null}
+type ProofRow = Omit<Row,'value'>&{value:ProofValue}
+type ProofSource = {milestone:Row;project:Row}
+
+export const proofImageLimit=512*1024
+export const proofActions=['proof:upload','proof:annotate','proof:release']
+export const proofMember=(a:Actor,project:Row)=>a.session.kind==='native'&&!a.appKey&&(
+ finance(a)||['lead','staff'].includes(a.role)&&(a.role==='lead'&&project.value.leadId===a.personId||project.value.members?.includes(a.personId)))
+export const proofPublisher=(a:Actor,project:Row)=>a.role==='owner'||a.role==='lead'&&project.value.leadId===a.personId
+
+export async function proofSource(env:Bindings,a:Actor,action:string,input:Value):Promise<ProofSource|null>{
+ if(!proofActions.includes(action))return null
+ const project=await get(env,'engagements',text(input.engagementId,'Project'))
+ need(proofMember(a,project),'Project membership required',403)
+ const milestone=await get(env,'milestones',text(input.milestoneId,'Milestone'))
+ need(milestone.value.engagementId===project.id,'Milestone is outside this project',403)
+ if(action==='proof:release')need(proofPublisher(a,project),'Only the owner or assigned project lead releases a revision',403)
+ return {milestone,project}
+}
+
+export async function proofRows(env:Bindings,engagementId:string):Promise<ProofRow[]>{
+ const rows=await env.DB.prepare("SELECT id,revision,data FROM g_deliverableProofs WHERE json_extract(data,'$.engagementId')=?").bind(engagementId).all<{id:string;revision:string;data:string}>()
+ return rows.results.map(row=>decode(row) as ProofRow)
+}
+
+export function releasedProof(row:ProofRow,project:Row){
+ const release=row.value.release
+ return release?.clientId===project.value.clientId?row.value.images.find(image=>image.id===release?.imageId):undefined
+}
+
+export async function proofCommand(tx:Transaction,{milestone,project}:ProofSource,action:string,input:Value){
+ const {env,actor:a}=tx
+ need(milestone.revision===input.milestoneRevision,'Milestone changed; reload before saving',409)
+ tx.observe('milestones',milestone)
+ tx.observe('engagements',project)
+ const saved=await env.DB.prepare('SELECT id,revision,data FROM g_deliverableProofs WHERE id=?').bind(milestone.id).first<{id:string;revision:string;data:string}>()
+ const previous=saved?decode(saved) as ProofRow:undefined
+ need((previous?.revision??null)===(input.revision||null),'Proof changed; reload before saving',409)
+ const proof:ProofValue=previous?structuredClone(previous.value):{engagementId:project.id,images:[],annotations:[],release:null}
+ const attribution={at:Date.now(),by:a.session.operator.id}
+ if(action==='proof:upload'){
+  need(proof.images.length<30,'At most 30 image revisions per milestone',409)
+  const file=input.file
+  need(file instanceof File&&file.size>0,'Choose an image')
+  need(file.size<=proofImageLimit,'Use an image up to 512 KiB',413)
+  const bytes=new Uint8Array(await file.arrayBuffer())
+  const png=[137,80,78,71,13,10,26,10].every((byte,index)=>bytes[index]===byte)
+  const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255
+  need(png||jpeg,'Upload a PNG or JPEG image')
+  const image:ProofImage={id:uuid(),number:proof.images.length+1,name:text(file.name,'Filename',200),mediaType:png?'image/png':'image/jpeg',...attribution}
+  proof.images.push(image)
+  const row=await tx.record('deliverableProofs',proof,previous,milestone.id,action)
+  tx.sql('INSERT INTO g_deliverable_proof_images(id,proof_id,bytes) VALUES(?,?,?)',image.id,row.id,bytes)
+  return row
+ }
+ const image=proof.images.find(image=>image.id===input.imageId)
+ need(image,'Image revision not found on this milestone',404)
+ if(action==='proof:annotate'){
+  need(proof.annotations.length<100,'At most 100 annotations per milestone',409)
+  const region={x:integer(input.x,'Left (%)',0,99),y:integer(input.y,'Top (%)',0,99),width:integer(input.width,'Width (%)',1,100),height:integer(input.height,'Height (%)',1,100)}
+  need(region.x+region.width<=100&&region.y+region.height<=100,'The annotation region must fit inside the image')
+  proof.annotations.push({id:uuid(),imageId:image.id,region,note:text(input.note,'Annotation',1000),...attribution})
+ }else{
+  need(project.value.clientId,'Only client projects can release images',409)
+  proof.release={imageId:image.id,clientId:project.value.clientId,reason:text(input.reason,'Release reason'),...attribution}
+ }
+ return tx.record('deliverableProofs',proof,previous,milestone.id,action)
 }

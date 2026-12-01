@@ -65,7 +65,7 @@ import { approvalCommand } from './approval-policy'
 import { projectScenarioCommand, projectScenarioPreview } from './project-scenarios'
 import { demandScenarioCommand } from './demand-scenarios'
 import { seal } from './audit'
-import { milestoneDeliveryCommand } from './milestone-delivery'
+import { milestoneDeliveryCommand, proofCommand, proofSource } from './milestone-delivery'
 import { invoiceCommand } from './invoices'
 import { invoiceCorrectionCommand } from './invoice-corrections'
 import { receiptCommand } from './receipts'
@@ -119,6 +119,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='delivery:preview')return deliveryPreview(env,a,input)
  if(action==='staffing:preview')return schedulePreview(env,a,input)
  if(action.startsWith('import:')){const result=await importCommand(env,a,action,input);await seal(env,true);return result}
+ const deliverable=await proofSource(env,a,action,input)
  const followupProof=action==='providerJob:apply-followup'?await verifyProviderFollowup(env,a,input):null
  const digestInput=followupProof?{...input,signature:'verified-workflow-proof'}:input
  const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action})),previous=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
@@ -142,6 +143,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await intakeCommand(env,a,tx,action,input)
  if(!result)result=await clientPortalCommand(env,a,tx,action,input)
  if(!result)result=await milestoneReviewCommand(env,a,tx,action,input)
+ if(!result&&deliverable)result=await proofCommand(tx,deliverable,action,input)
  if(!result)result=await milestoneDeliveryCommand(env,a,tx,action,input)
  if(!result)result=await deliveryCommand(env,a,tx,action,input)
  if(!result)result=await templateCommand(env,a,tx,action,input)

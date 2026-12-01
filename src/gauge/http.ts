@@ -5,7 +5,8 @@ import { changeClientResponse } from './scope-review'
 import { intakeResponse } from './intake-http'
 import { previewWebhook } from './provider-jobs'
 import { clientPortalResponse } from './client-portal'
-import { clientDeliveryResponse, clientDeliveryPage } from './ui-client-delivery'
+import { clientDeliveryResponse, clientDeliveryPage, proofImageResponse } from './ui-client-delivery'
+import { proofActions } from './milestone-delivery'
 import { escape as escapeHtml } from './ui-forms'
 import { stripeWebhook } from './stripe'
 import { milestoneClientResponse } from './milestone-review'
@@ -47,6 +48,7 @@ const headers={'cache-control':'no-store','referrer-policy':'strict-origin','x-c
 export async function gaugeResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname;if(path!=='/api/gauge'&&!path.startsWith('/api/gauge/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  if(path.startsWith('/app/client-intake/')||path.startsWith('/api/gauge/intake-files/'))return intakeResponse(request,runtimeBindings(original))
+ if(path.startsWith('/api/gauge/deliverable-images/'))return proofImageResponse(request,runtimeBindings(original))
  if(path==='/api/gauge/stripe/webhook')return stripeWebhook(request,runtimeBindings(original))
  if(path==='/app/client-projects'||path==='/api/gauge/client-projects'||path.startsWith('/app/client-projects/')||path.startsWith('/api/gauge/client-projects/'))return clientPortalResponse(request,runtimeBindings(original))
  if(path.startsWith('/app/client-milestones/'))return clientDeliveryResponse(request,runtimeBindings(original))
@@ -136,6 +138,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(/^import:[a-z]+:(preview|report)$/.test(action))return new Response(await appPage(env,a,'imports',{[action.endsWith(':preview')?'moveInPreview':'moveInReport']:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='import:preview')return new Response(await appPage(env,a,'imports',{preview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='template:apply')return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#delivery-schedule`}})
+   if(proofActions.includes(action))return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#deliverable-proofing`}})
    if(action==='cash:approve')return new Response(null,{status:303,headers:{...headers,location:`/app/review?${new URLSearchParams({from:String(input.from),to:String(input.to),asOf:String(input.asOf),saved:'1'})}#cash-forecast`}})
    if(action==='target:set')return new Response(null,{status:303,headers:{...headers,location:`/app/capacity?${new URLSearchParams({saved:'1',from:String(input.utilizationFrom??''),utilizationFrom:String(input.utilizationFrom??''),utilizationTo:String(input.utilizationTo??'')})}#performance`}})
    if((action.startsWith('retainer:')||action==='agency:calendar')&&input.engagementId)return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#retainers`}})

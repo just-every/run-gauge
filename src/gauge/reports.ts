@@ -1,4 +1,5 @@
 import { vendorCosts } from './vendor-commitments'
+import { proofMember } from './milestone-delivery'
 import { resourceData } from './resource-manager'
 import type { Bindings } from '../auth.server'
 import { type Row, type Kind, type Value, need, date, sum, kinds } from './model'
@@ -95,6 +96,8 @@ export async function visible(env: Bindings,a: Actor,favoritePersonId?:string) {
  const ids=new Set([...ordinaryIds,...delegatedIds])
  data.timeFavorites=data.timeFavorites.filter(r=>ids.has(r.value.engagementId)&&r.value.personId===(a.role==='owner'&&favoritePersonId?favoritePersonId:a.personId))
  data.engagements=data.engagements.filter(e=>ids.has(e.id))
+ const proofProjects=new Set(data.engagements.filter(e=>proofMember(a,e)).map(e=>e.id))
+ data.deliverableProofs=data.deliverableProofs.filter(r=>proofProjects.has(r.value.engagementId))
  for (const k of ['budgets','tasks','milestones','staffing','time','expenses','packets','proposals','resourceRequests','deliveryPlans','intakeRequests','retainers','retainerPeriods','retainerCloses','retainerAdjustments','budgetAlertPolicies','budgetAlerts'] as Kind[]) data[k]=data[k].filter(r=>ids.has(r.value.engagementId))
  if (!finance(a)) {
   data.intakeRequests=data.intakeRequests.filter(r=>a.role==='lead'&&data.engagements.some(p=>p.id===r.value.engagementId&&p.value.leadId===a.personId))

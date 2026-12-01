@@ -124,6 +124,7 @@ export async function commercialProposalJourney(h,browser){
   assert.deepEqual([signatureOpportunity.value.currency,signatureOpportunity.value.amountMinor],['CAD',154321])
   assert.equal(await page.locator(`tr[id="${signatureOpportunity.id}"] [data-label="Expected value"]`).innerText(),cadTotal)
   await cmd('estimate:save',{...estimateInput,opportunityId:signatureOpportunity.id,currency:'USD'},owner,400)
+  await cmd('estimate:save',{...estimateInput,opportunityId:signatureOpportunity.id,opportunityRevision:'stale'},owner,409)
   const estimateForm=page.locator('form').filter({has:page.locator('[name=action][value="estimate:save"]')})
   await estimateForm.locator('[name=opportunityId]').selectOption({label:'Toronto design launch (CAD)'})
   const estimateFields={name:'Toronto design quote',estimatePhase0Name:'Launch design',estimatePhase0Service:'Design',
@@ -136,8 +137,21 @@ export async function commercialProposalJourney(h,browser){
   const signatureEstimate=(await state()).data.estimates.find(r=>r.value.opportunityId===signatureOpportunity.id)
   assert.deepEqual([signatureEstimate.value.currency,signatureEstimate.value.totalMinor],['CAD',154321])
   assert.match(await page.locator('#estimates').innerText(),/total CA\$1,543\.21/)
-  const signature=await cmd('commercial:prepare',{...input,title:'Toronto design proposal',estimateId:signatureEstimate.id,
-   estimateRevision:signatureEstimate.revision,signatureRequired:true,paymentSchedule:[{name:'Handover',due:cadDeal.to,amountMinor:154321,currency:'CAD'}]})
+  const cadProposalInput={...input,title:'Toronto design proposal',estimateId:signatureEstimate.id,
+   estimateRevision:signatureEstimate.revision,signatureRequired:true}
+  await cmd('commercial:prepare',{...cadProposalInput,paymentSchedule:[{name:'Handover',due:cadDeal.to,amountMinor:154321,currency:'USD'}]},owner,400)
+  await page.goto(h.origin+`/app/engagements?estimate=${signatureEstimate.id}`)
+  const proposalForm=page.locator('form').filter({has:page.locator('[name=action][value="commercial:prepare"]')})
+  const proposalFields={agencyName:input.agencyName,title:cadProposalInput.title,recipientName:input.recipientName,
+   recipientContact:input.recipientContact,scope:input.scope,deliverables:input.deliverables.join('\n'),
+   exclusions:input.exclusions.join('\n'),expiry:input.expiry,proposalPayment0Name:'Handover',
+   proposalPayment0Due:cadDeal.to,reason:input.reason}
+  for(const [name,value] of Object.entries(proposalFields))await proposalForm.locator(`[name=${name}]`).fill(value)
+  await proposalForm.getByLabel('Provider signature required').selectOption('true')
+  await proposalForm.getByLabel('Payment amount (CAD)').first().fill('1543.21')
+  await proposalForm.getByRole('button',{name:'Prepare proposal',exact:true}).click()
+  const signature=(await state()).data.commercialProposals.find(r=>r.value.estimateId===signatureEstimate.id)
+  assert.deepEqual(signature.value.document.paymentSchedule,[{name:'Handover',due:cadDeal.to,amountMinor:154321,currency:'CAD'}])
   await cmd('commercial:send',{...signature,connectionId:connection.id,reason:'Request review while signature evidence is pending'})
   await respond(signature,'accepted','A checkbox must never manufacture a signature',409)
   // Readback uses published Resend and Inkwell network contracts. The provider

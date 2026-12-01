@@ -48,6 +48,7 @@ export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action
  if(!action.startsWith('estimate:'))return null
  if(action==='estimate:save'){
   const opportunity=await estimateAccess(env,a,text(input.opportunityId,'Opportunity'),tx);need(!opportunity.value.engagementId,'Converted work changes through a new commercial change order',409)
+  need(input.opportunityRevision===undefined||input.opportunityRevision===opportunity.revision,'Opportunity changed; reload before saving the estimate',409)
   const rows=(await all(env,'estimates')).filter(r=>r.value.opportunityId===opportunity.id).sort((a,b)=>a.value.number-b.value.number),previous=input.previousId?rows.find(r=>r.id===input.previousId):undefined;need(!input.previousId||previous,'Earlier estimate unavailable',404)
   if(rows.length)need(previous&&previous.id===rows.at(-1)!.id,'Revise the latest estimate version',409);if(previous)tx.observe('estimates',previous)
   tx.guard("(SELECT COUNT(*) FROM g_estimates WHERE json_extract(data,'$.opportunityId')=?)=?",opportunity.id,rows.length)

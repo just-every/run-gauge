@@ -82,6 +82,10 @@ export async function catalog(env: Bindings, a: Actor, tx: Transaction, action: 
   need(currencies.includes(v.currency), 'Choose a supported billing currency')
   if (previous && v.currency !== previous.value.currency) {
    need(!previous.value.estimateId, 'Currency is locked by an accepted commercial estimate', 409)
+   const linkedCurrencyDiffers = "EXISTS(SELECT 1 FROM g_opportunities WHERE engagement_id=? AND json_extract(data,'$.currency') IS NOT ?)"
+   const linked = await env.DB.prepare(`SELECT ${linkedCurrencyDiffers} AS differs`).bind(previous.id,v.currency).first<{differs:number}>()
+   need(!linked?.differs, 'Currency differs from the linked opportunity; unlink it before changing currency', 409)
+   tx.guard(`NOT ${linkedCurrencyDiffers}`,previous.id,v.currency)
    for (const kind of ['budgets','retainers','invoices','packets','time','milestones','vendorCommitments','vendorBills'] as const) {
     const rows = (await all(env, kind)).filter(r => r.value.engagementId === previous.id)
     for(const row of rows)tx.observe(kind,row)

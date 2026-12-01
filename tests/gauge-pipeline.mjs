@@ -147,6 +147,14 @@ try {
  const cadEngagement = await cmd('save:engagements', { ...delivery, name: 'CAD campaign' })
  const cadLinked = await cmd('save:opportunities', { ...cadDeal, name: 'Linked CAD campaign', engagementId: cadEngagement.id })
  assert.equal((await state()).data.opportunities.find(r => r.id === cadLinked.id).value.currency, 'CAD')
+ await cmd('save:engagements', { ...delivery, ...cadEngagement, name: 'CAD campaign', currency: 'USD' }, owner, 409)
+ // A stored link from before the currency guard can already disagree with its engagement.
+ await h.db.prepare("UPDATE g_engagements SET data=json_set(data,'$.currency','USD') WHERE id=?").bind(cadEngagement.id).run()
+ const legacyPipeline = (await state()).pipeline
+ const cadSource = {source: `opportunities:${cadLinked.id}`, engagementId: cadEngagement.id, amountMinor: cadDeal.amountMinor}
+ assert.deepEqual(legacyPipeline.find(r => r.currency === 'CAD').booked, [cadSource])
+ assert(!legacyPipeline.find(r => r.currency === 'USD').booked.some(r => r.source === cadSource.source))
+ await cmd('save:engagements', { ...delivery, ...cadEngagement, name: 'CAD campaign', currency: 'CAD' })
  const cadOpportunity = await cmd('save:opportunities', cadDeal)
  await cmd('save:clients', { ...cadClient, name: 'Vancouver Works', billingCurrency: 'USD' })
  const cadEdited = await cmd('save:opportunities', { ...cadDeal, ...cadOpportunity, currency: 'CAD' })

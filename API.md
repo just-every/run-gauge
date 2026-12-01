@@ -207,6 +207,7 @@ Evidence items are quoted `{source, summary}` data. A native citation adds `reco
 Leads manage their own opportunities; finance manages all. `save:opportunities` takes `name`, `clientId`, `ownerId` (person), `stage` (`discovery`, `qualified`, `proposal`, `won`, `lost`), integer `probability` (0–100 percent), proposed `from`/`to` dates, `services`, `amountMinor`, `demandSeconds`, and optional `engagementId`. Updates bind `id` and `revision`. Won requires 100%, lost 0%; only won work may link to a same-client, same-currency engagement the actor manages. An engagement links to at most one opportunity. The engagement page and current state show opportunity history and pipeline totals.
 
 New opportunities use the client's billing currency, with the agency currency as the default for a legacy client without one. A supplied `currency` must match the opportunity currency. Updates keep the saved currency and can reassign the opportunity to another client only in the same currency. The browser binds the selected client's revision. API callers can supply `clientRevision` to require the same check.
+An engagement linked to a won opportunity cannot change to a different currency while that link remains.
 
 `pipeline` groups totals by explicit currency. Open weighted value rounds each opportunity’s amount × probability half-up to cents; open demand remains tentative whole seconds outside signed staffing. Booked backlog is agreed value before billing: the latest approved engagement budget, or its linked won value when no budget is approved, plus unlinked wins. Linked opportunity and approved terms count once. Lost opportunities contribute neither. For finance, `billedMinor` is the pre-tax total of native invoices issued on or before the report's as-of day on engagements that carry booked value (`billedInvoices` lists them) and `backlogMinor` is `bookedMinor − billedMinor`, which equals `bookedMinor` while nothing is issued and is negative when billing exceeds it; both are `null` for leads, who never read invoice amounts. No cash completion is implied.
 
@@ -659,6 +660,8 @@ expense costMinor with a costReference; otherwise named labor uses the native
 cost card effective at the phase start. An unmatched or foreign-currency cost
 stays unknown; no implicit FX occurs. Customer prices and manual cost assumptions
 use the saved opportunity currency. If supplied, `currency` must match it.
+The browser binds the selected opportunity revision. API callers can supply
+`opportunityRevision` to require the same check.
 The proposal and converted engagement and budget retain that currency. The draft
 budget carries the quoted fees and expense allowance separately.
 

@@ -235,8 +235,10 @@ export async function prepareCurrentPortability(h,{importJob}) {
  // Signed artifacts are business evidence; provider credentials and execution authority never travel.
  let signatureOriginal,signatureHash
  const portableInkwell=await cmd('provider:connect',{provider:'inkwell',accountLabel:'Portable signed evidence',origin:'https://inkwell.example.test',credential:'synthetic-gauge-3003'})
- const signedOpportunity=await cmd('save:opportunities',{...opportunity,name:'Portable signed proposal',stage:'proposal'})
- const signedEstimate=await cmd('estimate:save',{...estimateInput,opportunityId:signedOpportunity.id})
+ const signedClient=await cmd('save:clients',{name:'Portable Toronto client',billingCurrency:'CAD'})
+ const signedOpportunity=await cmd('save:opportunities',{...opportunity,clientId:signedClient.id,name:'Portable signed proposal',stage:'proposal'})
+ const signedEstimate=await cmd('estimate:save',{...estimateInput,opportunityId:signedOpportunity.id,
+  lines:estimateInput.lines.map(line=>({...line,costReference:'Synthetic CAD contractor quote; no FX conversion'}))})
  const signedProposal=await cmd('commercial:prepare',{...portableProposalInput,estimateId:signedEstimate.id,estimateRevision:signedEstimate.revision,signatureRequired:true})
  await cmd('commercial:send',{...signedProposal,connectionId:portableProvider.id,reason:'Portable signed proposal delivery'})
  const releasedSigned=(await state()).data.commercialProposals.find(r=>r.id===signedProposal.id)
@@ -248,6 +250,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const signedEvidence=(await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified')
  const signedDecision=await h.post('/app/client-proposals/'+signedProposal.id,{key:crypto.randomUUID(),revision:releasedSigned.revision,fingerprint:releasedSigned.value.fingerprint,outcome:'accepted',reason:'Client confirms the exact signed portable proposal',confirm:'accept-exact-proposal'},proposalRecipient.cookie);assert.equal(signedDecision.status,200)
  assert.equal((await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.type==='accepted').value.signatureEvidenceId,signedEvidence.id)
+ const signedEngagement=await cmd('estimate:convert',signedEstimate)
 
  const portableSync=await cmd('providerSync:start',{connectionId:portableProvider.id})
  const portableReceiptKey=await cmd('provider:connect',{provider:'receipt',accountLabel:'Portable workflow request key',credential:'synthetic-gauge-3008'})
@@ -446,6 +449,10 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM g_commercial_proposal_authority').first()).n,0,'Client proposal access does not travel in business archives')
    assert.deepEqual(restoredEstimates.data.commercialProposals,before.data.commercialProposals)
    assert.deepEqual(restoredEstimates.data.commercialEvents,before.data.commercialEvents,'Delivery and client view history remain business facts, never replay instructions')
+   const restoredQuote=restoredEstimates.data.commercialProposals.find(r=>r.id===signedProposal.id).value.document
+   const restoredBudget=restoredEstimates.data.budgets.find(r=>r.value.engagementId===signedEngagement.id).value
+   assert.deepEqual([restoredQuote.currency,restoredQuote.totalMinor,restoredBudget.currency,restoredBudget.amountMinor],['CAD',40000,'CAD',40000])
+   assert.equal(restoredEstimates.data.engagements.find(r=>r.id===signedEngagement.id).value.currency,'CAD')
    for(const table of ['g_webhook_previews','g_provider_installation_key','g_provider_credentials','g_provider_receipts','g_provider_job_authority','g_provider_sync_authority'])assert.equal((await restored.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n,0,'Restore excludes provider secrets and authority')
    const restoredAccess=await(await restored.request('/app/access',restored.owner)).text();assert(restoredAccess.includes('disconnected'));for(const credential of ['synthetic-gauge-3001','synthetic-gauge-3002','synthetic-gauge-3003','synthetic-gauge-3007','synthetic-gauge-3008',portableReceiptSignature,'https://hooks.zapier.com/hooks/catch/synthetic-gauge-3005/synthetic-gauge-3006/'])assert(!restoredAccess.includes(credential))
    const restoredProviderJob=restoredEstimates.data.providerJobs.find(j=>j.value.connectionId===portableProvider.id);assert(restoredProviderJob)

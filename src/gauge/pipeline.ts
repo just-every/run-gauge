@@ -56,13 +56,15 @@ export function pipeline(data: Record<string, Row[]>, billedAsOf: string | null 
  const open = data.opportunities.filter(r => !['won', 'lost'].includes(r.value.stage))
  const won = data.opportunities.filter(r => r.value.stage === 'won')
  const currencies = [...new Set([...data.opportunities.map(r => r.value.currency), ...data.engagements.map(r => r.value.currency)])]
+ const bookedSources = data.engagements.flatMap(e => {
+  const terms = data.budgets.filter(b => b.value.engagementId === e.id && b.value.status === 'approved').sort((a, b) => b.value.approvedAt - a.value.approvedAt)[0]
+  if (terms) return [{ source: `budgets:${terms.id}`, currency: terms.value.currency, engagementId: e.id, amountMinor: terms.value.amountMinor }]
+  const opportunity = won.find(r => r.value.engagementId === e.id)
+  return opportunity ? [{ source: `opportunities:${opportunity.id}`, currency: opportunity.value.currency, engagementId: e.id, amountMinor: opportunity.value.amountMinor }] : []
+ })
  return currencies.map(currency => {
   const weighted = open.filter(r => r.value.currency === currency).map(r => ({ id: r.id, revision: r.revision, amountMinor: Number((BigInt(r.value.amountMinor) * BigInt(r.value.probability) + 50n) / 100n), demandSeconds: r.value.demandSeconds }))
-  const booked: { source: string, engagementId: string | null, amountMinor: number }[] = data.engagements.filter(e => e.value.currency === currency).flatMap(e => {
-   const terms = data.budgets.filter(b => b.value.engagementId === e.id && b.value.status === 'approved').sort((a, b) => b.value.approvedAt - a.value.approvedAt)[0]
-   const opportunity = won.find(r => r.value.engagementId === e.id)
-   return terms ? [{ source: `budgets:${terms.id}`, engagementId: e.id, amountMinor: terms.value.amountMinor }] : opportunity ? [{ source: `opportunities:${opportunity.id}`, engagementId: e.id, amountMinor: opportunity.value.amountMinor }] : []
-  })
+  const booked: { source: string, engagementId: string | null, amountMinor: number }[] = bookedSources.filter(r => r.currency === currency).map(({ source, engagementId, amountMinor }) => ({ source, engagementId, amountMinor }))
   for (const r of won.filter(r => r.value.currency === currency && !r.value.engagementId)) booked.push({ source: `opportunities:${r.id}`, engagementId: null, amountMinor: r.value.amountMinor })
   const bookedMinor = sum(booked.map(r => r.amountMinor))
   const engagementIds = new Set(booked.flatMap(r => r.engagementId ? [r.engagementId] : []))

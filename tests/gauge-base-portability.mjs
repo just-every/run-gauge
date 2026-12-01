@@ -297,7 +297,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
  assert.equal((await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.type==='accepted').value.signatureEvidenceId,signedEvidence.id)
 
  const signedLead=await h.invite('portable-signed-delivery-lead')
- await cmd('grant',{operatorId:signedLead.id,personId:signedOpportunity.value.ownerId,role:'lead',enabled:true})
+ await cmd('grant',{operatorId:signedLead.id,personId:opportunity.ownerId,role:'lead',enabled:true})
  const signedScopePath='/app/engagements?estimate='+signedEstimate.id
  const signedScopePage=await (await request(signedScopePath,owner)).text()
  const scopeDigest=signedScopePage.match(/name="digest" value="([a-f0-9]{64})"/)?.[1]

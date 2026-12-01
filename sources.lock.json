@@ -1775,7 +1775,7 @@
       "executable": false
     },
     "src/gauge/estimates.ts": {
-      "sha256": "d92ebbb3e716ce05ab91d82abb7c58a01ee67347aba0597db2383704895bd3f3",
+      "sha256": "d371dd19e63f84cb3d6965b731c5c7915071b895e431a7133d128712b4dc9b60",
       "executable": false
     },
     "src/gauge/expenses.ts": {
@@ -4703,7 +4703,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "df60ff1d9df98b54c0adc8704e2b4b74bcc967ad7d9b09ff5fc6f7e9791e5c7a",
+      "sha256": "19022d8c8d6b38ccb0ec135c1b667e122795b5747ac0a0ac370a369e9f4eff03",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {

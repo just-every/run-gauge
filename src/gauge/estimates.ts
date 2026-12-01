@@ -15,6 +15,13 @@ const plus=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*864000
 export function estimatePublic(a:Actor,value:Value):Value {if(finance(a))return value;const clean=(v:any):any=>Array.isArray(v)?v.map(clean):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!/^cost|^margin/i.test(k)).map(([k,v])=>[k,clean(v)])):v;return {...clean(value),privateCosts:'Restricted to finance'}}
 export async function estimateAccess(env:Bindings,a:Actor,opportunityId:string,tx?:Transaction){const o=await get(env,'opportunities',opportunityId);need(finance(a)||a.role==='lead'&&o.value.ownerId===a.personId,'Only finance or the opportunity lead may open this estimate',403);tx?.observe('opportunities',o);return o}
 async function inputs(env:Bindings,tx?:Transaction){const data:Record<string,Row[]>={};for(const k of ['people','rates','rateWithdrawals','calendars','leave','staffing'] as Kind[]){data[k]=await all(env,k);if(tx){for(const r of data[k])tx.observe(k,r);tx.guard(`(SELECT COUNT(*) FROM g_${k})=?`,data[k].length)}}return data}
+function estimateInputFingerprint(data:Record<string,Row[]>,version:number){
+ // A restored database can assign new row order to identical staffing and rate records.
+ const inputs=version===2
+  ? Object.fromEntries(Object.entries(data).map(([kind,rows])=>[kind,Object.fromEntries(rows.map(row=>[row.id,row]))]))
+  : data
+ return sha256(canonicalJson(inputs))
+}
 function feasibility(data:Record<string,Row[]>,phases:Value[],lines:Value[]){
  const from=phases.map(p=>p.from).sort()[0],to=plus(phases.map(p=>p.to).sort().at(-1)!,90),cap=capacity(data as any,from,to),used=new Map<string,number>()
  return lines.filter(l=>l.kind!=='expense').map(l=>{const phase=phases.find(p=>p.key===l.phaseKey)!,person=cap.find(p=>p.personId===l.personId);if(!person)return {lineKey:l.key,personId:null,requestedSeconds:l.effortSeconds,deadline:phase.to,feasibleEnd:null,unplacedSeconds:l.effortSeconds,complete:false,reason:'Assign a named person to test feasible dates'}
@@ -41,7 +48,7 @@ async function priced(env:Bindings,a:Actor,tx:Transaction,input:Value,opportunit
  let baseThrough=0,allocated=0;for(const l of lines){baseThrough+=l.baseMinor;const cumulative=baseMinor?half(BigInt(totalMinor)*BigInt(baseThrough),BigInt(baseMinor)):0;l.amountMinor=cumulative-allocated;allocated=cumulative}
  const commercialPhases=phases.map((p:Value)=>{const mine=lines.filter(l=>l.phaseKey===p.key);return {...p,hourBudgetSeconds:sum(mine.map(l=>l.effortSeconds)),feeBudgetMinor:sum(mine.filter(l=>l.kind!=='expense').map(l=>l.amountMinor)),expenseBudgetMinor:sum(mine.filter(l=>l.kind==='expense').map(l=>l.amountMinor)),marginBasisPoints:0}})
  const feeMinor=sum(commercialPhases.map((p:Value)=>p.feeBudgetMinor)),expenseMinor=sum(commercialPhases.map((p:Value)=>p.expenseBudgetMinor)),effortSeconds=sum(lines.map(l=>l.effortSeconds)),milestones=commercialPhases.filter((p:Value)=>p.mode==='fixed'&&p.feeBudgetMinor>0).map((p:Value)=>({phaseKey:p.key,name:p.name+' completion',due:p.to,amountMinor:p.feeBudgetMinor}))
- return {currency,phases:commercialPhases,lines,contingencyBasisPoints,discountBasisPoints,baseMinor,grossMinor,discountMinor,totalMinor,feeMinor,expenseMinor,effortSeconds,costKnownMinor,costMinor:costComplete?costKnownMinor:null,costComplete,marginMinor:costComplete?totalMinor-costKnownMinor:null,marginBasisPoints:costComplete&&totalMinor?Math.round((totalMinor-costKnownMinor)/totalMinor*10000):null,milestones,feasibility:feasibility(data,phases,lines),inputsFingerprint:sha256(canonicalJson(data))}
+ return {currency,phases:commercialPhases,lines,contingencyBasisPoints,discountBasisPoints,baseMinor,grossMinor,discountMinor,totalMinor,feeMinor,expenseMinor,effortSeconds,costKnownMinor,costMinor:costComplete?costKnownMinor:null,costComplete,marginMinor:costComplete?totalMinor-costKnownMinor:null,marginBasisPoints:costComplete&&totalMinor?Math.round((totalMinor-costKnownMinor)/totalMinor*10000):null,milestones,feasibility:feasibility(data,phases,lines),inputsFingerprintVersion:2,inputsFingerprint:estimateInputFingerprint(data,2)}
 }
 export async function estimateCompare(env:Bindings,a:Actor,input:Value){const before=await get(env,'estimates',text(input.beforeId,'Earlier estimate')),after=await get(env,'estimates',text(input.afterId,'Later estimate'));need(before.value.rootId===after.value.rootId,'Compare versions of one estimate');await estimateAccess(env,a,before.value.opportunityId);const b=before.value,v=after.value;await fence(env,a);return estimatePublic(a,{before,after,delta:{totalMinor:v.totalMinor-b.totalMinor,effortSeconds:v.effortSeconds-b.effortSeconds,costMinor:v.costMinor===null||b.costMinor===null?null:v.costMinor-b.costMinor,marginMinor:v.marginMinor===null||b.marginMinor===null?null:v.marginMinor-b.marginMinor},feasibleDates:{before:b.feasibility,after:v.feasibility}})}
 export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Row|null>{
@@ -68,7 +75,7 @@ export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action
  }
  if(action==='estimate:approve'){
   need(a.role==='owner','Only the owner records reported external acceptance',403)
-  const currentInputs=await inputs(env,tx);need(sha256(canonicalJson(currentInputs))===row.value.inputsFingerprint,'Rate or calendar assumptions changed; prepare and review a fresh version',409)
+  const currentInputs=await inputs(env,tx);need(estimateInputFingerprint(currentInputs,row.value.inputsFingerprintVersion??1)===row.value.inputsFingerprint,'Rate or calendar assumptions changed; prepare and review a fresh version',409)
   need(opportunity.revision===row.value.opportunityRevision&&!opportunity.value.engagementId,'Opportunity changed; prepare a new estimate version',409)
   need(row.value.costComplete&&row.value.feasibility.every((f:Value)=>f.complete&&!f.late),'Resolve unknown cost and infeasible dates before recording acceptance',409)
   need(input.attest==='owner-recorded-external-acceptance','Explicit owner attestation is required')
@@ -98,7 +105,7 @@ export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action
  if(scope)need(input.scopeDigest===scope.digest,'Review the approved signed scope plan before creating drafts',409)
  const signature=signedProposal?await verifiedScopeSignature(env,tx,signedProposal.proposal,signedProposal.decision):null
  const signedScopePlan=scope?{...scope,signature}:null
- const currentInputs=await inputs(env,tx);need(sha256(canonicalJson(currentInputs))===row.value.inputsFingerprint,'Staffing or rate assumptions changed; prepare a fresh accepted version',409)
+ const currentInputs=await inputs(env,tx);need(estimateInputFingerprint(currentInputs,row.value.inputsFingerprintVersion??1)===row.value.inputsFingerprint,'Staffing or rate assumptions changed; prepare a fresh accepted version',409)
  const v=row.value,feeMinor=scope?.feeMinor??v.feeMinor,lead=await get(env,'people',v.leadId);tx.observe('people',lead)
  const members=[...new Set(v.lines.map((l:Value)=>l.personId).filter(Boolean))],priorWrite=tx.customWrite;tx.customWrite={scope:'engagements',values:input.customFields}
  const carrier={estimateId:row.id,estimateRevision:row.revision,approvalId:approval.id,acceptanceNotice:conversionNotice,...(clientAcceptance?{commercialProposalId:clientAcceptance.proposal.id,commercialFingerprint:clientAcceptance.proposal.value.fingerprint}:{} ),...(scope?{signedScopeDigest:scope.digest,signedScopeResolution:scope.resolution}:{})}

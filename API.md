@@ -581,6 +581,30 @@ retains business schedules, invoices and receipts without execution consent;
 finance must explicitly save a new schedule revision to resume. FOLLOWUP-004
 inherits durable retries and external delivery.
 
+### Hourly retainer overage review (RECOVER-004)
+
+Finance opens the retainer queue on the engagement to see the pending time behind
+an overage. The native owner can assign a blocker from the same queue under
+FOLLOWUP-002. The queue offers a client review for an ended
+period after eligible stopped work has been approved. Finance selects a current
+project sponsor with review permission and releases the exact duration, agreed
+hourly rate, currency and total. The sponsor can see only the request addressed
+to them. There is no email notification.
+
+`GET /api/gauge/client-projects/{engagementId}` returns the recipient's
+`overageReviews`. To approve one, POST its `id`, `revision`, an exact
+`reviewRevision` and a request `key` to that same project door under the native
+client session. A changed source or invitation requires a new request.
+
+Finance can then prepare one overage billing packet from the queue. Retried
+requests return the same draft. The ordinary packet approval checks the decision
+again before finance can issue an invoice. Issuance keeps the approval bound to
+the original client. Ordinary packet creation and scheduling use the review for
+hourly projects with a current review-enabled sponsor, and for any period with
+a stored review even after that invitation is withdrawn. Installation archives
+retain the requests and decisions as business evidence. Restored drafts need a
+fresh invitation and decision before packet approval.
+
 ### Phase budgets, alerts and hourly caps (BUDGET-002)
 
 `save:budgets` accepts `phases`, each with a stable `key`, `name`, `service`,

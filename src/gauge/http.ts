@@ -81,7 +81,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
  if((!mutation&&!vendorFileRoute&&!invoiceDocumentRoute&&!historyRoute&&!resourceRoute&&!savedRoute&&!download&&!path.startsWith('/api/gauge/v1/')&&![browserTimerDownload,'/api/gauge/analyst','/api/gauge/accountant','/api/gauge/privacy/journal','/api/gauge/receivables','/api/gauge/receivables.csv','/api/gauge/state','/api/gauge/clients','/api/gauge/report.csv','/api/gauge/rates/explain','/api/gauge/keys/revoke','/api/gauge/audit','/api/gauge/audit/export','/api/gauge/audit/verify','/app/audit'].includes(path)&&!page)||(historyRoute&&!kinds.includes(historyRoute[1] as Kind)))return new Response('Not found',{status:404,headers})
  const env=runtimeBindings(original)
  // A refused page form shows its reason on the page it came from; programs keep the JSON answer.
- let refused:{a:Actor,action:string,edit?:string}|undefined
+ let refused:{a:Actor,action:string,edit?:string,engagementId?:string}|undefined
  try{
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   // CONNECT-020: a scoped key can read aggregate state and revoke only itself.
@@ -116,7 +116,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader){for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8*1024*1024){await reader.cancel();need(false,'Request too large',413)}chunks.push(value)}}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}const parsed=new Request(request.url,{method:request.method,headers:request.headers,body:bytes})
    let input:any
    if(request.headers.get('content-type')?.includes('application/json'))input=await parsed.json()
-   else { const form=await parsed.formData();if(path==='/app/action')refused={a,action:String(form.get('action')??'')};input=formInput(form);if(input.action==='import:toggl:preview'){
+   else { const form=await parsed.formData();if(path==='/app/action')refused={a,action:String(form.get('action')??''),engagementId:String(form.get('engagementId')??'')};input=formInput(form);if(input.action==='import:toggl:preview'){
     const [csv, ...extra]=form.getAll('togglCsv')
     need(a.role==='owner','Only the owner can import Toggl Track history',403)
     need(!extra.length&&csv instanceof File&&csv.size>0&&csv.size<=togglMaxBytes,'Upload one Toggl Track CSV up to 2 MiB')
@@ -180,6 +180,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='invoice:reminder-draft')return new Response(null,{status:303,headers:{...headers,location:'/app/review?saved=1#invoice-follow-up'}})
    if(action==='cash:approve')return new Response(null,{status:303,headers:{...headers,location:`/app/review?${new URLSearchParams({from:String(input.from),to:String(input.to),asOf:String(input.asOf),saved:'1'})}#cash-forecast`}})
    if(action==='target:set')return new Response(null,{status:303,headers:{...headers,location:`/app/capacity?${new URLSearchParams({saved:'1',from:String(input.utilizationFrom??''),utilizationFrom:String(input.utilizationFrom??''),utilizationTo:String(input.utilizationTo??'')})}#performance`}})
+   if(['retainer:request-overage','retainer:draft-overage','retainer:assign-blocker'].includes(action))return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#retainer-overage-review`}})
    if((action.startsWith('retainer:')||action==='agency:calendar')&&input.engagementId)return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#retainers`}})
    if((action.startsWith('vendor:')||action.startsWith('vendorBill:'))&&result.id){const row=await get(env,action.startsWith('vendorBill:')?'vendorBills':'vendorCommitments',result.id);return new Response(null,{status:303,headers:{...headers,location:'/app/engagements?edit='+encodeURIComponent(row.value.engagementId)+'#vendor-commitments'}})}
    // A form may name the page it sits on (the Staffing panel's approvals): the result shows there.
@@ -242,7 +243,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   return new Response('Not found',{status:404,headers})
  }catch(error){
   const message=error instanceof Fault?error.message:error instanceof Error&&/IMPORT_|NATIVE_EDIT|SOURCE_|PLAN_|RECONCIL|CONFLICT/.test(error.message)?error.message:'Operation refused: data changed, overlaps, dependencies or unavailable storage. Reload and review before retrying.',status=error instanceof Fault?error.status:409
-  if(refused){const section=tabsFor(refused.a).includes(sectionFor(refused.action))?sectionFor(refused.action):'review';return new Response(await appPage(env,refused.a,section,{error:message,edit:refused.edit}),{status,headers:pageHeaders(section)})}
+  if(refused){const section=tabsFor(refused.a).includes(sectionFor(refused.action))?sectionFor(refused.action):'review';return new Response(await appPage(env,refused.a,section,{error:message,edit:refused.edit,...(['retainer:request-overage','retainer:draft-overage','retainer:assign-blocker'].includes(refused.action)?{edit:refused.engagementId}:{})}),{status,headers:pageHeaders(section)})}
   return Response.json({error:message},{status,headers})
  }
 }

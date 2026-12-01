@@ -137,11 +137,11 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `RECOVER-001` | partial | `tests/gauge-recovery-feasibility.mjs`; `tests/gauge-agent.mjs`; `src/gauge/recovery-feasibility.ts`; `src/gauge/ui-recovery-feasibility.ts` |
 | `RECOVER-002` | partial | `tests/gauge-recovery-feasibility.mjs` |
 | `RECOVER-003` | partial | `tests/gauge-project-scenarios.mjs`; `tests/gauge-recovery-outcomes.mjs`; `tests/gauge.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-agent.mjs`; `src/gauge/recovery-outcomes.ts`; `src/gauge/scenario-observations.ts`; `src/gauge/ui-recovery-outcomes.ts`; `src/gauge/operational-cases.ts`; `src/gauge/recovery-targets.ts`; `tests/gauge-recovery-outcomes.mjs` |
-| `RECOVER-004` | missing |  |
+| `RECOVER-004` | partial | `tests/gauge-retainer-overage-review.mjs`; `src/gauge/ui-retainers.ts`; `src/gauge/retainer-overage-review.ts` |
 | `RECOVER-005` | partial | `src/gauge/proposals.ts`; `tests/gauge-agent.mjs` |
 | `RECOVER-006` | partial | `tests/gauge-learning.mjs`; `tests/gauge.mjs`; `tests/gauge-base-portability.mjs`; `src/gauge/learning.ts`; `src/gauge/learning-score.ts`; `src/gauge/ui-learning.ts` |
 | `RECOVER-007` | partial | `src/gauge/proposals.ts`; `tests/gauge-agent.mjs` |
-| `RECOVER-008` | partial | `tests/gauge-analyst.mjs`; `tests/fixtures/analyst-portability.mjs`; `src/gauge/analyst.ts`; `src/gauge/analyst-discrepancies.ts`; `src/gauge/analyst-snapshots.ts`; `src/gauge/ui-analyst.ts` |
+| `RECOVER-008` | partial | `tests/gauge-analyst.mjs`; `tests/fixtures/installation-portability.mjs`; `src/gauge/analyst.ts`; `src/gauge/analyst-discrepancies.ts`; `src/gauge/analyst-snapshots.ts`; `src/gauge/ui-analyst.ts` |
 | `RECOVER-009` | partial | `src/gauge/imports.ts`; `src/gauge/harvest.ts`; `tests/gauge.mjs` |
 | `BOUNDARY-001` | done | `src/gauge/specialist-handoff.ts`; `src/gauge/ui-specialist-handoff.ts`; `tests/gauge-handoffs.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-invoices.mjs` |
 | `BOUNDARY-002` | partial | `tests/fixtures/stripe-journey.mjs`; `tests/gauge-invoices.mjs`; `tests/fixtures/stripe-archive.mjs` |

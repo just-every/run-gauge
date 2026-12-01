@@ -10,6 +10,7 @@ import { analystCapture } from './analyst-snapshots'
 import { changeReviewCommand } from './scope-review'
 import { intakeCommand } from './intake'
 import { statusReportCommand, mayPublishStatus, assertMayReplyToStatus } from './client-status-reports'
+import { retainerReviewCommand } from './retainer-overage-review'
 import { clientPortalCommand } from './client-portal'
 import { stripeCommand } from './stripe'
 import { milestoneReviewCommand } from './milestone-review'
@@ -85,7 +86,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  await fence(env,a)
  if(a.appKey)need(a.appKey.scope===browserTimerScope?action==='timer:start':a.appKey.scope.split(' ').includes('time:write')&&action==='time:save','Command is outside this app credential',403)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
- need(!a.clientPortal||['intake:submit','client:reply-status'].includes(action)||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
+ need(!a.clientPortal||['intake:submit','client:reply-status','retainer:approve-overage'].includes(action)||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
  need(!a.clientInvoice||action==='invoice:client-dispute','Invoice access permits only an exact invoice dispute',403)
  need(!a.clientMilestone||action==='milestone:respond','Client review authorizes only an exact delivery response',403)
  need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403)
@@ -166,6 +167,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await floatAdoptionCommand(env,a,tx,action,input)
  if(!result)result=await nativeAdoptionCommand(env,a,tx,action,input)
  if(!result)result=await caseCommand(env,a,tx,action,input)
+ if(!result)result=await retainerReviewCommand(env,a,tx,action,input)
  if(!result)result=await retainerScheduleCommand(env,a,tx,action,input)
  if(!result)result=await intakeCommand(env,a,tx,action,input)
  if(!result)result=await statusReportCommand(env,a,tx,action,input)
@@ -235,11 +237,9 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true};
  tx.sql('INSERT INTO g_receipts(key,actor,digest,result) VALUES(?,?,?,?)',key,a.session.operator.id,digest,JSON.stringify(acknowledgement))
  try {await tx.commit()}catch(error){const receipt=await replay();if(receipt)return receipt
-  // Distinct received-bill drafts can race the table observation. The failed D1
-  // batch is atomic: rebuild once against current rows with the same request key,
-  // retaining every duplicate, source-revision and authority check. Approvals
-  // still return conflicts so a changed monetary decision requires review.
-  if(action==='vendorBill:save'&&!input.id&&draftRetry===0)return command(env,a,action,input,1)
+  // Drafts can race a source reservation or table observation. Rebuild the
+  // failed atomic batch once, with the original request key and all checks.
+  if(draftRetry===0&&(action==='retainer:draft-overage'||action==='vendorBill:save'&&!input.id))return command(env,a,action,input,1)
   throw error}
 
  // Mutations acknowledge identifiers only: private rate snapshots never leak through staff receipts.

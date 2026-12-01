@@ -54,6 +54,21 @@ export async function caseForecast(env:Bindings,a:Actor,value:Value,tx?:Transact
  return {projection,economicHash,fingerprint,engagementId:ctx.engagementId,opportunityId:ctx.opportunityId,changed:economicHash!==value.baseline?.economicHash}
 }
 async function event(tx:Transaction,row:Row,type:string,reason:string,details:Value={}){return tx.record('caseEvents',{caseId:row.id,type,reason,...details,by:tx.actor.session.operator.id,at:Date.now()},undefined,undefined,'case:'+type)}
+/** The owner can assign the exact billing blocker directly from the retainer queue. */
+export async function assignRetainerBlocker(env:Bindings,a:Actor,tx:Transaction,period:Row,input:Value){
+ owner(a)
+ const existing=(await all(env,'operationalCases')).find(r=>r.value.source.kind==='retainerPeriods'&&r.value.source.id===period.id&&r.value.status!=='closed')
+ need((existing?.revision??'')===(input.caseRevision??''),'Retainer blocker changed; reload',409)
+ if(!existing)tx.guard("NOT EXISTS(SELECT 1 FROM g_operationalCases WHERE json_extract(data,'$.source.kind')='retainerPeriods' AND json_extract(data,'$.source.id')=? AND json_extract(data,'$.status')<>'closed')",period.id)
+ const ownerId=await caseAssignee(env,tx,input.ownerId)
+ const nextAction=text(input.nextAction,'Next action'),dueAt=instant(input.dueAt),reason=text(input.reason,'Case decision reason')
+ const row=await tx.record('operationalCases',{
+  ...(existing?.value??{type:'billing-exception',title:'Retainer overage · '+period.value.periodStart,asOf:workDate(Date.now(),a.timezone),replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}),
+  source:{kind:'retainerPeriods',id:period.id,revision:period.revision},ownerId,nextAction,dueAt,status:'open',snoozeUntil:null,
+ },existing,undefined,tx.action??'retainer:assign-blocker')
+ await event(tx,row,existing?'reassigned':'opened',reason,{previousOwnerId:existing?.value.ownerId??null,ownerId,nextAction,dueAt})
+ return row
+}
 export async function openBudgetRiskCase(tx:Transaction,rule:Row,engagement:Row,budget:Row,crossing:Value){
  const {metric,threshold,ownerId,approval}=rule.value,now=Date.now()
  const row=await tx.record('operationalCases',{
@@ -67,9 +82,10 @@ export async function openBudgetRiskCase(tx:Transaction,rule:Row,engagement:Row,
  },undefined,undefined,'budgetRisk:open-case')
  await event(tx,row,'opened','Project crossed the owner-approved budget threshold',{authorizedBy:approval.by})
 }
-export async function caseClosePreview(env:Bindings,a:Actor,input:Value){owner(a);const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409);need(!row.value.budgetRisk,'Verified client closure is unavailable for budget-risk cases',409);return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}}
+export async function caseClosePreview(env:Bindings,a:Actor,input:Value){owner(a);const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409);need(row.value.source.kind!=='retainerPeriods','Retainer blockers require separate reconciliation before closure',409);need(!row.value.budgetRisk,'Verified client closure is unavailable for budget-risk cases',409);return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}}
 
 async function recoveryProof(env:Bindings,a:Actor,row:Row,input:Value,tx?:Transaction) {
+ need(row.value.source.kind!=='retainerPeriods','Retainer blockers require separate reconciliation before closure',409)
  const ctx=await context(env,row.value)
  need(ctx.engagement && !ctx.opportunityId && row.value.type!=='client-decision','Choose a project-linked internal case for native recovery closure',409)
  tx?.observe(row.value.source.kind,ctx.current)
@@ -146,6 +162,7 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
  }
  else if(action==='case:close'){
   need(!v.budgetRisk,'Verified client closure is unavailable for budget-risk cases',409)
+  need(v.source.kind!=='retainerPeriods','Retainer blockers require separate reconciliation before closure',409)
   need(input.confirm==='close-verified-case','Confirm verified closure')
   const accepted=await get(env,'commercialEvents',text(input.acceptanceId,'Verified client acceptance'));tx.observe('commercialEvents',accepted)
   need(accepted.value.type==='accepted'&&accepted.value.at>=v.openedAt,'A current client acceptance after case opening is required',409)

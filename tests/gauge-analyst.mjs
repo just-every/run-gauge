@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
-import { restoreAnalyst } from './fixtures/analyst-portability.mjs'
+import { restoreInstallation } from './fixtures/installation-portability.mjs'
 
 // One public-door journey: two roles ask the same operational questions and review an authorized correction.
 const h = await harness({ currency: 'USD', timezone: 'America/New_York' })
@@ -272,7 +272,7 @@ try {
  await cmd('analyst:capture', captureInput, finance.cookie, 403)
  assert.equal((await request(`/api/gauge/history/analystSnapshots/${baseline.id}`, finance.cookie)).status, 403)
  const retainedAfterErasure = (await h.state()).data.analystSnapshots.find(s => s.id === baseline.id)
- await restoreAnalyst(h, async restored => {
+ await restoreInstallation(h, async restored => {
   const state = await restored.state()
   assert.deepEqual(state.data.analystSnapshots.find(s => s.id === baseline.id), retainedAfterErasure)
   const url = '/api/gauge/analyst?' + new URLSearchParams({ ...input, question: marginQuestion, comparisonSnapshotId: baseline.id })

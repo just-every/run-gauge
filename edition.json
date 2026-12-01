@@ -107,7 +107,8 @@
           "migrations/core/0099_gauge_invoice_reminders.sql",
           "migrations/core/0100_gauge_client_status_reports.sql",
           "migrations/core/0101_gauge_bank_matching.sql",
-          "migrations/core/0102_gauge_bank_same_day.sql"
+          "migrations/core/0102_gauge_bank_same_day.sql",
+          "migrations/core/0103_gauge_retainer_overage_reviews.sql"
         ]
       }
     },

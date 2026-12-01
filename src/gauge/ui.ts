@@ -1,4 +1,5 @@
 import { togglSection } from './ui-toggl'
+import { retainerReviewQueue } from './retainer-overage-review'
 import { vendorSection } from './ui-vendor-commitments'
 import { learningPanel } from './ui-learning'
 import { intakeSection } from './intake'
@@ -70,7 +71,11 @@ export async function appPage(env:Bindings,a:Actor,section:string,options:Value=
  if(section==='review')body+=feasibilityPanel(a,report,options)
  if(section==='review')body+=learningPanel(a,report,options)
  if(section==='review')body+=await analystPanel(env,a,report,options)
- if(section==='engagements')body+=engagementsSection(a,report,{...options,zone},today)
+ if(section==='engagements'){
+  const project=report.data.engagements.find(r=>r.id===options.edit)
+  const overageQueue=project&&finance(a)&&!options.retainerPreview?await retainerReviewQueue(env,a,project):[]
+  body+=engagementsSection(a,report,{...options,zone,overageQueue},today)
+ }
  if(section==='engagements'&&options.edit)body+=vendorSection(a,report,options.edit)
  if(section==='engagements'&&options.edit){const project=report.data.engagements.find(r=>r.id===options.edit);if(project)body+=await staffStatusSection(env,a,project,report.data.milestones.filter(row=>row.value.engagementId===project.id),options.statusReport,options.reviseStatus)+await projectProofSection(env,a,project)+await clientPortalSection(env,a,project)+await intakeSection(env,a,project)}
  if(section==='time')body+=await timeSection(env,a,report,options)

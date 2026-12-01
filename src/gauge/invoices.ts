@@ -55,7 +55,8 @@ export async function invoiceLines(env: Bindings, tx: Transaction, packet: Row, 
   } else if(kind==='timeSlices'){
    const original=await get(env,'time',v.sourceId);need(original.revision===v.sourceRevision&&original.value.status==='approved','Original capped time changed',409);tx.observe('time',original);await assertAdHocTime(env,tx,original.value);amountMinor=integer(v.amountMinor,'Approved time portion');sourceDate=date(v.date);need(issueDate>=sourceDate,'Invoice date precedes approved work')
   } else if(kind==='retainerPeriods'){
-   const current=await retainerOverage(env,tx,source)
+   if(line.overageApproval)need(packet.value.clientId===project.value.clientId,'The approved retainer overage belongs to a different client',409)
+   const current=await retainerOverage(env,tx,source,undefined,line.overageApproval?.version===2)
    need(current.retainerFingerprint===line.retainerFingerprint&&current.amountMinor===line.amountMinor,'Retainer consumption changed; review a fresh packet',409)
    amountMinor=current.amountMinor;sourceDate=date(v.activeEnd)
    need(issueDate>sourceDate,'Issue retainer overages only after the period ends')

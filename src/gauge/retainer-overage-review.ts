@@ -13,20 +13,22 @@ interface Sponsor extends Invitation {contact:string}
 const sponsorsSql=`SELECT p.id,p.revision,p.recipient_id AS recipientId,recipient.version AS recipientVersion,p.contact
  FROM g_client_portal_authority p JOIN oa_operators recipient ON recipient.id=p.recipient_id
  JOIN oa_operators issuer ON issuer.id=p.owner_id
- WHERE p.engagement_id=? AND p.client_id=? AND p.client_role='sponsor' AND p.review_enabled=1
+ JOIN g_engagements project ON project.id=p.engagement_id
+ WHERE p.engagement_id=? AND p.client_id=json_extract(project.data,'$.clientId') AND p.client_role='sponsor' AND p.review_enabled=1
  AND p.expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
  AND recipient.status='active' AND recipient.role='member' AND lower(recipient.email)=p.contact
  AND issuer.status='active' AND issuer.role='owner' AND issuer.version=p.owner_version
  AND NOT EXISTS(SELECT 1 FROM g_grants g WHERE g.operator_id=recipient.id AND g.enabled=1)`
 
 async function sponsors(env:Bindings,project:Row){
- return (await env.DB.prepare(sponsorsSql+' ORDER BY p.contact').bind(project.id,project.value.clientId).all<Sponsor>()).results
+ return (await env.DB.prepare(sponsorsSql+' ORDER BY p.contact').bind(project.id).all<Sponsor>()).results
 }
+export const sponsorRef=(sponsor:Invitation)=>[sponsor.id,sponsor.revision,sponsor.recipientVersion].join('@')
 function sponsorIsCurrent(sponsor:Invitation,invitation:Value|undefined){
  return !!invitation&&sponsor.id===invitation.id&&sponsor.revision===invitation.revision&&sponsor.recipientId===invitation.recipientId&&sponsor.recipientVersion===invitation.recipientVersion
 }
 async function exactSponsor(env:Bindings,tx:Transaction,project:Row,invitation:Value){
- const params=[project.id,project.value.clientId,invitation.id,invitation.revision,invitation.recipientId,invitation.recipientVersion]
+ const params=[project.id,invitation.id,invitation.revision,invitation.recipientId,invitation.recipientVersion]
  const query=sponsorsSql+' AND p.id=? AND p.revision=? AND recipient.id=? AND recipient.version=?'
  need(await env.DB.prepare(query).bind(...params).first(),'Client invitation changed; request a new decision',409)
  tx.guard(`EXISTS(${query})`,...params)
@@ -36,12 +38,12 @@ async function reviewFor(env:Bindings,periodId:string):Promise<Row|undefined>{
  if(row)return {id:row.id,revision:row.revision,value:JSON.parse(row.data)}
 }
 
-// Existing non-portal billing consents retain their ordinary path. A sponsored
-// project or a previously released review uses the dedicated draft door.
+// A current sponsor enables the review workflow. Once released, that period
+// keeps requiring review even if the invitation expires, is revoked or is restored disconnected.
 export async function needsOverageReview(env:Bindings,period:Row,tx?:Transaction){
  if(period.value.unit!=='hours')return false
  const sql=`EXISTS(SELECT 1 FROM g_retainerOverageReviews WHERE period_id=?)
- OR EXISTS(SELECT 1 FROM g_client_portal_authority WHERE engagement_id=? AND client_role='sponsor')`
+ OR EXISTS(${sponsorsSql})`
  const params=[period.id,period.value.engagementId]
  const required=(await env.DB.prepare(`SELECT (${sql}) AS required`).bind(...params).first<{required:number}>())?.required===1
  if(!required)tx?.guard(`NOT (${sql})`,...params)
@@ -116,6 +118,7 @@ export async function retainerReviewCommand(env:Bindings,a:Actor,tx:Transaction,
  if(!['retainer:request-overage','retainer:approve-overage','retainer:draft-overage','retainer:assign-blocker'].includes(action))return null
  const clientDecision=action==='retainer:approve-overage'
  need(a.session.kind==='native'&&(clientDecision?!!a.clientPortal:finance(a)&&!a.scheduled),'Native finance or the invited client must make this decision',403)
+ if(action==='retainer:assign-blocker')need(a.role==='owner','Only the native owner assigns operational cases',403)
  const periodId=text(input.id,'Retainer period')
  const review=await reviewFor(env,periodId)
  if(clientDecision){
@@ -124,7 +127,7 @@ export async function retainerReviewCommand(env:Bindings,a:Actor,tx:Transaction,
  }
  const period=await get(env,'retainerPeriods',periodId)
  const project=await get(env,'engagements',period.value.engagementId)
- need(project.id===input.engagementId&&period.value.unit==='hours','Choose an hourly period for this project',403)
+ need(project.id===input.engagementId&&project.value.type!=='internal'&&period.value.unit==='hours','Choose an hourly period for this client project',403)
  need(period.revision===input.revision,'Retainer period changed; reload',409)
  tx.observe('retainerPeriods',period);tx.observe('engagements',project)
  if(action==='retainer:assign-blocker')return assignRetainerBlocker(env,a,tx,period,input)
@@ -133,8 +136,10 @@ export async function retainerReviewCommand(env:Bindings,a:Actor,tx:Transaction,
  const reserved=await env.DB.prepare("SELECT packet_id FROM g_billing_sources WHERE kind='retainerPeriods' AND source_id=?").bind(period.id).first<{packet_id:string}>()
  if(reserved&&action==='retainer:draft-overage'){
   const packet=await get(env,'packets',reserved.packet_id)
-  need(review&&packet.value.lines.some((line:Value)=>line.overageApproval?.id===review.id&&line.overageApproval?.revision===input.reviewRevision)&&packet.value.engagementId===project.id,'This period already has a billing packet',409)
+  need(review&&review.revision===input.reviewRevision&&packet.value.lines.some((line:Value)=>line.kind==='retainerPeriods'&&line.sourceId===period.id&&line.overageApproval?.id===review.id&&line.overageApproval?.revision===review.revision)&&packet.value.engagementId===project.id,'This period already has a billing packet',409)
+  tx.observe('retainerOverageReviews',review)
   tx.observe('packets',packet)
+  tx.guard("EXISTS(SELECT 1 FROM g_billing_sources WHERE kind='retainerPeriods' AND source_id=? AND source_revision=? AND packet_id=?)",period.id,period.revision,packet.id)
   return packet
  }
  need(!reserved,'This period already has a billing packet',409)
@@ -144,7 +149,7 @@ export async function retainerReviewCommand(env:Bindings,a:Actor,tx:Transaction,
  need((review?.revision??'')===(input.reviewRevision??''),'Overage review changed; reload',409)
  if(action==='retainer:request-overage'){
   need(input.fingerprint===line.retainerFingerprint,'Overage changed; review the exact amount again',409)
-  const sponsor=(await sponsors(env,project)).find(g=>g.id+'@'+g.revision===input.invitationRef)
+  const sponsor=(await sponsors(env,project)).find(g=>sponsorRef(g)===input.invitationRef)
   need(sponsor,'Select a current project sponsor with review permission',409)
   await exactSponsor(env,tx,project,sponsor)
   const {id,revision,recipientId,recipientVersion}=sponsor
@@ -174,12 +179,12 @@ export async function retainerReviewQueue(env:Bindings,a:Actor,project:Row){
   const statement=balances.find(b=>b.periodId===period.id)!
   const review=reviews.find(r=>r.value.periodId===period.id)
   const work=periodWork(data,period)
-  if(!review&&!work.unallocated.length&&!work.late.length&&!(statement.overage>0)&&!(statement.projectedRemaining<0))return null
+  const exception=cases.find(c=>c.value.source.kind==='retainerPeriods'&&c.value.source.id===period.id&&c.value.status!=='closed')
+  if(!review&&!exception&&!work.unallocated.length&&!work.late.length&&!(statement.overage>0)&&!(statement.projectedRemaining<0))return null
   let blocker=reviewBlocker(data,period,today,work),line:Value|undefined
   if(!blocker&&await scheduleHold(env,period))blocker='The billing schedule holds this overage'
   if(!blocker)try{line=overageLine(data,period).line}catch(error){if(!(error instanceof Fault))throw error;blocker=error.message}
   const packet=packets.find(p=>p.value.status!=='cancelled'&&p.value.lines.some((l:Value)=>l.kind==='retainerPeriods'&&l.sourceId===period.id))
-  const exception=cases.find(c=>c.value.source.kind==='retainerPeriods'&&c.value.source.id===period.id&&c.value.status!=='closed')
   const current=!!line&&sameQuote(review,line,project)&&contacts.some(g=>sponsorIsCurrent(g,review?.value.invitation))
   const status=blocker??(current?(approved(review!)?'Ready to prepare invoice draft':'Awaiting client overage approval'):review?'Client review is stale. Request a new decision.':contacts.length?'Request client overage approval':'Invite a project sponsor with review permission')
   return {period,pending:work.pending,statement,line,review,packet,exception,contacts,current,status,required:await needsOverageReview(env,period)}

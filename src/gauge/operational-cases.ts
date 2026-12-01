@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Actor, Transaction, all, get, fence, finance } from './store'
+import { type Actor, Transaction, all, get, fence } from './store'
 import { type Kind, type Value, type Row, need, text, instant, workDate } from './model'
 import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
 import { reports } from './reports'
@@ -44,17 +44,17 @@ export async function caseForecast(env:Bindings,a:Actor,value:Value,tx?:Transact
  return {projection,economicHash,fingerprint,engagementId:ctx.engagementId,opportunityId:ctx.opportunityId,changed:economicHash!==value.baseline?.economicHash}
 }
 async function event(tx:Transaction,row:Row,type:string,reason:string,details:Value={}){return tx.record('caseEvents',{caseId:row.id,type,reason,...details,by:tx.actor.session.operator.id,at:Date.now()},undefined,undefined,'case:'+type)}
-/** Finance can assign a retainer blocker without gaining the owner case commands. */
+/** The owner can assign the exact billing blocker directly from the retainer queue. */
 export async function assignRetainerBlocker(env:Bindings,a:Actor,tx:Transaction,period:Row,input:Value){
- need(finance(a)&&a.session.kind==='native'&&!a.scheduled,'Native finance authority required',403)
+ owner(a)
  const existing=(await all(env,'operationalCases')).find(r=>r.value.source.kind==='retainerPeriods'&&r.value.source.id===period.id&&r.value.status!=='closed')
  need((existing?.revision??'')===(input.caseRevision??''),'Retainer blocker changed; reload',409)
  if(!existing)tx.guard("NOT EXISTS(SELECT 1 FROM g_operationalCases WHERE json_extract(data,'$.source.kind')='retainerPeriods' AND json_extract(data,'$.source.id')=? AND json_extract(data,'$.status')<>'closed')",period.id)
  const ownerId=await responsible(env,tx,text(input.ownerId,'Responsible person'))
  const nextAction=text(input.nextAction,'Next action'),dueAt=instant(input.dueAt),reason=text(input.reason,'Case decision reason')
  const row=await tx.record('operationalCases',{
-  ...(existing?.value??{type:'billing-exception',title:'Retainer overage · '+period.value.periodStart,source:{kind:'retainerPeriods',id:period.id,revision:period.revision},asOf:workDate(Date.now(),a.timezone),replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}),
-  ownerId,nextAction,dueAt,status:'open',snoozeUntil:null,
+  ...(existing?.value??{type:'billing-exception',title:'Retainer overage · '+period.value.periodStart,asOf:workDate(Date.now(),a.timezone),replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}),
+  source:{kind:'retainerPeriods',id:period.id,revision:period.revision},ownerId,nextAction,dueAt,status:'open',snoozeUntil:null,
  },existing,undefined,tx.action??'retainer:assign-blocker')
  await event(tx,row,existing?'reassigned':'opened',reason,{previousOwnerId:existing?.value.ownerId??null,ownerId,nextAction,dueAt})
  return row

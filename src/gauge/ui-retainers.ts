@@ -1,4 +1,4 @@
-import type { retainerReviewQueue } from './retainer-overage-review'
+import { sponsorRef, type retainerReviewQueue } from './retainer-overage-review'
 import { retainerScheduleSection } from './ui-retainer-schedule'
 import type { Actor } from './store'
 import { finance } from './store'
@@ -58,23 +58,23 @@ export function retainerSection(a:Actor,report:Report,engagementId:string,option
   {label:'Pending projection',line:3,cell:r=>{const b=report.retainerBalances.find(b=>b.periodId===r.id)!;return `Pending ${e(quantity(r.value.unit,b.pending,r.value.currency))}${finance(a)||r.value.unit==='hours'?` · prepared allowance changes ${e(quantity(r.value.unit,b.projectedAdjustments??0,r.value.currency))}`:''} · projected remaining ${e(quantity(r.value.unit,b.projectedRemaining,r.value.currency))} · unallocated ${e(quantity('hours',b.unallocatedSeconds,r.value.currency))} · ${b.provisional?'Provisional; not posted consumption':'No pending stopped work'}${retainerAdjustmentLinks(report,b,finance(a))}`}},
   {label:'Renewal',line:3,cell:r=>`Renewal ${e(r.value.renewalDate??'ends')} · notice ${e(r.value.noticeDate??'none')}`},
  ],r=>{const b=report.retainerBalances.find(b=>b.periodId===r.id)!;return `<a href="/app/engagements?edit=${e(engagementId)}&calculation=${e(encodeURIComponent(`retainer:${r.id}:allowance`))}#report-evidence">Calculation and sources</a>${finance(a)&&b.overageMinor>0&&!options.overageQueue?.some((q:ReviewRow)=>q.period.id===r.id&&q.required)?form('packet:create','Review retainer overage',hidden('engagementId',engagementId)+hidden('sources',`retainerPeriods:${r.id}`)+i('title','Overage packet title',`Retainer overage ${r.value.periodStart}`)+`<p>${e(quantity(r.value.unit,b.overage,r.value.currency))} excess · ${e(money(b.overageMinor,r.value.currency))}. Creates a draft; finance reviews it before approval.</p>`,undefined,'Draft overage packet'):''}<details><summary>FIFO source allocation</summary><ul>${b.allocation.map((x:Value)=>`<li><a href="/app/time?edit=${e(x.sourceId)}">Source time</a> · ${e(quantity(r.value.unit,x.quantity,r.value.currency))} · ${x.allowancePeriodId?e(periods.find(p=>p.id===x.allowancePeriodId)?.value.periodStart??'Earlier allowance'):'Overage'}</li>`).join('')}</ul></details>${b.pendingSources.length?`<details><summary>Provisional pending sources</summary><ul>${b.pendingSources.map((id:string)=>`<li><a href="/app/time?edit=${e(id)}">Pending time</a></li>`).join('')}</ul></details>`:''}`})
- if(finance(a)&&periods.some(p=>p.value.unit==='hours'))body+=overageReviewSection(report,engagementId,options.overageQueue??[])
+ if(finance(a)&&periods.some(p=>p.value.unit==='hours'))body+=overageReviewSection(a,report,engagementId,options.overageQueue??[])
  if(terms.length)body+=`<details><summary>Commercial version history</summary><ul>${terms.map(t=>`<li>${e(t.value.terms.name)} · version ${t.value.number} · ${e(t.value.reason)} · starts ${e(t.value.terms.start)}</li>`).join('')}</ul></details>`
  return body+retainerAllocationForms(report,engagementId)+retainerEvidence(report,engagementId)+'</section>'+retainerScheduleSection(a,report,engagementId,options.today)+retainerCloseSection(a,report,engagementId,options.today)
 }
 
 
 type ReviewRow = Awaited<ReturnType<typeof retainerReviewQueue>>[number]
-function overageReviewSection(report:Report,engagementId:string,queue:ReviewRow[]){
+function overageReviewSection(a:Actor,report:Report,engagementId:string,queue:ReviewRow[]){
  if(!queue.length)return '<section id="retainer-overage-review" class="g-card"><h2>Retainer overage review queue</h2><p>No hourly overages need review.</p></section>'
  const people=report.data.people.filter(p=>!p.value.privacyErased&&!report.data.privacyExits.some(x=>x.value.personId===p.id))
  return `<section id="retainer-overage-review" class="g-card"><h2>Retainer overage review queue</h2>${queue.map(row=>{
   const {period,pending,statement,line,review,packet,exception,contacts,current,status}=row
   const title=report.data.retainers.find(t=>t.id===period.value.retainerId)?.value.terms.name
   const fields=hidden('engagementId',engagementId)+hidden('reviewRevision',review?.revision??'')
-  const request=line&&contacts.length&&!current?form('retainer:request-overage','Request client overage approval',fields+hidden('fingerprint',line.retainerFingerprint)+select('invitationRef','Project sponsor',contacts.map(g=>({id:g.id+'@'+g.revision,revision:g.revision,value:{name:g.contact}}))),period,'Request approval in client portal'):''
+  const request=line&&contacts.length&&!current?form('retainer:request-overage','Request client overage approval',fields+hidden('fingerprint',line.retainerFingerprint)+select('invitationRef','Project sponsor',contacts.map(g=>({id:sponsorRef(g),revision:g.revision,value:{name:g.contact}}))),period,'Request approval in client portal'):''
   const draft=current&&review?.value.approval?decision('retainer:draft-overage','Prepare invoice draft',period,false,'primary',fields):''
-  const assign=people.length?form('retainer:assign-blocker',exception?'Reassign billing blocker':'Assign billing blocker',
+  const assign=a.role==='owner'&&people.length?form('retainer:assign-blocker',exception?'Reassign billing blocker':'Assign billing blocker',
    fields+hidden('caseRevision',exception?.revision??'')+select('ownerId','Responsible person',people,exception?.value.ownerId)+area('nextAction','Next action',exception?.value.nextAction??'')+
    i('dueAt','Due time (ISO with UTC offset)',new Date(exception?.value.dueAt??Date.now()+86400000).toISOString())+i('reason','Assignment reason'),period,exception?'Reassign blocker':'Assign blocker'):''
   const owner=people.find(p=>p.id===exception?.value.ownerId)

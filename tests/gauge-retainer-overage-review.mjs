@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {chromium} from '@playwright/test'
 import {harness} from './gauge-harness.mjs'
+import {restoreInstallation} from './fixtures/installation-portability.mjs'
 
 const h=await harness({currency:'USD',timezone:'UTC',now:'2026-12-02T12:00:00Z'})
 let browser
@@ -24,8 +25,8 @@ try {
  await cmd('budget:approve',budget)
  const task=await cmd('save:tasks',{engagementId:project.id,name:'Support work',remainingSeconds:3600})
  const invite=(contact,engagementId,role='sponsor')=>cmd('client:invite-project',{engagementId,contact:contact+'@example.test',days:30,clientRole:role,reviewEnabled:role==='sponsor'?'yes':'no',reason:'Confirmed portal contact'})
- const invitation=await invite('overage-sponsor',project.id)
- await invite('overage-other',project.id)
+ let invitation=await invite('overage-sponsor',project.id)
+ const otherInvitation=await invite('overage-other',project.id)
  await invite('overage-other',other.id)
  await invite('overage-collaborator',project.id,'collaborator')
  const terms={name:'Hourly support',frequency:'monthly',unit:'hours',allowance:3600,services:['Support'],consumes:'billable',proration:'calendar',start:'2026-11-01',end:null,renewal:'automatic',noticeDays:0,rules:{carryCap:0,carryPeriods:0,deficit:false,overage:'bill',overageRate:30000}}
@@ -56,6 +57,7 @@ try {
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
  const context=await browser.newContext({ignoreHTTPSErrors:true}),page=await context.newPage()
  const open=async(cookie,path)=>{
+  await page.goto('about:blank')
   await context.clearCookies()
   await context.addCookies(cookie.split('; ').map(pair=>{const at=pair.indexOf('=');return {name:pair.slice(0,at),value:pair.slice(at+1),url:h.origin}}))
   assert.equal((await page.goto(h.origin+path)).status(),200)
@@ -65,10 +67,14 @@ try {
  assert.match(await queue.innerText(),/Pending time needs approval/)
  assert.match(await queue.locator(`a[href*="${pending.id}"]`).innerText(),/2026-11-04.*Support.*1 h 0 min.*submitted/)
  assert.equal(await queue.getByRole('button',{name:'Prepare invoice draft'}).count(),0)
+ assert.equal(await queue.getByText('Assign blocker',{exact:true}).count(),0)
  assert.match((await financeDraft('',409)).error,/Pending time needs approval/)
  await cmd('packet:create',{engagementId:project.id,title:'Bypass client decision',sources:[`retainerPeriods:${period.id}`]},finance.cookie,409)
  assert.equal((await sourcePackets()).length,0)
 
+ const caseInput={ownerId:lead.id,nextAction:'Review the submitted support time',dueAt:'2026-12-03T12:00:00Z',reason:'Pending hours affect the commercial total'}
+ await financeCommand('retainer:assign-blocker',caseInput,403)
+ await open(owner,financePath)
  await queue.locator('summary').getByText('Assign blocker',{exact:true}).click()
  const blocker=queue.locator('form').filter({has:page.locator('[name=action][value="retainer:assign-blocker"]')})
  await blocker.getByLabel('Responsible person').selectOption(lead.id)
@@ -84,14 +90,21 @@ try {
  await cmd('case:reassign',{...owned,reason:'No general finance case authority'},finance.cookie,403)
 
  await approve(pending)
- await page.reload()
+ await cmd('client:revoke-project',{...invitation,reason:'Invitation was withdrawn before a review was released'})
+ await cmd('client:configure-role',{...otherInvitation,clientRole:'sponsor',reviewEnabled:'no',reason:'This sponsor has read-only project access'})
+ const ordinary=await cmd('packet:create',{engagementId:project.id,title:'Existing overage billing without a review-capable sponsor',sources:[`retainerPeriods:${period.id}`]},finance.cookie)
+ await cmd('packet:cancel',ordinary,finance.cookie)
+ invitation=await invite('overage-sponsor',project.id)
+ await invite('overage-other',project.id)
+ await open(finance.cookie,financePath)
  const release=async()=>{
-  await queue.getByLabel('Project sponsor').selectOption(invitation.id+'@'+invitation.revision)
+  await queue.getByLabel('Project sponsor').selectOption({label:'overage-sponsor@example.test'})
   await queue.getByRole('button',{name:'Request approval in client portal'}).click()
   await page.waitForURL('**#retainer-overage-review')
   assert.match(await queue.innerText(),/Awaiting client overage approval/)
  }
  await release()
+ assert.deepEqual((await state(workerLogin.cookie)).data.retainerOverageReviews,[])
  let quote=(await clientRead()).overageReviews[0]
  assert.equal(quote.durationSeconds,7200)
  assert.equal(quote.billRateMinor,30000)
@@ -114,10 +127,10 @@ try {
  await approve(latePending)
  assert.equal((await clientRead()).overageReviews[0].status,'stale')
  assert.match((await financeDraft((await reviewState()).revision,409)).error,/request a new client decision/)
- assert.equal((await sourcePackets()).length,0)
+ assert.equal((await sourcePackets()).filter(p=>p.value.status!=='cancelled').length,0)
  const schedule=await cmd('retainer:schedule',{retainerId:retainer.id,basis:'advance',from:'2026-12-01',enabled:true,reason:'Ordinary period scheduling'})
  await cmd('retainer:run',{...schedule,asOf:'2026-12-01'})
- assert.equal((await sourcePackets()).length,0,'The recurring schedule cannot bypass the review')
+ assert.equal((await sourcePackets()).filter(p=>p.value.status!=='cancelled').length,0,'The recurring schedule cannot bypass the review')
  await open(finance.cookie,financePath)
  assert.match(await queue.innerText(),/Client review is stale/)
  await release()
@@ -146,7 +159,7 @@ try {
  await draftForm.getByRole('button',{name:'Prepare invoice draft'}).click()
  await page.waitForURL('**#retainer-overage-review')
  assert.match(await queue.innerText(),/Billing packet draft/)
- const [packet]=await sourcePackets()
+ const [packet]=(await sourcePackets()).filter(p=>p.value.status!=='cancelled')
  assert.equal(packet.value.status,'draft')
  assert.equal(packet.value.lines.length,1)
  assert.equal(packet.value.totalMinor,90000)
@@ -154,14 +167,48 @@ try {
  const retry=await post('/api/gauge/command',submitted,finance.cookie)
  assert.equal(retry.status,200,await retry.clone().text())
  assert.equal((await retry.json()).id,packet.id)
- assert.equal((await financeDraft((await reviewState()).revision)).id,packet.id)
- assert.equal((await sourcePackets()).length,1)
+ const approvalRevision=(await reviewState()).revision
+ for(const replay of await Promise.all([financeDraft(approvalRevision),financeDraft(approvalRevision)]))assert.equal(replay.id,packet.id)
+ assert.equal((await sourcePackets()).filter(p=>p.value.status!=='cancelled').length,1)
  assert.equal((await state()).data.invoices.length,0)
  await cmd('client:revoke-project',{...invitation,reason:'Withdraw portal access'})
  assert.equal((await request(clientApi,sponsor.cookie)).status,403)
  assert.match((await cmd('packet:approve',packet,finance.cookie,409)).error,/invitation changed/)
- assert.equal((await sourcePackets())[0].value.status,'draft')
- console.log('PASS RECOVER-004: finance queue and case assignment, pending-time hold, exact sponsor approval and stale refusal, one USD 900 draft across retries, and revoked approval held')
+ assert.equal((await sourcePackets()).find(p=>p.id===packet.id).value.status,'draft')
+ await cmd('packet:cancel',packet,finance.cookie)
+ await invite('overage-sponsor',project.id)
+ await open(finance.cookie,financePath)
+ await release()
+ assert.equal((await decide((await clientRead()).overageReviews[0])).status,200)
+ const currentRevision=(await reviewState()).revision
+ const competing=await Promise.all([financeDraft(currentRevision),financeDraft(currentRevision)])
+ assert.equal(competing[0].id,competing[1].id,'Concurrent requests reserve one exact draft')
+ const approvedPacket=await cmd('packet:approve',competing[0],finance.cookie)
+ const frozen=(await sourcePackets()).find(p=>p.id===approvedPacket.id)
+ assert.equal(frozen.value.totalMinor,90000)
+ const review=await reviewState()
+ const history=async db=>(await db.prepare("SELECT revision,data FROM g_history WHERE kind='retainerOverageReviews' AND record_id=? ORDER BY revision").bind(review.id).all()).results
+ const historyBefore=await history(h.db)
+ assert(historyBefore.length>=4,'Prior requests and approvals are retained')
+
+ // A later client merge must not repurpose the original company's consent.
+ await cmd('client:merge',{survivorId:otherClient.id,survivorRevision:otherClient.revision,duplicateId:client.id,duplicateRevision:client.revision,reason:'Consolidate client workspace'})
+ const issue={...approvedPacket,issueDate:'2026-12-02',dueDate:'2027-01-01',billTo:'Separate client',remitTo:'Agency',reference:'November support'}
+ assert.match((await cmd('invoice:issue',issue,finance.cookie,409)).error,/approved retainer overage belongs to a different client/)
+ assert.equal((await state()).data.invoices.length,0)
+ assert.equal((await request(clientApi,sponsor.cookie)).status,403)
+ assert.deepEqual((await clientRead(otherSponsor.cookie,`/api/gauge/client-projects/${other.id}`)).overageReviews,[])
+
+ await restoreInstallation(h,async restored=>{
+  const restoredState=await restored.state()
+  assert.deepEqual(restoredState.data.retainerOverageReviews.find(r=>r.id===review.id),review)
+  assert.deepEqual(restoredState.data.packets.find(p=>p.id===frozen.id),frozen)
+  assert.deepEqual(restoredState.data.operationalCases.find(c=>c.id===owned.id),owned)
+  assert.deepEqual(await history(restored.db),historyBefore)
+  assert.equal((await restored.db.prepare('SELECT count(*) AS n FROM g_client_portal_authority').first()).n,0)
+  assert.notEqual((await restored.request(clientApi,sponsor.cookie)).status,200)
+ })
+ console.log('PASS RECOVER-004: exact scoped sponsor approval, pending and stale holds, owner case assignment, one USD 900 draft across concurrent retries, client-merge refusal and complete restore')
 } finally {
  await browser?.close()
  await h.dispose()

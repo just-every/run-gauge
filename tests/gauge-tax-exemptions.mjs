@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import {chromium} from '@playwright/test'
 import {harness} from './gauge-harness.mjs'
+import {pdfLines} from './fixtures/report-downloads.mjs'
 
 const timezone = 'America/New_York'
 const h = await harness({currency: 'USD', timezone})
 let browser
 try {
- const {cmd, owner, request, state} = h
+ const {cmd, request, state} = h
  const person = await cmd('save:people', {name: 'Certificate reviewer', timezone})
  const finance = await h.invite('exemption-finance')
  const staff = await h.invite('exemption-staff')
@@ -51,8 +52,9 @@ try {
  const reviewed = (await state(finance.cookie)).data.clients.find(row => row.id === client.id)
  assert.equal(reviewed.value.salesTaxExemption.reviewedBy, finance.id)
  assert.equal((await state(staff.cookie)).data.clients.find(row => row.id === client.id).value.salesTaxExemption, undefined)
+ const reviewedOther = await cmd('client:exemption-review', {...otherClient, ...certificate, reference: 'OTHER-CLIENT'}, finance.cookie)
  await cmd('client:exemption-review', reviewInput, finance.cookie, 409)
- assert.match((await cmd('invoice:issue', issueInput(packet, '2026-10-15', otherClient.revision), finance.cookie, 409)).error, /client changed/)
+ assert.match((await cmd('invoice:issue', issueInput(packet, '2026-10-15', reviewedOther.revision), finance.cookie, 409)).error, /client changed/)
  assert.match((await cmd('invoice:issue', issueInput(packet, '2026-09-30', reviewed.revision), finance.cookie, 409)).error, /not yet valid/)
 
  await page.goto(h.origin + '/app/billing')
@@ -77,8 +79,10 @@ try {
  const originalDocument = await (await download('json')).json()
  const originalPdf = Buffer.from(await (await download('pdf')).arrayBuffer())
  assert.deepEqual(originalDocument.document.taxExemption, certificate)
+ assert.match((await pdfLines(originalPdf)).join(''), /CERT-NY-42 · New York · valid 2026-10-01 through 2026-10-15/)
  assert.equal(originalDocument.document.totalMinor, 12500)
  assert.equal(original.value.taxBasis, 'pre-tax')
+ assert.equal((await request(path + '?format=json', staff.cookie)).status, 403)
  await page.goto(h.origin + path)
  assert.match(await page.locator('#invoice-document').innerText(), /CERT-NY-42 · New York · valid 2026-10-01 through 2026-10-15/)
  await page.setViewportSize({width: 1440, height: 1000})
@@ -94,6 +98,9 @@ try {
  const replacement = await cmd('client:exemption-review', {...edited, ...certificate, reference: 'CERT-NJ-99', jurisdiction: 'New Jersey', validThrough: '2026-12-31'}, finance.cookie)
  assert.match((await cmd('invoice:issue', issueInput(laterPacket, '2026-10-16', reviewed.revision), finance.cookie, 409)).error, /client changed/)
  const credit = await cmd('invoice:credit', {id: original.id, revision: original.revision, date: '2026-10-20', line: 0, amountMinor: 2500, reason: 'Partial refund'}, finance.cookie)
+ const staffHistory = await (await request(`/api/gauge/history/clients/${client.id}`, staff.cookie)).json()
+ assert(staffHistory.history.some(row => row.revision === reviewed.revision))
+ assert(staffHistory.history.every(row => row.value.salesTaxExemption === undefined))
  const credited = (await state()).data.invoiceCorrections.find(row => row.id === credit.id)
  assert.equal(credited.value.status, 'issued')
  assert.equal(credited.value.invoiceRevision, original.revision)
@@ -102,18 +109,48 @@ try {
  assert.match(await page.locator(`#correction-${credit.id}`).innerText(), /CERT-NY-42 · New York · valid 2026-10-01 through 2026-10-15/)
 
  const second = await cmd('invoice:issue', issueInput(laterPacket, '2026-10-16', replacement.revision), finance.cookie)
- const voided = await cmd('invoice:void', {...second, date: '2027-01-01', reissue: [{line: 0, amountMinor: 12500}], reason: 'Correct the invoice date'}, finance.cookie)
+ const voidInput = {date: '2026-10-21', reissue: [{line: 0, amountMinor: 12500}], reason: 'Correct the invoice date'}
+ const expiredReissue = await cmd('invoice:void', {...second, ...voidInput, date: '2027-01-01', exemptionClientRevision: replacement.revision}, finance.cookie, 409)
+ assert.match(expiredReissue.error, /has expired/)
+ await cmd('client:exemption-review', {...replacement, clearExemption: true}, finance.cookie)
+ const voided = await cmd('invoice:void', {...second, ...voidInput}, finance.cookie)
  const afterVoid = (await state()).data
  const voidRecord = afterVoid.invoiceCorrections.find(row => row.id === voided.id)
  assert.equal(voidRecord.value.taxExemption.reference, 'CERT-NJ-99')
  const reissue = afterVoid.invoices.find(row => row.id === voidRecord.value.reissueInvoiceId)
- assert.equal(reissue.value.document.taxExemption, undefined, 'A new reissue cannot use an expired certificate')
+ assert.equal(reissue.value.document.taxExemption, undefined, 'A new invoice cannot inherit a cleared review')
 
- await cmd('client:exemption-review', {...replacement, clearExemption: true}, finance.cookie)
+ const currentClient = afterVoid.clients.find(row => row.id === client.id)
+ const newCertificate = {...certificate, reference: 'CERT-NJ-100', jurisdiction: 'New Jersey', validThrough: '2026-12-31'}
+ const newReview = await cmd('client:exemption-review', {...currentClient, ...newCertificate}, finance.cookie)
+ await page.goto(h.origin + '/app/billing')
+ const voidCard = page.locator(`#invoice-${reissue.id} details`).filter({has: page.getByText('Void and reissue', {exact: true})}).first()
+ await voidCard.locator('summary').click()
+ await voidCard.getByLabel('Void and reissue date').fill('2026-10-22')
+ const exemptionChoice = voidCard.getByLabel('Apply reviewed sales-tax exemption')
+ assert.equal(await exemptionChoice.isChecked(), false)
+ await exemptionChoice.check()
+ await voidCard.getByLabel('Reason', {exact: true}).fill('Apply the current exemption on reissue')
+ await voidCard.getByRole('button', {name: 'Void and reissue', exact: true}).click()
+ await page.waitForURL('**/app/billing?saved=1')
+ const reissuedWithReview = (await state()).data.invoices.find(row => row.value.reissueOf === reissue.id)
+ assert.deepEqual(reissuedWithReview.value.document.taxExemption, newCertificate)
+
+ await cmd('approval:limit', {reviewAboveMinor: 1000, reason: 'Review reissue write-downs'})
+ const pending = await cmd('invoice:void', {...reissuedWithReview, ...voidInput, date: '2026-10-23', reissue: [{line: 0, amountMinor: 10000}], exemptionClientRevision: newReview.revision}, finance.cookie)
+ const pendingRow = (await state()).data.invoiceCorrections.find(row => row.id === pending.id)
+ assert.equal(pendingRow.value.status, 'pending')
+ assert.deepEqual(pendingRow.value.reissueTaxExemption, newCertificate)
+ await cmd('client:exemption-review', {...newReview, clearExemption: true}, finance.cookie)
+ assert.match((await cmd('invoice:correction-approve', pending, h.owner, 409)).error, /client changed/)
+ const afterStaleApproval = (await state()).data
+ assert.equal(afterStaleApproval.invoiceCorrections.find(row => row.id === pending.id).value.status, 'pending')
+ assert(!afterStaleApproval.invoices.some(row => row.value.reissueOf === reissuedWithReview.id))
+
  assert.deepEqual((await state()).data.invoices.find(row => row.id === original.id), original)
  assert.deepEqual(await (await download('json')).json(), originalDocument)
  assert.deepEqual(Buffer.from(await (await download('pdf')).arrayBuffer()), originalPdf)
- console.log('PASS INVOICE-005 finance review, exact client scope, valid issue, expired and stale refusals, immutable invoice and linked credit evidence')
+ console.log('PASS INVOICE-005 finance review, exact client scope, expired and stale refusals, immutable invoice and credit evidence, and distinct reissue review')
 } finally {
  await browser?.close()
  await h.dispose()

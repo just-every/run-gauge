@@ -174,16 +174,20 @@ export async function prepareCurrentPortability(h,{importJob}) {
  invoiceExpense=await cmd('expense:approve',await cmd('expense:submit',invoiceExpense))
  const invoicePacket=await cmd('packet:approve',await cmd('packet:create',{engagementId:invoiceProject.id,title:'Portable invoice packet',sources:[`expenses:${invoiceExpense.id}`]}))
  const invoiceClient=(await state()).data.clients.find(r=>r.id===engagement.value.clientId)
+ const certificate={reference:'Portable certificate',jurisdiction:'New York',validFrom:'2026-10-01',validThrough:'2026-10-31'}
+ const reviewedClient=await cmd('client:exemption-review',{...invoiceClient,...certificate})
  const invoiceDue=new Date(Date.parse('2026-10-11')+(invoiceClient.value.paymentTermsDays??30)*86400000).toISOString().slice(0,10)
  await cmd('invoice:settings',{clientId:invoiceClient.id,timeMode:'entry',expenseMode:'itemized',attachDetail:true,footer:'Portable remittance details',additionalDetails:'<p>Portable invoice details</p>',reason:'Portable document defaults'})
  await cmd('invoice:issue',{...portablePartial,issueDate:'2026-10-11',dueDate:invoiceDue,billTo:invoiceClient.value.name,remitTo:'Portable agency account',reference:invoiceClient.value.poRequired?invoiceClient.value.poNumbers[0]:'Portable partial invoice'})
- const portableInvoice=await cmd('invoice:issue',{...invoicePacket,issueDate:'2026-10-11',dueDate:invoiceDue,billTo:invoiceClient.value.name,remitTo:'Portable agency account',reference:invoiceClient.value.poRequired?invoiceClient.value.poNumbers[0]:'Portable October invoice'})
+ const portableInvoice=await cmd('invoice:issue',{...invoicePacket,issueDate:'2026-10-11',dueDate:invoiceDue,billTo:invoiceClient.value.name,remitTo:'Portable agency account',reference:invoiceClient.value.poRequired?invoiceClient.value.poNumbers[0]:'Portable October invoice',exemptionClientRevision:reviewedClient.revision})
  const invoiceRecipient=await h.invite('synthetic-gauge-5303'),portableInvoiceAccess=await cmd('invoice:release',{...portableInvoice,contact:'synthetic-gauge-5303@example.test',days:7,reason:'Portable exact document authorization'})
  assert.equal((await request('/app/client-invoices/'+portableInvoiceAccess.id,invoiceRecipient.cookie)).status,200)
  await cmd('invoice:promise',{...portableInvoice,date:'2026-11-20',amountMinor:1500,reference:'Portable payment promise'})
  await cmd('payment:record',{...portableInvoice,date:'2026-10-12',amountMinor:1000,reference:'Portable bank receipt'})
- // INVOICE-004 credit notes travel with their invoice through BASE-002.
- await cmd('invoice:credit',{...portableInvoice,type:'discount',line:0,amountMinor:500,date:'2026-10-13',reason:'Portable agreed discount'})
+ // INVOICE-004 and INVOICE-005 retain the credit and issued evidence after client review changes.
+ const portableCredit=await cmd('invoice:credit',{...portableInvoice,type:'discount',line:0,amountMinor:500,date:'2026-10-13',reason:'Portable agreed discount'})
+ const renewedCertificate={...certificate,reference:'Renewed portable certificate',validFrom:'2026-11-01',validThrough:'2026-12-31'}
+ await cmd('client:exemption-review',{...reviewedClient,...renewedCertificate})
  // INVOICE-002 / BASE-002: percentage schedule, approvals and its exact invoice source travel whole.
  const fixedProject=await cmd('save:engagements',{name:'Portable percentage billing',clientId:engagement.value.clientId,leadId:engagement.value.leadId,members:[],scope:'Portable deposit and progress',timezone:zone})
  const fixedTerms=await cmd('budget:approve',await cmd('save:budgets',{engagementId:fixedProject.id,mode:'fixed',amountMinor:100000,effortSeconds:3600,roundingSeconds:60,reason:'Portable fixed terms'}))
@@ -407,6 +411,14 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.equal(restoredLearning.value.adoption.offered,false,'Restored comparison evidence grants no adoption or execution authority')
    await restored.cmd('learning:adopt',{id:portableLearning.id,revision:portableLearning.revision},restored.owner,409)
    const restoredEstimates=await restored.state(),restoredAttestation=restoredEstimates.data.estimateApprovals.find(r=>r.id===portableApproval.id).value
+   const restoredClient=restoredEstimates.data.clients.find(r=>r.id===invoiceClient.id)
+   const originalReview=before.data.clients.find(r=>r.id===invoiceClient.id).value.salesTaxExemption
+   assert.equal(originalReview.reference,renewedCertificate.reference)
+   assert.deepEqual(restoredClient.value.salesTaxExemption,originalReview)
+   const restoredInvoice=restoredEstimates.data.invoices.find(r=>r.id===portableInvoice.id)
+   const restoredCredit=restoredEstimates.data.invoiceCorrections.find(r=>r.id===portableCredit.id)
+   assert.deepEqual(restoredInvoice.value.document.taxExemption,certificate)
+   assert.deepEqual(restoredCredit.value.taxExemption,certificate)
    for(const key of ['acceptorName','acceptorContact','acceptanceDate','channel','evidenceRef','notice'])assert.equal(restoredAttestation[key],savedAttestation[key],'Restore keeps the structured acceptance field '+key)
    assert.equal(restoredEstimates.data.estimateApprovals.find(r=>r.id===withdrawnApproval.id).value.status,'withdrawn')
    const restoredWithdrawalHistory=await(await restored.request(`/api/gauge/history/estimateApprovals/${withdrawnApproval.id}`,restored.owner)).json()

@@ -4,7 +4,7 @@ import { invoicePdf } from './invoice-pdf'
 import type { Bindings } from '../auth.server'
 import { type Row, type Value, decode, need, text, date, integer, sum, uuid } from './model'
 import { type Actor, type Transaction, authority, finance, fence, get } from './store'
-import { activeClient, exemptionApplies } from './clients'
+import { activeClient, invoiceExemption } from './clients'
 import { assertIndependentReview, needsIndependentReview, observedApprovalPolicy } from './approval-policy'
 import { plusDays, reserveNumber } from './invoices'
 
@@ -46,8 +46,7 @@ async function issueVoid(env: Bindings, a: Actor, tx: Transaction, invoice: Row,
  const lines = (value.reissueLines as Value[]).filter(l => l.amountMinor > 0).map(l => ({ ...structuredClone(v.lines[l.index]), amountMinor: l.amountMinor, originalAmountMinor: v.lines[l.index].amountMinor }))
  const engagement=await get(env,'engagements',v.engagementId);tx.observe('engagements',engagement)
  const packet={...v.packetSnapshot,value:{...v.packetSnapshot.value,totalMinor:value.reissueTotalMinor}}
- const originalExemption = value.taxExemption
- const taxExemption = originalExemption && exemptionApplies(originalExemption, value.date) ? originalExemption : undefined
+ const taxExemption = invoiceExemption(client, value.reissueExemptionClientRevision, value.date)
  const document=await presentationDocument(env,tx,packet,client,engagement,lines,v.document?.settings??{},taxExemption)
  const number=await reserveNumber(env,tx,'g_invoice_sequence','INV'),header={number,issueDate:value.date,dueDate:plusDays(value.date,terms),billTo:v.billTo,remitTo:v.remitTo,reference:v.reference}
  const pdf=await invoicePdf(document,header),detailPdf=document.settings.attachDetail?await invoicePdf(document,header,true):null
@@ -106,7 +105,14 @@ export async function invoiceCorrectionCommand(env: Bindings, a: Actor, tx: Tran
   for (const l of reissue) { need(l.index < v.lines.length && !seen.has(l.index), 'Choose each invoice line once'); seen.add(l.index); need(l.amountMinor <= v.lines[l.index].amountMinor, 'A reissued line cannot exceed its original amount; issue new work through a new packet') }
   const reissueLines = v.lines.map((line: Value, index: number) => describe(line, index, reissue.find(l => l.index === index)?.amountMinor ?? 0))
   const reissueTotalMinor = sum(reissueLines.map((l: Value) => l.amountMinor)), reviewMinor = v.totalMinor - reissueTotalMinor
-  const value = { ...base, type: 'void', amountMinor: v.totalMinor, reissueLines, reissueTotalMinor, writtenDownMinor: reviewMinor, reviewMinor }
+  const value: Value = { ...base, type: 'void', amountMinor: v.totalMinor, reissueLines, reissueTotalMinor, writtenDownMinor: reviewMinor, reviewMinor }
+  if (input.exemptionClientRevision !== undefined) {
+   need(reissueTotalMinor > 0, 'Choose a sales-tax exemption only when reissuing a balance')
+   const client = await activeClient(env, v.clientId)
+   tx.observe('clients', client)
+   value.reissueTaxExemption = invoiceExemption(client, input.exemptionClientRevision, on)
+   value.reissueExemptionClientRevision = client.revision
+  }
   if (needsIndependentReview(policy, { amountMinor: reviewMinor, currency: v.currency })) return tx.record('invoiceCorrections', { ...value, status: 'pending' }, undefined, undefined, action)
   return issueVoid(env, a, tx, invoice, value)
  }

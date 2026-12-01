@@ -570,7 +570,7 @@
       "executable": false
     },
     "docs/upgrading-an-adapted-copy.md": {
-      "sha256": "534be178af7ce0af81710183fc4d42559cb7feb53f5fcdc1b5d6f919b9ae01e7",
+      "sha256": "65ba33b6af362d8e9298c2cfa94de92c872eb9785c20829ac4b3d6aeb853dd13",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -1098,7 +1098,7 @@
       "executable": false
     },
     "public/gauge-shell.css": {
-      "sha256": "26c380e6dd4d3078b0111db3e486fd9ff3e81f93f5b27a61a2d8d7cc80608085",
+      "sha256": "638407faaca429c82a0e20c483102b40ad9911c7c9f4112d4d98d03d91afe29b",
       "executable": false
     },
     "public/gauge.css": {
@@ -1254,7 +1254,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "664ae5ee84a1d43a5c1b2ad1a8fe63b1e89300d5033d6eeb8e25feb11bb3d366",
+      "sha256": "46d268f08def59faab55404cc9e3f729224eabac256fb9af82e716ecee1caf1d",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -2450,7 +2450,7 @@
       "executable": false
     },
     "src/gauge/ui-client-delivery.ts": {
-      "sha256": "fb423c579e799e2648c1a0786ffa6df69ed173d74f7d2c0840e63c43bd015013",
+      "sha256": "cac7d422b79bc8ca9d1628b3f7b0ab69c68efe5f3cb5e558ef34656887b04eb5",
       "executable": false
     },
     "src/gauge/ui-clients.ts": {
@@ -4918,7 +4918,7 @@
       "executable": false
     },
     "tests/gauge-schedule.mjs": {
-      "sha256": "aac3867e34529fcbb21bb0ac9d533fa10b70fcf356d3a1c57364c492fa273986",
+      "sha256": "8687c369a7a2fd468fbacd1d51d77a623cbbb31406b64fdbcf04391090f7a812",
       "executable": false
     },
     "tests/gauge-scoro.mjs": {

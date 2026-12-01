@@ -33,21 +33,22 @@ and a private copy of any configuration you need to reconstruct the installation
    applied SQL migrations. Resolve an application-code conflict against both
    sides and rerun the affected business journey.
 4. Reconcile package pins and the package lockfile before `rer install`.
-   Regenerate a conflicting `sources.lock.json` after resolving source files.
-   Build it from the merged tree instead of combining hashes by hand.
+   Stage the resolved source files, then regenerate `sources.lock.json`
+   from the merged working tree.
 
    ```sh
    rer install
    rer run source:lock
    rer run source:check
+   git add sources.lock.json
    rer verify
    ```
 
 5. Start development in the **same rehearsal checkout** to run pending local
    migrations against the restored data. Check the existing records and history,
    customer presentation, a staff sign-in and forbidden actions, a report
-   download and an attachment. Stop the app, stage the resolved files and the
-   regenerated lock, and commit the tested merge. Record that commit and the
+   download and an attachment. Stop the app and commit the tested merge.
+   Record that commit and the
    seed release. Repeat the backup with writes paused immediately before
    updating the working installation.
 

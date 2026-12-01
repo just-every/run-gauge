@@ -64,6 +64,19 @@ Set `RER_NODE_AUTO=0` to disable automatic selection. If selection is disabled
 or acquisition fails, the command reports the required runtime and repair
 action. Resolve that runtime requirement, then repeat the same `rer` verb.
 Help, check, describe, doctor and stop do not select or acquire Node.
+
+If automatic tool downloads fail but the npm registry is reachable, run
+the same command with the checkout's pinned Node, pnpm and RER on PATH.
+From the checkout root, the following starts development:
+
+```sh
+npm exec --yes \
+  --package="node@$(node -p 'require("./package.json").engines.node')" \
+  --package="$(node -p 'require("./package.json").packageManager')" \
+  --package="@runeditrun/rer@$(node -p 'require("./package.json").devDependencies["@runeditrun/rer"]')" \
+  -- rer dev
+```
+
 A runtime that has just verified also drops its stale `.quarantine-` copies and
 Node's unused `include/` headers, which saves about 250 MB per Node release;
 `rer doctor` lists what it could not remove. `rer doctor` also warns, without failing,
@@ -97,15 +110,20 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+`~/.rer/jobs` when its job slots are full or available memory is at or below
+the configured floor. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). A fresh `rer dev`
+can queue while it installs dependencies or sets up the checkout. Once those
+steps complete, the server uses its own capacity checks.
+
+In headless Linux containers, use an init process that reaps exited children.
+A container that leaves those children as zombies can stall setup's temporary
+server shutdown after the owner is claimed. Run the launch under a child
+subreaper if the container's init cannot be changed.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those

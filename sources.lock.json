@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "14cfcc3b8a47fa9fe0e9a251dd8d8a3c2f6fe6c9904a02dfdbe135c19d701bd0",
+      "sha256": "e63b98646cdff537076faa8dd09b60eeb7a47d0ede054cd3d3cb435fa625d136",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -1095,7 +1095,7 @@
       "executable": false
     },
     "public/gauge.css": {
-      "sha256": "16af0c207e727581b1d83ea46d9f85886588f983d68d330770c317a3f5e327a9",
+      "sha256": "38f3c172b5b436c9027a109da4a183e6b3ea2a2f5c5f00f285bce8fcbf3213c1",
       "executable": false
     },
     "public/move-in.html": {
@@ -1863,7 +1863,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "e98634d36dc635f7bb8f75b952429bd2429c01b692581df46f298e02d849cecb",
+      "sha256": "c7a8e9f7a9e57d192872d0af66395fb54aaa635b954f5953fd39364130d07165",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -1963,7 +1963,7 @@
       "executable": false
     },
     "src/gauge/milestone-delivery.ts": {
-      "sha256": "65bf6f4e69535d62e7476e1a0ee084c3870676757ea01718c2d87ea5c64b128b",
+      "sha256": "beb5d2702d8d46187bd32acf62ca47c2fee8c27349034e053f88ddadee822f28",
       "executable": false
     },
     "src/gauge/milestone-review.ts": {
@@ -2439,7 +2439,7 @@
       "executable": false
     },
     "src/gauge/ui-client-delivery.ts": {
-      "sha256": "565d75d3d2b906754307ce3880238eff57ab5cc04e62bf094c99d55641f59195",
+      "sha256": "73f18910e433064477dadb08c1efa441042d6bde906e4691ef1ba0df3e813d36",
       "executable": false
     },
     "src/gauge/ui-clients.ts": {
@@ -4795,7 +4795,7 @@
       "executable": false
     },
     "tests/gauge-milestone-delivery.mjs": {
-      "sha256": "9f1e085540c929667cec7e9e260d4845c7ac7b435f1cf5407e368578340fc63e",
+      "sha256": "b12d0b8f7958f0a4c41945216eaa0a6d64e85f872e8808b76980073a064ac186",
       "executable": false
     },
     "tests/gauge-pipeline.mjs": {

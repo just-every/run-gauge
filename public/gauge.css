@@ -279,18 +279,7 @@
 .g-proof-revision { margin-block: 1rem; overflow-wrap: anywhere; }
 .g-proof-image { position: relative; display: inline-block; max-width: 100%; margin-block-start: .75rem; }
 .g-proof-image img { display: block; max-width: 100%; max-height: 36rem; width: auto; height: auto; }
-.g-proof-region { display: none; }
-@supports (left: calc(attr(data-x type(<number>), 0) * 1%)) {
-  .g-proof-region {
-    display: block;
-    position: absolute;
-    left: calc(attr(data-x type(<number>), 0) * 1%);
-    top: calc(attr(data-y type(<number>), 0) * 1%);
-    width: calc(attr(data-width type(<number>), 0) * 1%);
-    height: calc(attr(data-height type(<number>), 0) * 1%);
-    outline: 2px solid white;
-    box-shadow: 0 0 0 4px #152339;
-    pointer-events: none;
-  }
-  .g-proof-region span { position: absolute; inset: 0 auto auto 0; padding: 0 .25rem; background: #152339; color: white; font-size: .75rem; }
-}
+.g-proof-regions { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.g-proof-region-outline { fill: none; stroke: #152339; stroke-width: 5px; }
+.g-proof-region { fill: none; stroke: white; stroke-width: 2px; }
+.g-proof-regions text { fill: white; stroke: #152339; stroke-width: .8px; paint-order: stroke; font-size: 4px; }

@@ -56,12 +56,15 @@ export async function projectProofSection(env:Bindings,a:Actor,project:Row){
  const proofs=new Map((await proofRows(env,project.id)).map(row=>[row.id,row]))
  const articles=records.results.map(decode).map(milestone=>{
   const proof=proofs.get(milestone.id),released=proof&&releasedProof(proof,current)
-  const basis=hidden('engagementId',project.id)+hidden('milestoneId',milestone.id)+hidden('milestoneRevision',milestone.revision)+hidden('revision',proof?.revision)
+  const basis=hidden('engagementId',project.id)+hidden('projectRevision',current.revision)+hidden('milestoneId',milestone.id)+hidden('milestoneRevision',milestone.revision)+hidden('revision',proof?.revision)
   const upload=form('proof:upload','Upload image revision',basis+`<label class="g-field"><span>PNG or JPEG image (up to 512 KiB)</span><input name="file" type="file" accept="image/png,image/jpeg" required></label>`,undefined,'Upload revision','g-bare')
   const images=(proof?.value.images??[]).slice().reverse().map(image=>{
    const href=proofFile(milestone.id,image.id),selected=basis+hidden('imageId',image.id)
    const annotations=proof?.value.annotations.filter(annotation=>annotation.imageId===image.id)??[]
-   const regions=annotations.map(({region},index)=>`<span class="g-proof-region" aria-hidden="true" data-x="${e(region.x)}" data-y="${e(region.y)}" data-width="${e(region.width)}" data-height="${e(region.height)}"><span>${index+1}</span></span>`).join('')
+   const regions=annotations.length?`<svg class="g-proof-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${annotations.map(({region:{x,y,width,height}},index)=>{
+    const rectangle=`x="${e(x)}" y="${e(y)}" width="${e(width)}" height="${e(height)}" vector-effect="non-scaling-stroke"`
+    return `<rect class="g-proof-region-outline" ${rectangle}/><rect class="g-proof-region" ${rectangle}/><text x="${Math.min(x+1,92)}" y="${Math.min(y+1,94)}" dominant-baseline="hanging">${index+1}</text>`
+   }).join('')}</svg>`:''
    const notes=annotations.map(({region,note})=>`<li>${e(note)} <small>· Left ${e(region.x)}%, top ${e(region.y)}%, width ${e(region.width)}%, height ${e(region.height)}%</small></li>`).join('')
    const annotate=form('proof:annotate','Add a region annotation',selected+`<p class="g-field--wide">Measure from the top-left corner as percentages of the image.</p>`+percent('x','Left',0,99)+percent('y','Top',0,99)+percent('width','Width',1,100)+percent('height','Height',1,100)+area('note','Annotation'),undefined,'Save annotation','g-bare')
    const publish=proofPublisher(a,current)&&current.value.clientId&&released?.id!==image.id

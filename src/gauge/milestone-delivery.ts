@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { JpegEmbedder } from 'pdf-lib'
 import { type Value, type Row, decode, integer, need, text, date, uuid, workDate } from './model'
 import { type Actor, type Transaction, access, get, finance } from './store'
 
@@ -105,11 +106,26 @@ export async function proofRows(env:Bindings,engagementId:string):Promise<ProofR
 
 export function releasedProof(row:ProofRow,project:Row){
  const release=row.value.release
- return release?.clientId===project.value.clientId?row.value.images.find(image=>image.id===release?.imageId):undefined
+ return release&&release.clientId===project.value.clientId?row.value.images.find(image=>image.id===release.imageId):undefined
+}
+
+async function proofMediaType(bytes:Uint8Array):Promise<ProofImage['mediaType']|null>{
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+ const pngSignature=[137,80,78,71,13,10,26,10]
+ if(bytes.length>=45&&pngSignature.every((byte,index)=>bytes[index]===byte)&&
+  view.getUint32(8)===13&&view.getUint32(12)===0x49484452&& // IHDR
+  view.getUint32(16)>0&&view.getUint32(20)>0&&
+  view.getUint32(bytes.length-12)===0&&view.getUint32(bytes.length-8)===0x49454e44) return 'image/png' // IEND
+ if(bytes.length<4||view.getUint16(0)!==0xffd8||view.getUint16(bytes.length-2)!==0xffd9)return null
+ try{
+  const jpeg=await JpegEmbedder.for(bytes)
+  return jpeg.width>0&&jpeg.height>0?'image/jpeg':null
+ }catch{return null}
 }
 
 export async function proofCommand(tx:Transaction,{milestone,project}:ProofSource,action:string,input:Value){
  const {env,actor:a}=tx
+ need(project.revision===input.projectRevision,'Project changed; reload before saving',409)
  need(milestone.revision===input.milestoneRevision,'Milestone changed; reload before saving',409)
  tx.observe('milestones',milestone)
  tx.observe('engagements',project)
@@ -124,10 +140,9 @@ export async function proofCommand(tx:Transaction,{milestone,project}:ProofSourc
   need(file instanceof File&&file.size>0,'Choose an image')
   need(file.size<=proofImageLimit,'Use an image up to 512 KiB',413)
   const bytes=new Uint8Array(await file.arrayBuffer())
-  const png=[137,80,78,71,13,10,26,10].every((byte,index)=>bytes[index]===byte)
-  const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255
-  need(png||jpeg,'Upload a PNG or JPEG image')
-  const image:ProofImage={id:uuid(),number:proof.images.length+1,name:text(file.name,'Filename',200),mediaType:png?'image/png':'image/jpeg',...attribution}
+  const mediaType=await proofMediaType(bytes)
+  need(mediaType,'Upload a PNG or JPEG image')
+  const image:ProofImage={id:uuid(),number:proof.images.length+1,name:text(file.name,'Filename',200),mediaType,...attribution}
   proof.images.push(image)
   const row=await tx.record('deliverableProofs',proof,previous,milestone.id,action)
   tx.sql('INSERT INTO g_deliverable_proof_images(id,proof_id,bytes) VALUES(?,?,?)',image.id,row.id,bytes)

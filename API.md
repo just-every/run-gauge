@@ -333,7 +333,7 @@ Native finance/owner sessions use `POST /api/gauge/command`; leads, staff, agent
 
 ## Versioned deliverable proofing (DELIVERY-004)
 
-On an engagement, assigned project members and native finance can upload and annotate milestone images. Each proof command takes a unique `key`, the `engagementId`, `milestoneId` and `milestoneRevision`, and the current proof record `revision`. For the first upload, pass a blank revision. The proof record is keyed by milestone ID and appears in authorized state and history as `deliverableProofs`.
+On an engagement, assigned project members and native finance can upload and annotate milestone images. Each proof command takes a unique `key`, the `engagementId` and its `projectRevision`, the `milestoneId` and its `milestoneRevision`, and the current proof record `revision`. For the first upload, pass a blank proof revision. The proof record is keyed by milestone ID and appears in authorized state and history as `deliverableProofs`.
 
 - `proof:upload` takes a multipart `file` (PNG or JPEG, up to 512 KiB) at `/api/gauge/command`. Each upload appends a new numbered revision with immutable bytes.
 - `proof:annotate` takes an `imageId`, `note`, and `x`, `y`, `width` and `height` as integer percentages. Coordinates start at the top-left corner and the rectangle must fit inside the image. Annotations remain within the project team and stay on the selected revision.

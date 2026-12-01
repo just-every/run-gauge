@@ -22,7 +22,7 @@ import { escape as e } from './ui-forms'
 import { hours, money, when, chip } from './ui-format'
 import { type Report, describeSource } from './ui-describe'
 import { tabLabels, rail, topBar } from './ui-shell'
-import { agentNotice, analystPanel, feasibilityPanel, outcomePanel } from './ui-recovery'
+import { agentNotice, analystPanel, feasibilityPanel, outcomePanel, staffingConfirmationPanel } from './ui-recovery'
 import { operations } from './ui-operations'
 import { reviewSection } from './ui-review'
 import { engagementsSection } from './ui-engagements'
@@ -61,6 +61,7 @@ export async function appPage(env:Bindings,a:Actor,section:string,options:Value=
  need(tabsFor(a).includes(section),'Page unavailable',404)
  let body=options.error?`<p class="g-alert" role="alert">${e(options.error)}</p>`:options.saved?'<p class="g-saved" role="status">Saved.</p>':''
  if(section==='review')body+=await reviewSection(env,a,report,options)
+ if(section==='review')body+=await staffingConfirmationPanel(env,a,report,options.staffingRecoveryPreview)
  if(section==='review')body+=outcomePanel(a,report,options)
  if(section==='review')body+=feasibilityPanel(a,report,options)
  if(section==='review')body+=learningPanel(a,report,options)
@@ -84,7 +85,7 @@ export async function appPage(env:Bindings,a:Actor,section:string,options:Value=
  return shell(a,section,tabLabels[section],body,{today,zone,notice,currency:report.agency.currency})
 }
 
-const sectionOf: Partial<Record<Kind, string>> = { time: 'time', expenses: 'expenses', proposals: 'review', rates: 'rates', packets: 'billing', archives: 'imports', calendars: 'capacity', leave: 'capacity', staffing: 'capacity' }
+const sectionOf: Partial<Record<Kind, string>> = { time: 'time', expenses: 'expenses', proposals: 'review', staffingRecoveries: 'review', rates: 'rates', packets: 'billing', archives: 'imports', calendars: 'capacity', leave: 'capacity', staffing: 'capacity' }
 const actions: Record<string, string> = { create: 'Created', update: 'Saved', approve: 'Approved', 'time:save': 'Saved', 'time:submit': 'Submitted', 'time:return': 'Returned', 'time:approve': 'Approved', 'time:correct': 'Reopened for correction', 'timer:stop': 'Timer stopped', 'expense:save': 'Saved', 'expense:file': 'Receipt added', 'expense:submit': 'Submitted', 'expense:return': 'Returned', 'expense:approve': 'Approved', 'proposal:approve': 'Approved', 'proposal:decline': 'Declined', 'proposal:withdraw': 'Withdrawn' }
 const summary = (v: Value, currency: string) => [v.name ?? v.title ?? v.description, v.stage ? `${v.stage} · ${v.probability}%` : null, v.durationSeconds != null ? hours(v.durationSeconds) : null, v.amountMinor != null ? money(v.amountMinor, v.currency ?? currency) : null, v.reviewNote ?? v.reason].filter(Boolean).map(x => e(x)).join(' · ')
 

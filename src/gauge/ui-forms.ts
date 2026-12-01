@@ -27,7 +27,7 @@ export function form(action:string,title:string,fields:string,row?:Row,button='S
 export function decision(action:string,label:string,row:Row,reason=false,tone:'primary'|'secondary'|'quiet'='primary',extra=''){
  const button=`<button class="g-btn g-btn--${reason&&tone==='primary'?'secondary':tone}">${escape(label)}</button>`
  if(!reason)return `<form class="g-decide" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row)}${extra}${button}</form>`
- return `<details class="g-reveal"><summary class="g-btn g-btn--${tone==='primary'?'secondary':tone}">${escape(label)}</summary><form class="g-decide g-decide--reason" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row)}${input('reason','Reason')}${button}</form></details>`
+ return `<details class="g-reveal"><summary class="g-btn g-btn--${tone==='primary'?'secondary':tone}">${escape(label)}</summary><form class="g-decide g-decide--reason" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row)}${extra}${input('reason','Reason')}${button}</form></details>`
 }
 /**
  * One table column. `size` fixes its width where record tables fit the page (from 1024 px); unsized columns share the

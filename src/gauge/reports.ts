@@ -9,7 +9,7 @@ import { buildLineage } from './report-lineage'
 import { reportFingerprint } from './report-export'
 import { type Actor, finance, all, fence } from './store'
 import { correctionReviews } from './billing-corrections'
-import { canDecide } from './proposals'
+import { canDecide, canLeadStaffingRecovery, isStaffingRecoveryWorker } from './proposals'
 import { utilization } from './utilization'
 import { targetPerformance } from './billability'
 import { retainerCovers } from './retainer-eligibility'
@@ -89,6 +89,9 @@ export async function visible(env: Bindings,a: Actor,favoritePersonId?:string) {
  const opportunityIds=new Set(data.opportunities.map(r=>r.id));data.estimates=data.estimates.filter(r=>finance(a)||opportunityIds.has(r.value.opportunityId));data.estimateApprovals=finance(a)?data.estimateApprovals:[];data.estimateConversions=data.estimateConversions.filter(r=>finance(a)||opportunityIds.has(r.value.opportunityId))
  // Agents use their own closed purpose projection; ordinary visibility follows person and finance rights.
  if(a.role==='agent'){const scoped=agentData(a,data);await fence(env,a);return scoped}
+ const recoveryProjects = new Map(data.engagements.map(row => [row.id, row]))
+ data.staffingRecoveries = data.staffingRecoveries.filter(r =>
+  finance(a) || canLeadStaffingRecovery(a, recoveryProjects.get(r.value.engagementId)) || isStaffingRecoveryWorker(a, r.value))
  const today=workDate(Date.now(),a.timezone),delegatedIds=new Set(data.engagements.filter(e=>data.timeDelegations.some(d=>activeDelegation(d,e,a,today))).map(e=>e.id))
  data.timeDelegations=data.timeDelegations.filter(d=>finance(a)||d.value.leadId===a.personId||d.value.delegateId===a.personId)
  const ordinaryIds = new Set(data.engagements.filter(e=>finance(a) || (a.role==='lead' && e.value.leadId===a.personId) || e.value.members?.includes(a.personId)).map(e=>e.id))
@@ -114,7 +117,7 @@ export async function visible(env: Bindings,a: Actor,favoritePersonId?:string) {
   data.budgets=data.budgets.filter(r=>leadIds.has(r.value.engagementId)); data.milestones=data.milestones.filter(r=>leadIds.has(r.value.engagementId))
   data.resourceRequests=data.resourceRequests.filter(r=>Object.keys(r.value.customFilters??{}).every(id=>data.customFields.some(f=>f.id===id))&&a.role==='lead'&&leadIds.has(r.value.engagementId))
   // People staffed or proposed for staffing on visible engagements are visible too, so a lead can weigh their capacity.
-  const staffed=new Set([...data.staffing.map(r=>r.value.personId),...data.proposals.flatMap(r=>r.value.kind==='staffing'?r.value.plan.alternatives.map((x:any)=>x.personId):[])])
+  const staffed=new Set([...data.staffing.map(r=>r.value.personId),...data.staffingRecoveries.map(r=>r.value.personId),...data.proposals.flatMap(r=>r.value.kind==='staffing'?r.value.plan.alternatives.map((x:any)=>x.personId):[])])
   data.people=data.people.filter(r=>r.id===a.personId || staffed.has(r.id) || data.engagements.some(e=>e.value.leadId===r.id || e.value.members?.includes(r.id)))
   const personIds=new Set(data.people.map(r=>r.id)); data.calendars=data.calendars.filter(r=>personIds.has(r.value.personId)); data.leave=data.leave.filter(r=>personIds.has(r.value.personId))
   // Billability targets are planning goals, not pay: a viewer sees those for the people and roles they can already see.
@@ -176,6 +179,15 @@ export async function reports(env: Bindings,a: Actor,from: string,to: string,fav
  for(const p of (a.role==='agent'&&a.agentScope?.purpose!=='time'?[]:data.people)){const expected=cap.find(c=>c.personId===p.id)?.knownAvailableSeconds ?? 0;const recorded=allTime.filter(r=>r.value.personId===p.id && r.value.workDate>=from && r.value.workDate<=to).reduce((n,r)=>n+(r.value.durationSeconds??0),0);if(recorded<expected)exceptions.push({type:'missing time',personId:p.id,expectedSeconds:expected,recordedSeconds:recorded,sources:data.calendars.filter(r=>r.value.personId===p.id).map(r=>r.id)})}
  for(const p of data.proposals)if(p.value.status==='proposed')p.value.availability=await proposalAvailability(env,p)
  for(const r of data.proposals)if(r.value.status==='proposed'&&!r.value.availability&&await canDecide(env,a,r))exceptions.push({type:'decision due',source:`proposals:${r.id}`,kind:r.value.kind})
+ const recoveryProjects = new Map(data.engagements.map(row => [row.id, row]))
+ for (const r of data.staffingRecoveries) {
+  const v = r.value
+  const workerDecision = v.status === 'offered' && isStaffingRecoveryWorker(a, v) &&
+   a.grantVersion === v.workerGrantVersion && a.session.operator.version === v.workerVersion
+  const leadDecision = v.status === 'confirmed' && canLeadStaffingRecovery(a, recoveryProjects.get(v.engagementId))
+  if (a.session.kind === 'native' && (workerDecision || leadDecision) && v.from > workDate(Date.now(), v.timezone))
+   exceptions.push({ type: 'decision due', source: `staffingRecoveries:${r.id}`, kind: 'staffingRecoveries' })
+ }
  const reservations=(await env.DB.prepare('SELECT kind,source_id FROM g_billing_sources').all<{kind:string;source_id:string}>()).results
  const partialSources=new Set(data.timeSlices.filter(s=>reservations.some(r=>r.kind==='timeSlices'&&r.source_id===s.id)).map(s=>s.value.sourceId))
  for(const k of ['time','expenses','milestones','budgets','fixedCharges'] as Kind[])for(const r of data[k]){

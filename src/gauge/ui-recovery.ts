@@ -5,10 +5,10 @@
 import type { Bindings } from '../auth.server'
 import { capacity } from './reports'
 import { type Actor, finance } from './store'
-import type { Row } from './model'
-import { canDecide } from './proposals'
-import { escape as e, input as i, form, decision } from './ui-forms'
-import { money, nameOf } from './ui-format'
+import { type Row, type Value, workDate } from './model'
+import { canDecide, canLeadStaffingRecovery, isStaffingRecoveryWorker, staffingRecoveryWorkers } from './proposals'
+import { escape as e, input as i, form, decision, select } from './ui-forms'
+import { money, nameOf, period } from './ui-format'
 import { type Report, proposalLabels } from './ui-describe'
 import { agentStrip, dayName } from './ui-shell'
 import { figure, shift, workedCommitted } from './ui-board'
@@ -111,4 +111,64 @@ export async function worklog(env: Bindings, report: Report, zone: string, today
  for (const c of report.capacity) { const days = c.days.filter(x => week.includes(x.date) && x.availableSeconds !== null); if (!days.length) continue; people++; committed += workedCommitted(report, c, days.map(x => x.date)); for (const x of days) { available += x.availableSeconds!; tentative += x.tentativeSeconds } }
  if (available) rows.push(`<li><span class="g-log-icon g-log-icon--plain" aria-hidden="true">%</span><p><b>Booked ${Math.round(committed / available * 100)}% of available hours</b><span>${figure(committed)} of ${figure(available)} hrs committed across ${people} ${people === 1 ? 'person' : 'people'}${tentative ? `; ${figure(tentative)} hrs tentative` : ''}</span></p><time>Week of ${e(dayName(week[0]!).slice(4))}</time></li>`)
  return `<section class="g-worklog" aria-labelledby="g-worklog-title"><h2 id="g-worklog-title">Worklog</h2>${rows.length ? `<ul role="list">${rows.join('')}</ul>` : '<p class="g-empty">No agent proposals yet.</p>'}</section>`
+}
+
+function exactDailyHours(seconds: number) {
+ const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), remainder = seconds % 60
+ return [hours && `${hours} h`, minutes && `${minutes} min`, remainder && `${remainder} s`].filter(Boolean).join(' ')
+}
+
+const recoveryField = (name: string, value: unknown) => `<input type="hidden" name="${name}" value="${e(value)}">`
+const recoveryDates = (value: Value) => `${period(value.from, value.to)} · ${exactDailyHours(value.dailySeconds)} per day`
+const offerStatus: Record<string, string> = {
+ offered: 'Awaiting worker response',
+ confirmed: 'Confirmed by worker · awaiting lead',
+ refused: 'Refused by worker',
+ withdrawn: 'Withdrawn by lead',
+ applied: 'Replacement booked',
+}
+
+export async function staffingConfirmationPanel(env: Bindings, a: Actor, report: Report, preview?: Value) {
+ if (a.session.kind !== 'native') return ''
+ const d = report.data, projects = new Map(d.engagements.map(row => [row.id, row]))
+ const canManage = (value: Value) => canLeadStaffingRecovery(a, projects.get(value.engagementId))
+ const openBookings = new Set(d.staffingRecoveries.filter(r => ['offered', 'confirmed'].includes(r.value.status)).map(r => r.value.bookingId))
+ const bookings = d.staffing.filter(r => canManage(r.value) && r.value.commitment === 'committed' &&
+  r.value.dailySeconds > 0 && !openBookings.has(r.id) &&
+  r.value.from > workDate(Date.now(), projects.get(r.value.engagementId)!.value.timezone))
+ const offers = [...d.staffingRecoveries].reverse().map(row => {
+  const v = row.value, open = v.status === 'offered' || v.status === 'confirmed'
+  const current = v.from > workDate(Date.now(), v.timezone)
+  const mayReply = v.status === 'offered' && current && isStaffingRecoveryWorker(a, v) &&
+   a.grantVersion === v.workerGrantVersion && a.session.operator.version === v.workerVersion
+  const reply = mayReply ? decision('recovery:staffing-respond', 'Confirm these hours', row, false, 'primary', recoveryField('outcome', 'confirmed')) +
+   decision('recovery:staffing-respond', 'Refuse these hours', row, true, 'secondary', recoveryField('outcome', 'refused')) : ''
+  const manage = open && canManage(v) ?
+   (v.status === 'confirmed' && current ? decision('recovery:staffing-apply', 'Apply confirmed replacement', row) : '') +
+   decision('recovery:staffing-withdraw', 'Withdraw offer', row, true, 'quiet') : ''
+  const state = open && !current ? 'Expired' : offerStatus[v.status]
+  return `<article class="g-card" id="${e(row.id)}"><h3>${e(v.engagementName)} · ${e(nameOf(d.people, v.personId, 'Worker'))}</h3>
+   <p>${e(recoveryDates(v))} · ${e(v.timezone)}</p><p class="g-note">${e(state)}${v.reason ? ` · ${e(v.reason)}` : ''}</p>
+   ${v.status === 'refused' && canManage(v) ? '<p>Check a different worker and approve a new offer for this booking.</p>' : ''}
+   <div class="g-row-actions">${reply}${manage}</div></article>`
+ }).join('')
+ if (!bookings.length && !offers) return ''
+ let picker = ''
+ if (bookings.length) {
+  const workers = (await staffingRecoveryWorkers(env)).map(w => ({
+   id: w.id, revision: '', value: { name: w.name === w.displayName ? w.name : `${w.name} (${w.displayName})` },
+  }))
+  const options = bookings.map(row => ({ ...row, id: `${row.id}:${row.revision}`, value: {
+   name: `${projects.get(row.value.engagementId)!.value.name} · ${nameOf(d.people, row.value.personId)} · ${recoveryDates(row.value)}`,
+  } }))
+  picker = workers.length ? form('recovery:staffing-preview', 'Check a staffing replacement',
+   select('bookingRef', 'Committed booking', options, undefined, 'Choose booking') +
+   select('workerId', 'Replacement worker', workers, undefined, 'Choose worker'), undefined, 'Check feasibility') :
+   '<p class="g-note">A replacement worker needs active Gauge access to receive an offer.</p>'
+ }
+ const approval = preview ? form('recovery:staffing-offer', preview.previousId ? 'Approve a new staffing offer' : 'Approve staffing offer',
+  `<p class="g-field--wide">${e(preview.workerName)} · ${e(preview.engagementName)} · ${e(recoveryDates(preview))} · ${e(preview.timezone)}. Feasible with current native capacity and terms. The worker must reply before the first date.</p>` +
+  ['bookingId', 'bookingRevision', 'workerId', 'fingerprint'].map(field => recoveryField(field, preview[field])).join(''),
+  undefined, preview.previousId ? 'Approve and offer replacement' : 'Approve and offer hours') : ''
+ return `<section id="staffing-recovery"><h2>Staffing recovery confirmations</h2>${approval}${picker}${offers}</section>`
 }

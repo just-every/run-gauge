@@ -196,5 +196,107 @@ try {
  assert(!JSON.stringify(erasedComparison).includes('Recovery contractor'), 'Replayed captures cannot expose the erased profile')
  await compare(named, fin.cookie, 403)
 
+ // A native worker outside the project membership receives only their exact offer.
+ const firstWorker = await h.invite('staffing-first-worker'), nextWorker = await h.invite('staffing-next-worker')
+ await cmd('grant', { operatorId: firstWorker.id, personId: unpriced.id, role: 'staff', enabled: true })
+ await cmd('grant', { operatorId: nextWorker.id, personId: foreign.id, role: 'staff', enabled: true })
+ const replacementProject = await cmd('save:engagements', { name: 'Staffing confirmation project', clientId: client.id, leadId: employee.id, members: [employee.id], scope: 'Two-day design booking', timezone: 'UTC' })
+ await cmd('budget:approve', await cmd('save:budgets', { engagementId: replacementProject.id, mode: 'hourly', amountMinor: 400000, effortSeconds: 72000, roundingSeconds: 60, reason: 'Approved staffing coverage' }))
+ const replacementDates = { from: '2030-02-06', to: '2030-02-07' }, dailySeconds = 16201
+ const task = await cmd('save:tasks', { engagementId: replacementProject.id, name: 'Dated design', assigneeId: employee.id, ...replacementDates, remainingSeconds: 2 * dailySeconds })
+ const booking = await cmd('save:staffing', { engagementId: replacementProject.id, personId: employee.id, service: 'Design', ...replacementDates, dailySeconds, commitment: 'committed' })
+ const plan = await cmd('delivery:preview', { engagementId: replacementProject.id, previousId: null, operation: 'baseline', plan: { calendar: { weekdays: [0,1,2,3,4,5,6], holidays: [] }, nodes: [
+  { id: task.id, kind: 'task', sourceId: task.id, name: 'Dated design', start: replacementDates.from, durationDays: 2, predecessors: [], staffingIds: [booking.id] },
+ ] } })
+ await cmd('delivery:approve', { ...plan.input, fingerprint: plan.fingerprint, acceptEffects: true, reason: 'Approved two-day design' })
+ const bookingInput = { bookingId: booking.id, bookingRevision: booking.revision }
+ const recoveryOffers = async cookie => (await h.state(cookie)).data.staffingRecoveries
+ const savedBooking = async () => (await h.state()).data.staffing.find(r => r.id === booking.id)
+ const reviewAs = async cookie => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true })
+  await context.addCookies(cookie.split('; ').map(part => {
+   const i = part.indexOf('=')
+   return { name: part.slice(0, i), value: part.slice(i + 1), url: h.origin }
+  }))
+  const page = await context.newPage()
+  await page.goto(h.origin + '/app/review')
+  return { context, page, panel: page.locator('#staffing-recovery') }
+ }
+ await cmd('recovery:staffing-preview', { ...bookingInput, workerId: firstWorker.id }, firstWorker.cookie, 403)
+ const leadReview = await reviewAs(lead.cookie)
+ await leadReview.panel.getByLabel('Committed booking').selectOption(`${booking.id}:${booking.revision}`)
+ await leadReview.panel.getByLabel('Replacement worker').selectOption(firstWorker.id)
+ await leadReview.panel.getByRole('button', { name: 'Check feasibility' }).click()
+ assert.match(await leadReview.panel.getByText(/Feasible with current native capacity/).innerText(), /Feb\s6–7,\s2030.*4 h 30 min 1 s per day/)
+ assert.deepEqual(await recoveryOffers(firstWorker.cookie), [], 'A feasibility check sends no offer')
+ await leadReview.panel.getByRole('button', { name: 'Approve and offer hours' }).click()
+ const [offered] = await recoveryOffers(firstWorker.cookie)
+ assert.equal(offered.value.status, 'offered')
+ assert.equal(offered.value.dailySeconds, dailySeconds)
+ assert.equal(offered.value.from, replacementDates.from); assert.equal(offered.value.to, replacementDates.to)
+ assert.equal((await h.state(firstWorker.cookie)).data.engagements.some(r => r.id === replacementProject.id), false)
+ assert.deepEqual(await recoveryOffers(nextWorker.cookie), [])
+ const offerRef = { id: offered.id, revision: offered.revision }
+ await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, nextWorker.cookie, 403)
+ await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, lead.cookie, 403)
+ await cmd('recovery:staffing-apply', offerRef, lead.cookie, 409)
+
+ const workerReview = await reviewAs(firstWorker.cookie)
+ const firstOffer = workerReview.panel.locator(`[id="${offered.id}"]`)
+ assert.match(await firstOffer.innerText(), /Staffing confirmation project.*Unpriced recovery contractor/)
+ await firstOffer.locator('summary').filter({ hasText: 'Refuse these hours' }).click()
+ await firstOffer.getByLabel('Reason').fill('Unavailable for those exact dates')
+ const [refusalResponse] = await Promise.all([
+  workerReview.page.waitForResponse(response => new URL(response.url()).pathname === '/app/action' && response.request().method() === 'POST'),
+  firstOffer.getByRole('button', { name: 'Refuse these hours' }).click(),
+ ])
+ assert.equal(refusalResponse.status(), 303, refusalResponse.status() !== 303 ?
+  (await refusalResponse.text()).match(/<p class="g-alert" role="alert">(.*?)<\/p>/)?.[1] : undefined)
+ await firstOffer.getByText('Refused by worker · Unavailable for those exact dates').waitFor({ state: 'visible' })
+ await workerReview.context.close()
+ assert.equal((await savedBooking()).revision, booking.revision, 'A refusal never changes the booking')
+ await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, firstWorker.cookie, 409)
+
+ const portfolioBasis = await cmd('recovery:baseline', { asOf, projectIds: [replacementProject.id, projects[0].id] })
+ const reassignment = await cmd('recovery:preview', { ...portfolioBasis, alternatives: [
+  { id: 'refused-worker', name: 'Rebook the refused dates', staffing: [{ id: booking.id, revision: booking.revision, personId: unpriced.id }] },
+ ] })
+ assert.equal(reassignment.alternatives[0].offered, false)
+ assert.equal(reassignment.alternatives[0].status, 'refused')
+ assert.match(reassignment.alternatives[0].refusals.join(' '), /worker refused hours on these dates/)
+ const refused = await cmd('recovery:staffing-preview', { ...bookingInput, workerId: firstWorker.id }, lead.cookie, 409)
+ assert.match(refused.error, /worker refused hours on these dates/)
+
+ const nextInput = { ...bookingInput, workerId: nextWorker.id }
+ const candidate = await cmd('recovery:staffing-preview', nextInput, lead.cookie)
+ assert.equal(candidate.previousId, offered.id)
+ await cmd('recovery:staffing-offer', nextInput, lead.cookie, 409)
+ await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: candidate.fingerprint }, nextWorker.cookie, 403)
+ assert.deepEqual(await recoveryOffers(nextWorker.cookie), [], 'A feasible replacement requires a new lead approval')
+ const nextOffer = await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: candidate.fingerprint }, lead.cookie)
+ assert.equal((await recoveryOffers(nextWorker.cookie))[0].value.previousId, offered.id)
+ const confirmation = await cmd('recovery:staffing-respond', { ...nextOffer, outcome: 'confirmed' }, nextWorker.cookie)
+ assert.equal((await savedBooking()).revision, booking.revision, 'The worker confirms hours without changing staffing')
+ await cmd('recovery:staffing-apply', nextOffer, lead.cookie, 409)
+ await cmd('recovery:staffing-apply', confirmation, nextWorker.cookie, 403)
+ await cmd('save:rates', { personId: foreign.id, service: '*', effective: replacementDates.from, costMinor: 8500, billMinor: 16000 })
+ const stale = await cmd('recovery:staffing-apply', confirmation, lead.cookie, 409)
+ assert.match(stale.error, /inputs changed/)
+ assert.equal((await savedBooking()).revision, booking.revision)
+ await cmd('recovery:staffing-withdraw', { ...confirmation, reason: 'Native pricing changed after confirmation' }, lead.cookie)
+ const refreshed = await cmd('recovery:staffing-preview', nextInput, lead.cookie)
+ await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: candidate.fingerprint }, lead.cookie, 409)
+ const reviewed = await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: refreshed.fingerprint }, lead.cookie)
+ const accepted = await cmd('recovery:staffing-respond', { ...reviewed, outcome: 'confirmed' }, nextWorker.cookie)
+ await cmd('recovery:staffing-apply', accepted, lead.cookie)
+ const applied = await savedBooking()
+ assert.equal(applied.value.personId, foreign.id)
+ assert.equal(applied.value.commitment, 'committed')
+ assert.equal(applied.value.from, replacementDates.from); assert.equal(applied.value.to, replacementDates.to)
+ assert.equal(applied.value.dailySeconds, dailySeconds)
+ assert.equal((await recoveryOffers(nextWorker.cookie)).find(r => r.id === reviewed.id).value.status, 'applied')
+ await leadReview.context.close()
+ console.log('PASS native staffing recovery: exact browser offer and refusal, blocked reassignment, fresh lead approval, worker confirmation and native staffing apply')
+
  console.log('PASS native two-project recovery comparison: independent margin and monthly cash, six-hour excess costing and lead condition, predecessor refusal, client-date and phase and retainer exceptions, stale and unauthorized and revoked refusal, unknown costs and currencies, read-only browser comparison at 1440 with 1440 and 390 proof')
 } finally { await browser?.close(); await h.dispose() }

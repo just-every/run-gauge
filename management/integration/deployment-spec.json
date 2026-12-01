@@ -570,6 +570,12 @@
       "name": "0091_gauge_app_draft_reads.sql",
       "sha256": "0d61c7658d7d520f084d4678a4d912719ed51bf0dbea701bdd880a1e8fd9dbfc",
       "sql": "-- Preserve existing authority exactly; draft reads require fresh scoped issuance.\nCREATE TABLE g_app_keys_with_draft_reads (\n id TEXT PRIMARY KEY, label TEXT NOT NULL, hash TEXT NOT NULL UNIQUE CHECK(length(hash)=64),\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL, grant_version INTEGER NOT NULL,\n scope TEXT NOT NULL CHECK(scope IN ('projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write')),\n created_by TEXT NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER,\n expires_at INTEGER NOT NULL DEFAULT 0, person_id TEXT, engagement_ids TEXT NOT NULL DEFAULT '[]', credential_version INTEGER NOT NULL DEFAULT 1, last_used_at INTEGER\n);\nINSERT INTO g_app_keys_with_draft_reads\n SELECT id,label,hash,operator_id,operator_version,grant_version,scope,created_by,created_at,revoked_at,expires_at,person_id,engagement_ids,credential_version,last_used_at FROM g_app_keys;\nDROP TABLE g_app_keys;\nALTER TABLE g_app_keys_with_draft_reads RENAME TO g_app_keys;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0092_gauge_staffing_recoveries.sql",
+      "sha256": "6d6c84b0c02fb9f9806acec8338e9333edecf587d4d1e3728df8a20c5d4e2a14",
+      "sql": "CREATE TABLE g_staffingRecoveries (\n id TEXT PRIMARY KEY,\n revision TEXT NOT NULL,\n data TEXT NOT NULL CHECK(json_valid(data)),\n booking_id TEXT GENERATED ALWAYS AS (json_extract(data,'$.bookingId')) STORED NOT NULL REFERENCES g_staffing(id),\n status TEXT GENERATED ALWAYS AS (json_extract(data,'$.status')) STORED NOT NULL\n   CHECK(status IN ('offered','confirmed','refused','withdrawn','applied'))\n);\nCREATE UNIQUE INDEX g_staffing_recovery_open ON g_staffingRecoveries(booking_id)\n WHERE status IN ('offered','confirmed');\nCREATE INDEX g_staffing_recovery_history ON g_staffingRecoveries(booking_id,status);\nCREATE TRIGGER g_staffing_recovery_decided BEFORE UPDATE ON g_staffingRecoveries\n WHEN OLD.status IN ('refused','withdrawn','applied')\n BEGIN SELECT RAISE(ABORT,'immutable_staffing_recovery'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

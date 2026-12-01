@@ -1,12 +1,14 @@
+import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import type { Bindings } from '../auth.server'
-import { type Value, type Row, need, text, integer, money, date, zone, flag } from './model'
-import { type Actor, Transaction, finance, access, get } from './store'
+import { type Value, type Row, need, text, integer, money, date, zone, flag, workDate } from './model'
+import { type Actor, Transaction, finance, access, fence, get } from './store'
 import { catalog } from './catalog'
 import { timeCommand } from './time'
 import { assertAdHocTime } from './retainer-eligibility'
 import { requireAgentScope } from './agent-grants'
 import { captureSources, validateCitations, fenceProposal } from './proposal-sources'
 import { billingCommand } from './billing'
+import { staffingReplacement } from './recovery-feasibility'
 
 // Agent preparation: an agent grant prepares evidence-backed
 // proposals; only the person with the authority each kind needs approves or declines
@@ -93,6 +95,7 @@ async function effect(env: Bindings, a: Actor, tx: Transaction, p: Row, input: V
 }
 
 export async function proposalCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value): Promise<Row | null> {
+ if (action.startsWith('recovery:staffing-')) return staffingRecoveryCommand(env, a, tx, action, input)
  if (!action.startsWith('proposal:')) return null
  if (action === 'proposal:prepare') {
   need(a.role === 'agent', 'Proposals are prepared by an agent grant; people act directly', 403)
@@ -116,4 +119,109 @@ export async function proposalCommand(env: Bindings, a: Actor, tx: Transaction, 
  if (action === 'proposal:decline') return tx.record('proposals', { ...p.value, ...decision, status: 'declined', reason: text(input.reason, 'Decline reason') }, p, undefined, action)
  const result = await effect(env, a, tx, p, input), row = result.row as Row
  return tx.record('proposals', { ...p.value, ...decision, status: 'approved', choice: p.value.kind === 'staffing' ? Number(input.choice ?? 0) : null, effect: { kind: result.kind, id: row.id, revision: row.revision } }, p, undefined, action)
+}
+
+export const canLeadStaffingRecovery = (a: Actor, engagement: Row | undefined) =>
+ !!engagement && engagement.value.type !== 'internal' && (a.role === 'owner' || (a.role === 'lead' && a.personId === engagement.value.leadId))
+
+export const isStaffingRecoveryWorker = (a: Actor, value: Value) =>
+ a.personId === value.personId && a.session.operator.id === value.workerId
+
+const eligibleWorkers = `FROM g_grants g JOIN oa_operators o ON o.id=g.operator_id
+ JOIN g_people p ON p.id=g.person_id
+ WHERE g.enabled=1 AND g.role IN ('staff','lead','finance') AND o.status='active'
+ AND COALESCE(json_extract(p.data,'$.privacyErased'),0)=0`
+const exactRecipient = `SELECT 1 ${eligibleWorkers} AND o.id=? AND p.id=? AND o.version=? AND g.version=?`
+
+export async function staffingRecoveryWorkers(env: Bindings) {
+ return (await env.DB.prepare(`SELECT o.id, json_extract(p.data,'$.name') AS name, o.display_name AS displayName
+  ${eligibleWorkers} ORDER BY name,o.id`).all<{id:string;name:string;displayName:string}>()).results
+}
+
+async function staffingRecoveryBooking(env: Bindings, a: Actor, input: Value) {
+ const booking = await get(env, 'staffing', text(input.bookingId, 'Booking'))
+ const engagement = await get(env, 'engagements', booking.value.engagementId)
+ need(canLeadStaffingRecovery(a, engagement), 'Only the project lead or owner can approve staffing recovery', 403)
+ need(booking.revision === input.bookingRevision, 'Staffing booking changed; review the current version', 409)
+ return { booking, engagement }
+}
+
+async function staffingRecoveryTerms(env: Bindings, a: Actor, input: Value, tx?: Transaction) {
+ need(a.session.kind === 'native' && (a.role === 'owner' || a.role === 'lead'), 'A native project lead or owner must approve staffing recovery', 403)
+ const { booking, engagement } = await staffingRecoveryBooking(env, a, input)
+ if (tx) tx.observe('engagements', engagement)
+ const workerId = text(input.workerId, 'Replacement worker')
+ const worker = await env.DB.prepare(`SELECT p.id AS personId, json_extract(p.data,'$.name') AS workerName,
+  o.version AS workerVersion, g.version AS workerGrantVersion ${eligibleWorkers} AND o.id=?`)
+  .bind(workerId).first<{personId:string;workerName:string;workerVersion:number;workerGrantVersion:number}>()
+ need(worker, 'Choose a worker with active native access', 409)
+ const open = await env.DB.prepare("SELECT 1 FROM g_staffingRecoveries WHERE booking_id=? AND status IN ('offered','confirmed')").bind(booking.id).first()
+ need(!open, 'Resolve the current staffing recovery offer first', 409)
+ const { workerName, ...recipient } = worker
+ const timezone = engagement.value.timezone, asOf = workDate(Date.now(), timezone)
+ const { basis, previous } = await staffingReplacement(env, booking, recipient.personId, asOf, tx)
+ const value = {
+  bookingId: booking.id, bookingRevision: booking.revision, engagementId: engagement.id,
+  engagementName: engagement.value.name, workerId, ...recipient, asOf, timezone,
+  from: booking.value.from, to: booking.value.to, dailySeconds: booking.value.dailySeconds,
+  previousId: previous?.id ?? null, basis,
+ }
+ const fingerprint = sha256(canonicalJson(value))
+ return { value, fingerprint, workerName }
+}
+
+export async function staffingRecoveryPreview(env: Bindings, a: Actor, input: Value) {
+ const { value, fingerprint, workerName } = await staffingRecoveryTerms(env, a, input)
+ await fence(env, a)
+ const { bookingId, bookingRevision, engagementName, workerId, timezone, from, to, dailySeconds, previousId } = value
+ return { bookingId, bookingRevision, engagementName, workerId, workerName, timezone, from, to, dailySeconds, previousId, fingerprint }
+}
+
+async function staffingRecoveryCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value) {
+ need(a.session.kind === 'native' && ['owner','finance','lead','staff'].includes(a.role), 'Staffing recovery requires native access', 403)
+ if (action === 'recovery:staffing-offer') {
+  const { value, fingerprint } = await staffingRecoveryTerms(env, a, input, tx)
+  need(input.fingerprint === fingerprint, 'Staffing recovery changed; review and approve a new preview', 409)
+  tx.guard(`EXISTS(${exactRecipient})`,
+   value.workerId, value.personId, value.workerVersion, value.workerGrantVersion)
+  return tx.record('staffingRecoveries', { ...value, status: 'offered', offeredBy: a.session.operator.id, offeredAt: Date.now() })
+ }
+ const offer = await get(env, 'staffingRecoveries', text(input.id, 'Staffing recovery offer')), v = offer.value
+ if (action === 'recovery:staffing-respond') {
+  need(isStaffingRecoveryWorker(a, v) && a.session.operator.version === v.workerVersion &&
+   a.grantVersion === v.workerGrantVersion, 'Only the named worker with current access can answer this offer', 403)
+  need(offer.revision === input.revision && v.status === 'offered', 'Staffing recovery offer changed; review the current version', 409)
+  need(v.from > workDate(Date.now(), v.timezone), 'The offer expired when its first date began', 409)
+  const booking = await get(env, 'staffing', v.bookingId)
+  need(booking.revision === v.bookingRevision, 'The booking changed since this offer', 409)
+  tx.observe('staffing', booking)
+  need(input.outcome === 'confirmed' || input.outcome === 'refused', 'Confirm or refuse the exact offered hours')
+  const reason = input.outcome === 'refused' ? text(input.reason, 'Refusal reason') : null
+  return tx.record('staffingRecoveries', { ...v, status: input.outcome, reason, respondedAt: Date.now() }, offer, undefined, action)
+ }
+ const engagement = await get(env, 'engagements', v.engagementId)
+ need(canLeadStaffingRecovery(a, engagement), 'Only the project lead or owner can decide staffing recovery', 403)
+ need(offer.revision === input.revision, 'Staffing recovery offer changed; review the current version', 409)
+ if (action === 'recovery:staffing-withdraw') {
+  need(v.status === 'offered' || v.status === 'confirmed', 'Only an open offer can be withdrawn', 409)
+  tx.observe('engagements', engagement)
+  return tx.record('staffingRecoveries', { ...v, status: 'withdrawn', withdrawnBy: a.session.operator.id,
+   withdrawnAt: Date.now(), withdrawalReason: text(input.reason, 'Withdrawal reason') }, offer, undefined, action)
+ }
+ need(action === 'recovery:staffing-apply', 'Unknown staffing recovery action')
+ need(v.status === 'confirmed', 'The named worker must confirm this exact offer first', 409)
+ need(v.from > workDate(Date.now(), v.timezone), 'The offer expired when its first date began', 409)
+ const { booking } = await staffingRecoveryBooking(env, a, v)
+ const { basis } = await staffingReplacement(env, booking, v.personId, v.asOf, tx)
+ need(basis === v.basis, 'Staffing recovery inputs changed; withdraw this offer and review a new preview', 409)
+ const recipientStillActive = env.DB.prepare(exactRecipient)
+  .bind(v.workerId, v.personId, v.workerVersion, v.workerGrantVersion)
+ need(await recipientStillActive.first(), 'The named worker’s current access changed; withdraw this offer', 409)
+ tx.guard(`EXISTS(${exactRecipient})`,
+  v.workerId, v.personId, v.workerVersion, v.workerGrantVersion)
+ const effect = await catalog(env, a, tx, 'save:staffing', {
+  ...booking.value, id: booking.id, revision: booking.revision, personId: v.personId, resourceRequestId: undefined,
+ })
+ return tx.record('staffingRecoveries', { ...v, status: 'applied', appliedBy: a.session.operator.id,
+  appliedAt: Date.now(), staffingRevision: effect!.revision }, offer, undefined, action)
 }

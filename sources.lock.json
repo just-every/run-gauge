@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "6ee2fcbdd0dfe0ac6e0c17b653bbea2e0f9f0c7ca1fb81ef5d0c5360c81f4552",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "ab538bac9a96c25b29388501762a23662fd450198ca5fb12da1efc03632be7b4",
       "executable": false
     },
     "DEMO.md": {
@@ -534,7 +534,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "16521d2f7f9277fe41d666805230ec325aa610b58c234a064d09e29a665b6c06",
       "executable": false
     },
     "docs/engagements.md": {
@@ -4730,7 +4730,7 @@
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {
-      "sha256": "109786dfe0c51ed498e089684daa2f9d1f397b53ef9c35221c78db6b3a43ecc1",
+      "sha256": "f8106fb19ee93501fdd796c82e6f0d47c0e54f2e38d45737002f4eeb1c1c4fcc",
       "executable": false
     },
     "tests/gauge-finance-forecast.mjs": {

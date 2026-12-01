@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
-import { type Row, type Value, type Kind, kinds, Fault, need, text, date, integer, charge, sum } from './model'
+import { type Row, type Value, type Kind, Fault, need, text, date, integer, charge, sum } from './model'
+import { planningBasisKinds } from './scenario-observations'
 import { type Actor, all, finance, fence } from './store'
 import { capacity } from './reports'
 import { financeForecast } from './finance-forecast'
@@ -29,7 +30,7 @@ async function readBasis(env: Bindings, a: Actor, input: Value) {
  await fence(env, a)
  const asOf = date(input.asOf), ids = list(input.projectIds, 'Projects', 2).map(id => text(id, 'Project'))
  need(ids.length === 2 && new Set(ids).size === 2, 'Choose two distinct native projects')
- const data = Object.fromEntries(await Promise.all(kinds.map(async k => [k, sourceKinds.includes(k) ? await all(env, k) : []]))) as Data
+ const data = Object.fromEntries(await Promise.all(planningBasisKinds.map(async k => [k, sourceKinds.includes(k) ? await all(env, k) : []]))) as Data
  need(ids.every(id => data.engagements.some(e => e.id === id && e.value.type !== 'internal')), 'Choose two existing client projects', 404)
  const digest = hash({ asOf, ids, data })
  return { data, asOf, ids, digest }
@@ -54,7 +55,7 @@ function snapshot(data: Data, ids: string[], asOf: string, from: string, to: str
 export async function recoveryBaseline(env: Bindings, a: Actor, input: Value) {
  const { data, asOf, ids, digest } = await readBasis(env, a, input)
  await fence(env, a)
- return { asOf, projectIds: ids, basisDigest: digest, sources: kinds.flatMap(kind => data[kind].map(r => ({ kind, id: r.id, revision: r.revision }))) }
+ return { asOf, projectIds: ids, basisDigest: digest, sources: planningBasisKinds.flatMap(kind => data[kind].map(r => ({ kind, id: r.id, revision: r.revision }))) }
 }
 
 /** Only explicit future planning fields are changed in memory. No native write planner is called. */
@@ -252,7 +253,7 @@ export async function recoveryPreview(env: Bindings, a: Actor, input: Value) {
   return { id, name, status: refusals.length ? 'refused' : unknowns.length ? 'incomplete' : requirements.length || cap.costs.length ? 'conditional' : 'feasible', offered: !refusals.length && !unknowns.length, scenario, deltas, cashDeltas: months, projectCashDeltas, requirements, capacityCosts: cap.costs, unknowns, refusals }
  })
  await fence(env, a)
- return { asOf, from, to, projectIds: ids, basisDigest: digest, baseline, alternatives, sources: kinds.flatMap(kind => data[kind].map(r => ({ kind, id: r.id, revision: r.revision }))), assumptions: ['Read-only human-triggered native comparison; no staffing, terms, invoices or payments change', 'FINANCE-006 allocation pricing; capacity excess costs are already included, never added twice', 'FINANCE-007 supported expected receipts by currency and month; collection and timing assumptions are not settlement', 'Moved approved milestone dates require separate client acceptance; named exceptions grant no approval', 'Connected source completeness, model execution and provider settlement qualification remain unknown'] }
+ return { asOf, from, to, projectIds: ids, basisDigest: digest, baseline, alternatives, sources: planningBasisKinds.flatMap(kind => data[kind].map(r => ({ kind, id: r.id, revision: r.revision }))), assumptions: ['Read-only human-triggered native comparison; no staffing, terms, invoices or payments change', 'FINANCE-006 allocation pricing; capacity excess costs are already included, never added twice', 'FINANCE-007 supported expected receipts by currency and month; collection and timing assumptions are not settlement', 'Moved approved milestone dates require separate client acceptance; named exceptions grant no approval', 'Connected source completeness, model execution and provider settlement qualification remain unknown'] }
 }
 
 /** Translate the existing page's labelled native selections into the same public comparison input. */

@@ -54,6 +54,7 @@ export async function clientPortalCommand(env:Bindings,a:Actor,tx:Transaction,ac
  }
  if(action==='client:renew-project'){
   need(a.role==='owner','Only the owner renews project access',403)
+  need(grant.expires_at>0,'Project access was revoked; issue a new invitation',409)
   const project=await get(env,'engagements',grant.engagement_id);tx.observe('engagements',project)
   need(project.value.clientId===grant.client_id,'Project client changed; issue a new invitation',409)
   tx.guard("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=? AND status='active' AND role='member') AND NOT EXISTS(SELECT 1 FROM g_grants WHERE operator_id=? AND enabled=1)",grant.recipient_id,grant.contact,grant.recipient_id)
@@ -87,7 +88,11 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
   need(match,'Project not found',404)
   need(request.method==='GET'||(match[3]&&request.method==='POST'),match[3]?'Use GET or POST':'Use GET',405)
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
-  const session=await operatorAuth(env).getSession(request);need(session&&session.kind==='native','Sign in with your invited email',401)
+  const session=await operatorAuth(env).getSession(request)
+  if(!session&&match[1]==='app'&&match[3]&&request.method==='GET'){
+   return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(url.pathname)}})
+  }
+  need(session&&session.kind==='native','Sign in with your invited email',401)
   if(!match[2]){
    const invitations=(await env.DB.prepare('SELECT * FROM g_client_portal_authority WHERE recipient_id=?').bind(session.operator.id).all<any>()).results,projects:Value[]=[],actors:Actor[]=[]
    for(const invitation of invitations){const a:Actor={...await actor(env,session),role:'client',clientPortal:{id:invitation.id,revision:invitation.revision}};try{await fence(env,a)}catch{continue}const project=await get(env,'engagements',invitation.engagement_id);actors.push(a);projects.push({id:project.id,name:project.value.name,href:`/app/client-projects/${project.id}`})}

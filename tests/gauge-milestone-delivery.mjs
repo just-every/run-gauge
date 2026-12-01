@@ -487,7 +487,7 @@ export async function clientPortalJourney(h,browser,{lead,worker,manager,staff,f
  const longGrant=await h.db.prepare('SELECT expires_at FROM g_client_portal_authority WHERE id=?').bind(grant.id).first()
  assert(longGrant.expires_at>Date.now()+360*86400000&&longGrant.expires_at<=Date.now()+366*86400000,'Twelve calendar months, including leap years')
  await cmd('client:renew-project',{...grant,months:12,reason:'Only owner renewal'},financePerson.cookie,403)
- await h.db.prepare('UPDATE g_client_portal_authority SET expires_at=0 WHERE id=?').bind(grant.id).run()
+ await h.db.prepare('UPDATE g_client_portal_authority SET expires_at=1 WHERE id=?').bind(grant.id).run()
  grant=await cmd('client:renew-project',{...grant,months:12,reason:'Continue standing sponsor relationship'})
  const renewedExpiry=await h.db.prepare('SELECT expires_at FROM g_client_portal_authority WHERE id=?').bind(grant.id).first()
  assert(renewedExpiry.expires_at>Date.now()+360*86400000&&renewedExpiry.expires_at<=Date.now()+366*86400000,'Renewal replaces expired access with twelve calendar months')

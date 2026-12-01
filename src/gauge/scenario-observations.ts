@@ -9,10 +9,13 @@ import { retainerStatements } from './retainer-statements'
 
 // Bump this when a calculation or its source coverage ceases to be comparable.
 export const observationBasis = 'native-finance-006-cash-007-v1'
+// Keep the serialized basis used by existing comparisons. Sign-off is evidence,
+// with no effect on planning inputs or fingerprints.
+export const planningBasisKinds = kinds.filter(kind => kind !== 'scopeReviews')
 export const scenarioKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','retainers','retainerPeriods','retainerCloses','retainerAdjustments','deliveryPlans','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments','cashAssumptions','estimates','estimateConversions','resourceRequests','packets','vendorCommitments','vendorBills']
 export const observationHash = (value: unknown) => sha256(canonicalJson(value))
 export async function scenarioData(env: Bindings, tx?: Transaction) {
- const data = Object.fromEntries(await Promise.all(kinds.map(async kind => [kind, scenarioKinds.includes(kind) ? await all(env, kind) : []]))) as Record<Kind, Row[]>
+ const data = Object.fromEntries(await Promise.all(planningBasisKinds.map(async kind => [kind, scenarioKinds.includes(kind) ? await all(env, kind) : []]))) as Record<Kind, Row[]>
  if (tx) for (const kind of scenarioKinds) {
   for (const row of data[kind]) tx.observe(kind, row)
   tx.guard(`(SELECT COUNT(*) FROM g_${kind})=?`, data[kind].length)

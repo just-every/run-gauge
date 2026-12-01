@@ -1259,7 +1259,7 @@ ct approved the project invitation policy with riders on 26 October 2026. The pr
 
 ### Renewable project invitations
 
-`client:invite-project` accepts either `days` from 1 to 30 or `months` from 1 to 12. Calendar-month access clamps to the final day of the destination month. `client:renew-project` takes the invitation `id`, current `revision`, duration and audited `reason`; only a current native owner renews, without re-entering the recipient. An expired or stopped releasing owner grants no access; renewal binds the current owner and authority version and preserves the expressly selected monetary choices. A changed client relationship requires a fresh invitation.
+`client:invite-project` accepts either `days` from 1 to 30 or `months` from 1 to 12. Calendar-month access clamps to the final day of the destination month. `client:renew-project` takes the invitation `id`, current `revision`, duration and audited `reason`; only a current native owner renews, without re-entering the recipient. An expired invitation or stopped releasing owner grants no access. Renewal binds the current owner and authority version and preserves the expressly selected monetary choices. Revocation or a changed client relationship requires a fresh invitation.
 
 `GET /api/gauge/client-projects` and `/app/client-projects` list exactly the signed-in recipient's currently authorized projects. Project links open exact released milestone reviews without requiring their separate review keys. Every response still rechecks the current project invitation and exact delivery authority, including inside a decision transaction. The separate shown-once key remains available to recipients without current project access.
 
@@ -1335,7 +1335,7 @@ On an engagement's **Client project access** panel, the native owner releases th
 
 The project read includes `scopeReview` with the link and current outcome when the release is accessible. The sponsor can open `/app/client-projects/ENGAGEMENT_ID/scope/RELEASE_ID` or `GET /api/gauge/client-projects/ENGAGEMENT_ID/scope/RELEASE_ID`. Posting to the API route takes the release's current `revision`, a request `key`, an `outcome` of `accepted` or `declined`, and a reason. The decision records the exact engagement revision, released document digest, responder and time. A release expires or stops on a change to the engagement revision, sponsoring authority or releasing-owner lifecycle. Releasing a new version preserves the previous evidence. The decision is independent of the scope edit, change-order adoption and billing workflows. Archives retain scope evidence and exclude the project invitation needed to use its links.
 
-Existing change-order releases are carried forward only when they can bind to an eligible current invitation. Releases without one require fresh owner action. A review key cannot bypass the sponsor permission or revive a review after the invitation is replaced.
+Existing change-order releases are carried forward only when the current eligible invitation predates the release and the reviewed engagement revision belongs to that invitation's client. Other releases require fresh owner action and their evidence remains in history. A review key cannot bypass the sponsor permission or revive a review after the invitation is replaced.
 
 
 

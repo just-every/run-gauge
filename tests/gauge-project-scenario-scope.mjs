@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 
 // FINANCE-003 scope: explicit future effort and native replacement terms, not a
 // percentage adjustment hiding unchanged staffing. Through built HTTP doors.
@@ -220,6 +220,16 @@ export async function acceptedChangeJourney(h,browser){
  const before=await state(),originalBudget=before.data.budgets.find(r=>r.id===budget.id),baseline=before.forecast.engagements.find(r=>r.engagementId===project.id)
  assert.equal(baseline.eacFeesMinor,72000);assert.equal(baseline.marginMinor,36000)
  const source={type:'scope',...project,scope:'Original delivery plus prototype',allocations:[{...booking,effectiveFrom:day(1),dailySeconds:14400}],tasks:[{...task,remainingSeconds:43200}],terms:{mode:'hourly',amountMinor:260000,effortSeconds:115200,roundingSeconds:60,reason:'Additional prototype'}}
+ const preview=await cmd('change:preview',{asOf,changes:[source]})
+ // Reconstruct the digest that was persisted before adding scope-review records.
+ const sourceKinds=new Set(preview.observation.sources.map(r=>r.kind))
+ const originalBasis=Object.fromEntries(await Promise.all(Object.keys(before.data).filter(kind=>kind!=='scopeReviews').map(async kind=>{
+  if(!sourceKinds.has(kind))return [kind,[]]
+  const order=kind==='estimates'?"json_extract(data,'$.number'),id":'rowid'
+  const rows=await h.db.prepare(`SELECT id,revision,data FROM g_${kind} ORDER BY ${order}`).all()
+  return [kind,rows.results.map(({id,revision,data})=>({id,revision,value:JSON.parse(data)}))]
+ })))
+ assert.equal(preview.basisDigest,createHash('sha256').update(canonical(originalBasis)).digest('hex'),'Previously prepared changes keep their basis')
  const prepare=async(change,previousId)=>{const input={asOf,changes:[change]},preview=await cmd('change:preview',input);let row=await cmd('change:prepare',{...input,fingerprint:preview.fingerprint,previousId,name:'Prototype scope change',reason:'Client requested extra work'});await cmd('change:adopt',{...row,reason:'Pending review cannot change anything'},owner,409);row=await cmd('change:review',{...row,outcome:'approved',reason:'Independent internal review'},finance.cookie);await cmd('change:adopt',{...row,reason:'Internal approval cannot supply client consent'},owner,409);return row}
  const record=async id=>(await state()).data.projectScenarios.find(r=>r.id===id)
  const release=async row=>{const outbound=h.providerRequests.length,result=await cmd('change:release-review',{...row,contact:'synthetic-gauge-95502@example.test',description:'Review exact prototype scope, price and dates',reason:'Explicit owner release'});assert.equal(h.providerRequests.length,outbound);return result}
@@ -298,12 +308,22 @@ export async function acceptedChangeJourney(h,browser){
   const audit=await(await request(`/api/gauge/audit?recordId=${signed.id}`,owner)).json();assert.equal(audit.entries.filter(r=>r.action==='change:adopt').length,1)
   assert(audit.entries.some(r=>r.action==='change:respond'&&r.actor.id===recipient.id&&r.result.clientDecision.reason===exact.reason))
   assert.equal((await request(readPath(signed),recipient.cookie)).status,200,'Signed adopted terms remain inspectable')
-  await cmd('client:revoke-project',{...invitation,reason:'Project access ends now'})
+  const verifyLegacyBinding=await readFile(new URL('../migrations/core/0093_gauge_change_review_invitation_proof.sql',import.meta.url),'utf8')
+  const boundInvitation=()=>h.db.prepare('SELECT portal_id FROM g_change_review_authority WHERE review_id=?').bind(signed.value.clientReview.id).first('portal_id')
+  await h.db.prepare(verifyLegacyBinding).run()
+  assert.equal(await boundInvitation(),invitation.id,'Upgrade keeps proven access to already adopted terms')
+  invitation=await cmd('client:revoke-project',{...invitation,reason:'Project access ends now'})
+  await cmd('client:renew-project',{...invitation,days:7,reason:'Revoked invitations cannot be renewed'},owner,409)
   assert.equal((await request(readPath(signed),recipient.cookie)).status,403,'Portal withdrawal stops the keyless change door')
   assert.equal((await request(readPath(signed),recipient.cookie,{headers:{'x-gauge-review-token':acceptedRelease.token}})).status,403,'Separately released exact key requires current sponsor permission')
   invitation=await cmd('client:invite-project',{engagementId:project.id,contact:'synthetic-gauge-95502@example.test',days:30,reason:'Continue current review navigation'})
   assert.equal((await request(readPath(signed),recipient.cookie,{headers:keyHeaders})).status,403,'A replacement invitation cannot revive an older review')
   assert.deepEqual(await listed(),[],'Reviews from the replaced invitation are absent from navigation')
+  // Simulate the earlier migration binding the old release to this replacement.
+  await h.db.prepare('UPDATE g_change_review_authority SET portal_id=? WHERE review_id=?').bind(invitation.id,signed.value.clientReview.id).run()
+  await h.db.prepare(verifyLegacyBinding).run()
+  assert.equal(await boundInvitation(),null,'Upgrade detaches a replacement invitation')
+  assert.equal((await request(readPath(signed),recipient.cookie,{headers:keyHeaders})).status,403)
   await cmd('change:revoke-review',{id:a.id,revision:a.revision,reviewId:signed.value.clientReview.id,reason:'End separately released review'})
   assert.equal((await request(readPath(signed),recipient.cookie,{headers:keyHeaders})).status,403)
   const signedNext=async(label,releaseCookie=owner)=>{

@@ -297,6 +297,9 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const scopeReview=await(await request(scopePath,portableChangeRecipient.cookie)).json()
  await cmd('scope:respond',{revision:scopeReview.revision,outcome:'accepted',reason:'Role commands are not the client review door'},portableChangeRecipient.cookie,403)
  assert.equal((await h.post(scopePath,{key:crypto.randomUUID(),revision:scopeReview.revision,outcome:'accepted',reason:'Accepted the exact portable original scope'},portableChangeRecipient.cookie)).status,200)
+ const scopeHistoryPath=`/api/gauge/history/scopeReviews/${scopeRelease.id}`
+ const scopeHistory=(await (await request(scopeHistoryPath,owner)).json()).history
+ assert.equal(scopeHistory[0].revision,scopeReview.revision)
  const portableChangeRelease=await cmd('change:release-review',{...portableChange,contact:'synthetic-gauge-92504@example.test',description:'Exact portable change description',reason:'Retain direct response history without authority'})
  const portableChangeRow=(await state()).data.projectScenarios.find(r=>r.id===portableChange.id),portableChangeReview=portableChangeRow.value.clientReview
  const portableChangePath=`/api/gauge/client-changes/${portableChange.id}/${portableChangeReview.id}`
@@ -402,6 +405,9 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const freshChangeCookie=changeConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
    assert.equal((await(await restored.request('/auth/session',freshChangeCookie)).json()).operator.email,'synthetic-gauge-92504@example.test')
    assert.deepEqual((await restored.state()).data.scopeReviews.find(r=>r.id===scopeRelease.id),before.data.scopeReviews.find(r=>r.id===scopeRelease.id))
+   const restoredScopeHistory=await restored.request(scopeHistoryPath,restored.owner)
+   assert.equal(restoredScopeHistory.status,200)
+   assert.deepEqual((await restoredScopeHistory.json()).history,scopeHistory)
    assert.equal((await restored.request(scopePath,freshChangeCookie)).status,403,'Restoring the decision does not restore the review link')
    await restored.cmd('client:invite-project',{engagementId:scopeSource.id,contact:'synthetic-gauge-92504@example.test',reason:'New project access after restore'})
    assert.equal((await restored.request(scopePath,freshChangeCookie)).status,403,'A fresh grant cannot revive the archived release')

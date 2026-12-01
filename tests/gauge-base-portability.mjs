@@ -266,6 +266,9 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const officeField=(await state()).data.customFields.find(f=>f.value.sourceId==='office')
  const savedFieldReportInitial=await cmd('saved:save',{name:'Portable office utilization',dataset:'utilization',group:officeField.id,columns:['billableSeconds','availableSeconds','utilizationPercent'],from:'2026-10-01',to:'2026-10-31'})
  const savedFieldReport=await cmd('saved:save',{...savedFieldReportInitial,name:'Portable revised utilization',dataset:'utilization',group:officeField.id,columns:['billableSeconds','utilizationPercent'],from:'2026-10-01',to:'2026-10-31'})
+ const portableFeed=await cmd('reportfeed:grant',{...savedFieldReport,label:'Portability dashboard'})
+ const feedHeaders={authorization:'Bearer '+portableFeed.token}
+ assert.equal((await request(portableFeed.path,'',{headers:feedHeaders})).status,200)
  const privateField=await cmd('field:define',{scope:'engagements',name:'Portable contract value',type:'currency',currency:'AUD',visibility:'finance-only',required:true,reason:'Portable required finance definition; legacy records remain intact'})
  const fieldEngagement=(await state()).data.engagements.find(e=>e.id===engagement.id)
  await cmd('field:values',{scope:'engagements',...fieldEngagement,customFields:{[privateField.id]:123456}})
@@ -420,6 +423,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const savedSnapshot=await(await restored.request('/api/gauge/saved/'+savedFieldReport.id,restored.owner)).json()
    assert.equal(savedSnapshot.definition.revision,savedFieldReport.revision)
    assert.deepEqual(savedSnapshot.definition.value.columns,['billableSeconds','utilizationPercent'])
+   assert.equal((await restored.request(portableFeed.path,'',{headers:feedHeaders})).status,401,'Restoring a saved report does not restore its feed credentials')
    const savedHistory=await(await restored.request('/api/gauge/history/savedReports/'+savedFieldReport.id,restored.owner)).json()
    assert.deepEqual(savedHistory.history[0].value.columns,['billableSeconds','availableSeconds','utilizationPercent'],'Exact earlier definition stays portable')
    const {csvRows,workbookRows,pdfLines}=await import('./fixtures/report-downloads.mjs')

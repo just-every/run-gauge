@@ -79,5 +79,5 @@ export class Transaction {
   this.audit(action !== 'create' ? action : this.action ?? (previous ? 'update' : 'create'), k, row.id, value, { previousRevision: previous?.revision ?? null, revision: row.revision })
   return row
  }
- async commit() { const p = authority(this.actor); const check = () => this.env.DB.prepare(`INSERT INTO g_assert(ok) VALUES(CASE WHEN (${p.sql}) THEN 1 ELSE 0 END)`).bind(...p.params); await this.env.DB.batch([check(), ...this.statements, check(), this.env.DB.prepare('DELETE FROM g_assert')]) }
+ async commit() { need(!this.actor.savedFeed, 'Saved report feeds are read-only', 403); const p = authority(this.actor); const check = () => this.env.DB.prepare(`INSERT INTO g_assert(ok) VALUES(CASE WHEN (${p.sql}) THEN 1 ELSE 0 END)`).bind(...p.params); await this.env.DB.batch([check(), ...this.statements, check(), this.env.DB.prepare('DELETE FROM g_assert')]) }
 }

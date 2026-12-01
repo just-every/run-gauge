@@ -12,6 +12,7 @@ import { kantataSection } from './ui-kantata'
 import { agencySection, consolidationSection } from './ui-agency'
 import { casesSection } from './ui-operational-cases'
 import { privacySection } from './ui-privacy'
+import { savedFeedRegister } from './ui-saved-report-feeds'
 import { customDefinitionSection,customRecordSection,customReportsSection,customImportSection } from './ui-custom-fields'
 import type { Bindings } from '../auth.server'
 import type { Actor } from './store'
@@ -60,6 +61,7 @@ export async function appPage(env:Bindings,a:Actor,section:string,options:Value=
  const report=await reports(env,a,from,to,section==='time'&&a.role==='owner'?options.sheetPerson:undefined,options.asOf,options)
  need(tabsFor(a).includes(section),'Page unavailable',404)
  let body=options.error?`<p class="g-alert" role="alert">${e(options.error)}</p>`:options.saved?'<p class="g-saved" role="status">Saved.</p>':''
+ if(section==='access'&&a.role==='owner')body+=await savedFeedRegister(env,env.AUTH_ORIGIN,options.createdFeed)
  if(section==='review')body+=await reviewSection(env,a,report,options)
  if(section==='review')body+=outcomePanel(a,report,options)
  if(section==='review')body+=feasibilityPanel(a,report,options)

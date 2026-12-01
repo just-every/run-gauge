@@ -638,9 +638,9 @@ filters, measures and dates. `GET /api/gauge/saved/<id>` recomputes with current
 roles, record scope and field policies; it stores no result snapshot. Definitions
 are private to their creator and finance; any inaccessible referenced field
 hides the saved definition, including filter literals, and refuses execution.
-Profitability remains finance-only. REPORT-004 inherits these same checks for
-future scheduled reports, XLSX/PDF exports and BI feeds, and CLIENT-001 inherits
-them for its portal. All definitions, value history, original imports and saved
+Profitability remains finance-only. Saved-report downloads and read-only feeds
+use these same checks. Scheduled reports under REPORT-004 and the CLIENT-001
+portal inherit the field policy. All definitions, value history, original imports and saved
 reports travel in BASE-002 archives; restore grants no session or automatic
 execution authority.
 
@@ -1337,7 +1337,30 @@ A delivery-only invitation also refuses independently released invoice and comme
 
 `GET /api/gauge/saved/:id` returns the definition, permitted result, displayed table, formulas, overlap warning and source fingerprint. The native Review form opens the same view with `savedReport` in its query. Finance can read saved definitions; a lead reads only their own utilization reports. Current field policy and project access are checked again at each read; narrowing access to a retained project refuses the saved read.
 
-Append `.csv`, `.xlsx` or `.pdf` to the saved-report endpoint and send its exact `revision` and `fingerprint` query parameters. Each native download contains the same captured rows, exact minor units, seconds, formulas and explicit unknowns as the displayed table. Source or definition changes require reopening the report. Text is formula-safe, currencies remain distinct and overlapping cohorts cannot be summed. Restoring business records preserves definitions and history, without restoring sessions or grants. Scheduling, outbound sending, warehouse delivery and BI feeds remain unavailable.
+Append `.csv`, `.xlsx` or `.pdf` to the saved-report endpoint and send its exact `revision` and `fingerprint` query parameters. Each native download contains the same captured rows, exact minor units, seconds, formulas and explicit unknowns as the displayed table. Source or definition changes require reopening the report. Text is formula-safe, currencies remain distinct and overlapping cohorts cannot be summed. Restoring business records preserves definitions and history, without restoring sessions or grants. Scheduled email and warehouse delivery remain unavailable.
+### Read-only saved-report feeds
+
+The owner opens a saved report in Review and selects **Grant feed access**.
+The command API takes `reportfeed:grant` with a unique request `key`, the saved
+report `id`, its exact `revision` and a `label`. The response supplies the feed
+path and shows the bearer credential once. Use `reportfeed:revoke` with its
+own request key plus the grant's returned `id` and `revision`, or revoke it in
+**Access → Saved report feeds**.
+
+`GET /api/gauge/v1/saved-reports/:id/feed` requires the feed credential in the
+`Authorization: Bearer <credential>` header. It returns `version`, report
+metadata, the source fingerprint and the same `table` as the on-screen saved
+report. The table contains `headers`, `formulas`, `rows` and the overlap warning.
+Rows contain calculated cohort totals, exact minor units and seconds, separate
+currency buckets and JSON `null` for unknown values. Use the saved definition
+to control selected columns, filters and dates.
+
+Each poll recomputes the permitted table for the author. The grant covers one
+report revision and stops when revoked, when that revision changes or when the
+issuer or author's captured authority changes. Current project access and both
+current and original custom-field visibility apply on every poll. Responses are
+non-cacheable, and business archives exclude feed credentials.
+
 ## Invoice collection assumptions
 
 Native owner and finance sessions may submit `cash:approve` with a request key,

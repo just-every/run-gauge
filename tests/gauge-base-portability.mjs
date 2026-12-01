@@ -5,7 +5,7 @@ import {seedLearningProjects} from './fixtures/learning-projects.mjs'
 import { sourceFieldJourney } from './fixtures/source-custom-fields.mjs'
 import { harvestFinancePackage } from './fixtures/harvest-finance.mjs'
 import assert from 'node:assert/strict'
-import {createHash,createHmac} from 'node:crypto'
+import {createHash,createHmac,randomUUID} from 'node:crypto'
 import { mkdir,readFile } from 'node:fs/promises'
 import { recordMilestoneAcceptance, harness } from './gauge-harness.mjs'
 
@@ -296,7 +296,22 @@ export async function prepareCurrentPortability(h,{importJob}) {
  assert.equal(portableChangeResponse.status,200,await portableChangeResponse.clone().text())
  const outcomeCapture=await cmd('recovery:outcome-capture',portableOutcome.adopted)
  const portableObserved=await cmd('recovery:outcome-compare',outcomeCapture)
+ const desktopCredential=await cmd('appkey:create',{label:'Portable desktop timer',operatorId:favoriteUser.id,expiryDays:30,engagementIds:[internal.id],scope:'projects:read timer:read timer:write'})
+ const desktopHeaders={authorization:`Bearer ${desktopCredential.token}`,'content-type':'application/json'}
+ const desktopPath='/api/gauge/v1/timer'
+ const desktopCommand=(app,input)=>app.request(desktopPath,'',{method:'POST',headers:desktopHeaders,body:JSON.stringify({key:randomUUID(),...input})})
+ assert.equal((await desktopCommand(h,{action:'timer:start',engagementId:internal.id,taskId:task.id,service:'Research',timezone:zone,billable:false})).status,200)
+ const desktopStatus=await request(desktopPath,'',{headers:desktopHeaders})
+ assert.equal(desktopStatus.status,200)
+ const {timer:portableTimer}=await desktopStatus.json()
+ const desktopStop={action:'timer:stop',id:portableTimer.id,revision:portableTimer.revision,confirmed:true,decision:'choose-end',end:portableTimer.start+1000}
+ const desktopStopped=await desktopCommand(h,desktopStop)
+ assert.equal(desktopStopped.status,200)
+ const desktopDraft=await desktopStopped.json()
  const before=await state()
+ const portableDraft=before.data.time.find(r=>r.id===desktopDraft.id)
+ assert.equal(portableDraft.value.end,desktopStop.end)
+ assert.equal(portableDraft.value.timerStopDecision,'choose-end')
  assert.equal(before.data.customImports.find(r=>r.id===fieldImport.id).value.package.records[0].values.office,'Austin')
  assert.equal(before.data.people.find(r=>r.id===person.id).value.customFields[officeField.id],'Austin')
  assert(before.data.savedReports.some(r=>r.id===savedFieldReport.id));assert(before.data.estimates.some(r=>r.id===estimateOne.id)&&before.data.estimates.some(r=>r.id===estimateTwo.id));assert(before.data.estimateApprovals.some(r=>r.value.estimateId===estimateTwo.id));assert(before.data.estimateConversions.some(r=>r.value.engagementId===estimateConverted.id))
@@ -348,6 +363,10 @@ export async function prepareCurrentPortability(h,{importJob}) {
    }
   }})
   try{
+   const restoredDraft=(await restored.state()).data.time.find(r=>r.id===desktopDraft.id)
+   assert.deepEqual(restoredDraft,portableDraft,'Installation restore retains every field and the exact revision of the corrected draft')
+   assert.equal((await restored.request(desktopPath,'',{headers:desktopHeaders})).status,401)
+   assert.equal((await desktopCommand(restored,desktopStop)).status,401,'Old desktop authority cannot write after restore')
    await portableLateFee(restored)
    await restored.cmd('recovery:outcome-compare',outcomeCapture,h.owner,401)
    const restoredOutcome=await restored.cmd('recovery:outcome-compare',await restored.cmd('recovery:outcome-capture',portableOutcome.adopted))

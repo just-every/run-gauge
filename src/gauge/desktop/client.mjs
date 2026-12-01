@@ -79,7 +79,7 @@ export class DesktopTimer {
    throw new Error('This address does not provide a Gauge desktop timer.')
   }
   this.offset = serverNow - Math.round((sent + this.now()) / 2)
-  const sameRevision = timer?.revision === this.state.timer?.revision
+  const sameRevision = timer?.id === this.state.timer?.id && timer?.revision === this.state.timer?.revision
   this.update({ timer, idle: sameRevision ? this.state.idle : null, offset: this.offset, ...changes })
  }
 
@@ -149,7 +149,11 @@ export class DesktopTimer {
  async sendStop() {
   const pending = this.state.pending
   try {
-   await this.request('/timer', pending.input)
+   const reply = await this.request('/timer', pending.input)
+   if (reply?.saved !== true || reply.id !== pending.input.id ||
+       typeof reply.revision !== 'string' || !reply.revision || reply.revision === pending.input.revision) {
+    throw new Unavailable('Gauge did not confirm the stop. It will be retried.')
+   }
   } catch (error) {
    if (error instanceof Unavailable) return
    this.update({ pending: { ...pending, error: error.message } })

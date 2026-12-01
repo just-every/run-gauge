@@ -2,12 +2,14 @@ const byId = id => document.getElementById(id)
 const api = window.gaugeTimer
 const connect = byId('connect')
 const start = byId('start')
+const customStop = byId('custom-stop')
 const projectSelect = start.elements.project
 const taskSelect = start.elements.task
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
 let view, projects = [], tasks = [], listed = '', settingsOpen = false, message = ''
 
 function render(state = view) {
+ if (state.timer?.id !== view?.timer?.id || state.timer?.revision !== view?.timer?.revision) customStop.reset()
  view = state
  const { origin, timer, queued, idle, status, busy, shortcuts } = view
  byId('company').textContent = origin ?? ''
@@ -105,6 +107,11 @@ connect.addEventListener('submit', async event => {
  const { error } = await invoke('connect', connect.elements.origin.value, connect.elements.credential.value)
  if (error) return
  connect.reset()
+ start.reset()
+ projects = []
+ tasks = []
+ projectSelect.replaceChildren()
+ taskSelect.replaceChildren()
  listed = ''
  settingsOpen = false
  render()
@@ -128,7 +135,7 @@ function stop(end, decision) {
 
 byId('stop-now').addEventListener('click', () => void stop(Date.now() + view.offset, view.idle ? 'keep-idle' : 'stop'))
 byId('trim-idle').addEventListener('click', () => void stop(view.idle.since, 'trim-idle'))
-byId('custom-stop').addEventListener('submit', event => {
+customStop.addEventListener('submit', event => {
  event.preventDefault()
  const end = Date.parse(event.currentTarget.elements.end.value)
  void stop(end, 'choose-end')

@@ -1771,11 +1771,11 @@
       "executable": false
     },
     "src/gauge/desktop/client.mjs": {
-      "sha256": "9f7c2b221c35cca3eff2477daec4aca844cc82090b3b8e9b08cfb86e5925a6ef",
+      "sha256": "620516a140a2872cb90c49553229fb2ec69786628f21a6b5d7cfb6245b743b16",
       "executable": false
     },
     "src/gauge/desktop/main.mjs": {
-      "sha256": "b084d10cfc84aa4b1e8518a39ca18da7a298b3b59e7972924cae6729694e4669",
+      "sha256": "7ea2068bb04b62d6a3beccba74cdd236e4db94c6923f2c37b272efa670b9461d",
       "executable": false
     },
     "src/gauge/desktop/package-lock.json": {
@@ -1795,7 +1795,7 @@
       "executable": false
     },
     "src/gauge/desktop/panel.js": {
-      "sha256": "f43f66d05c33cd0287fa891d9e453bc35a906a8b4f4dab16ea815923efff8406",
+      "sha256": "9e1673e1619ba9e7db7d3e27c7ab75eab905073f09e103278f370214705b3b88",
       "executable": false
     },
     "src/gauge/desktop/preload.cjs": {
@@ -4743,7 +4743,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "2827e5c89b33c4b9b82d3cf640fd8e3af745f3a1c38c1057c76173e07797bf20",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -4787,7 +4787,7 @@
       "executable": false
     },
     "tests/gauge-desktop-timer.mjs": {
-      "sha256": "1f7213a5ca7c564f174f93e3895019bfc9ae530062d2ef8bd0b2106c519bd3a3",
+      "sha256": "c7023f47823600822062ff0682822f9f1cf88d5644afeaf873715c39fb744c78",
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {
@@ -5039,7 +5039,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "5a8413f1b54c8339c27b1fafc1e68784bc4de680ea442bee8ffee3e48fffc42a",
+      "sha256": "46adc1fd8fdf3ca4b096919bd7f71f91a7866d5e76f8317d1817c1acd7ffe4c0",
       "executable": false
     },
     "wrangler.jsonc": {

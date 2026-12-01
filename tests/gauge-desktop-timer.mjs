@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { unzipSync } from 'fflate'
 import { DesktopTimer } from '../src/gauge/desktop/client.mjs'
@@ -43,6 +44,7 @@ try {
  for (const name of ['main.mjs','client.mjs','preload.cjs','panel.html','panel.js','panel.css','timer.png','timerTemplate.png','timerTemplate@2x.png','package-lock.json','LICENSE','README.md']) {
   assert(file(name)?.length,`The desktop download includes ${name}`)
  }
+ assert.equal(new TextDecoder().decode(file('LICENSE')),await readFile(new URL('../LICENSE',import.meta.url),'utf8'))
  assert.equal((await app(draft)).status,403)
  assert.equal((await app(desktop,undefined,'/api/gauge/v1/time')).status,403)
  assert.deepEqual((await ok(await app(desktop,undefined,`/api/gauge/v1/projects/${project.id}/tasks`))).tasks.map(row=>row.id),[task.id])
@@ -62,6 +64,10 @@ try {
     const replies = await Promise.all([send(),send()])
     lostReplies = await Promise.all(replies.map(async reply => ({status:reply.status,body:await reply.json()})))
     throw new Error('Disconnected after the Worker reply')
+   }
+   if (connection === 'invalid-reply') {
+    await ok(await send())
+    return Response.json({saved:true,id:'unrelated-entry',revision:'unrelated-revision'})
    }
   }
   return send()
@@ -106,6 +112,8 @@ try {
  clientClock = end+300000-mac.view().offset
  assert.equal(mac.detectIdle(300),true)
  assert.equal(mac.view().idle.since,end)
+ mac = restart()
+ assert.equal(mac.view().idle.since,end,'Restart preserves the idle time awaiting worker confirmation')
  assert.equal(observedStops.length,0,'An idle observation sends no stop')
  assert.equal((await ok(await app(secondDevice))).timer.id,timer.id)
  await mac.stop({id:timer.id,revision:timer.revision,decision:'trim-idle',end})
@@ -119,12 +127,15 @@ try {
  assert.deepEqual(lostReplies.map(reply=>reply.status),[200,200])
  assert.deepEqual(lostReplies[0].body,lostReplies[1].body,'Concurrent deliveries share one stop receipt')
  assert.equal((await ok(await app(secondDevice))).timer,null)
+ connection = 'invalid-reply'
+ await mac.sync()
+ assert.equal(mac.view().queued.end,end,'An unrelated acknowledgement cannot clear the queued correction')
  mac = restart()
  connection = 'online'
  await mac.sync()
  assert.equal(mac.view().queued,null)
- assert.equal(observedStops.length,2)
- assert.equal(observedStops[1],observedStops[0],'The restarted app replays the exact same request')
+ assert.equal(observedStops.length,3)
+ assert(observedStops.every(body=>body===observedStops[0]),'Each retry sends the exact confirmed request')
  const stop = JSON.parse(observedStops[0])
  const saved = await ok(await app(desktop,stop))
  assert.equal((await app(desktop,{...stop,end:end+500})).status,409)
@@ -158,6 +169,30 @@ try {
  await mac.sync()
  assert.match(mac.view().queued.error,/conflicting timer or a changed revision/)
  assert.equal(mac.view().timer,null,'An offline stop cannot overwrite a newer web revision')
+
+ const colleague = await h.invite('desktop-colleague')
+ const colleaguePerson = await cmd('save:people',{name:'Desktop colleague',timezone})
+ await cmd('grant',{operatorId:colleague.id,personId:colleaguePerson.id,role:'staff',enabled:true})
+ const engagement = (await h.state()).data.engagements.find(row=>row.id===project.id)
+ const sharedProject = await cmd('save:engagements',{...engagement.value,id:project.id,revision:engagement.revision,members:[person.id,colleaguePerson.id]})
+ const colleagueCredential = await cmd('appkey:create',{label:'Colleague timer',operatorId:colleague.id,expiryDays:30,engagementIds:[project.id],scope:desktopScope})
+ const activeTimer = await cmd('timer:start',{...start,key:randomUUID(),personId:person.id},staff.cookie)
+ assert.equal((await ok(await app(colleagueCredential))).timer,null,'Project membership cannot expose another person’s timer')
+ assert.equal((await app(colleagueCredential,{...stop,...activeTimer,key:randomUUID()})).status,404)
+ assert.equal((await app(colleagueCredential,{...start,key:randomUUID(),personId:person.id})).status,403)
+ await cmd('save:engagements',{...engagement.value,...sharedProject,members:[colleaguePerson.id]})
+ assert.equal((await ok(await app(desktop))).timer,null,'Removed membership hides a previously visible timer')
+ assert.deepEqual((await ok(await app(desktop,undefined,'/api/gauge/v1/projects'))).projects,[])
+ assert.equal((await app(desktop,{...stop,...activeTimer,key:randomUUID()})).status,403)
+ await cmd('timer:stop',activeTimer)
+
+ const otherCompany = await harness()
+ try {
+  const foreign = await otherCompany.request('/api/gauge/v1/timer','',{headers:{authorization:`Bearer ${secondDevice.token}`}})
+  assert.equal(foreign.status,401,'A desktop credential has no authority in another installation')
+ } finally {
+  await otherCompany.dispose()
+ }
  await cmd('appkey:revoke',{id:desktop.id})
  assert.equal((await app(desktop,stop)).status,401)
  console.log('PASS MOBILE-003 scoped timer routes share web state and replay one exact corrected draft')

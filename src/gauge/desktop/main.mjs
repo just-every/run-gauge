@@ -64,10 +64,14 @@ async function run(action, revealError = false) {
 }
 
 function checkIdle(seconds = powerMonitor.getSystemIdleTime()) {
- if (timer.detectIdle(seconds)) {
-  render()
-  openPanel()
+ try {
+  if (!timer.detectIdle(seconds)) return
+ } catch (error) {
+  if (status === error.message) return
+  status = error.message
  }
+ render()
+ openPanel()
 }
 
 function startApp() {
@@ -101,18 +105,16 @@ function startApp() {
  tray = new Tray(icon)
  if (!mac) tray.on('click', () => tray.popUpContextMenu())
  render()
- if (!state?.connection || state?.pending) openPanel()
+ if (!state?.connection || state.pending || state.idle) openPanel()
  void run(() => timer.sync())
  setInterval(() => { if (!busy) void run(() => timer.sync()) }, 45000)
- setInterval(() => { if (!busy) checkIdle() }, 15000)
+ setInterval(checkIdle, 15000)
  let suspendedAt
  powerMonitor.on('suspend', () => { suspendedAt = Date.now() })
  powerMonitor.on('resume', () => {
-  if (!busy) {
-   const slept = suspendedAt ? Math.floor((Date.now() - suspendedAt) / 1000) : 0
-   checkIdle(Math.max(slept, powerMonitor.getSystemIdleTime()))
-   void run(() => timer.sync())
-  }
+  const slept = suspendedAt ? Math.floor((Date.now() - suspendedAt) / 1000) : 0
+  checkIdle(Math.max(slept, powerMonitor.getSystemIdleTime()))
+  if (!busy) void run(() => timer.sync())
   suspendedAt = undefined
  })
 }

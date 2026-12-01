@@ -476,6 +476,16 @@ subject, body and attribution are retained in finance-only
 loses eligibility, Review clears it and preserves that record as evidence.
 Preparation does not approve or send a reminder.
 
+### Bank statement matching (PAYMENT-003, partial)
+
+Billing lets finance or the owner record a posted statement item, review the client's open invoices in the same currency and confirm one allocation. A request key replays the original acknowledgement. Reusing a statement or reversal reference under a different key is refused.
+
+- `receipt:bank-record` takes `clientId`, a supported Gauge billing `currency`, `method` (`check`, `ACH`, `wire` or `card`), `date`, positive `amountMinor` and a unique statement `reference`. Recording alone leaves the amount unapplied and invoice balances unchanged.
+- `receipt:bank-match` takes the receipt `id` and `revision`, `invoiceId` and `invoiceRevision`, `reviewedOpenMinor`, `date` and positive `amountMinor`. Billing defaults the allocation date to today in the agency timezone. The allocation cannot predate the receipt or invoice or exceed either available balance. A changed balance requires a fresh review. Capacity reopened by a return is available on its effective day. Any excess stays unapplied.
+- `receipt:bank-reverse` takes the confirmed payment `id` and `revision`, `date`, a unique reversal `reference` and `reason`. A full return cannot predate the match. It appends a negative entry linked to that allocation and removes the original statement amount, including its unapplied portion, from net receipts starting on the return date.
+
+The receivables JSON retains the original `amountMinor`, reports net `receivedMinor` and links a bank `reversal` from its effective date. JSON and CSV carry the bank statement source and payment method. In the CSV, `receipt minor` on a client receipt row is net of the `returned minor` column. Bank matching uses finance-entered statement evidence. Automatic accounting import and provider reversal readback remain part of the full clause.
+
 ### Native late-fee drafts (INVOICE-007, partial)
 
 Owner and finance record existing agreed terms on a client with `save:clients`:

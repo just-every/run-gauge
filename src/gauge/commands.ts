@@ -111,6 +111,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='commercial:signature-readback')return readCommercialSignature(env,a,input)
  if(action==='commercial:send')return sendCommercial(env,a,input)
  if(action.startsWith('invoice:late-fee-')||action==='invoice:reminder-draft')need(finance(a),'Finance access required',403)
+ if(action.startsWith('receipt:bank-'))need(finance(a),'Finance access required',403)
  if(action==='invoice:late-fee-preview')return lateFeePreview(env,a,input)
  if(action==='learning:preview')return learningPreview(env,a,input)
  if(action==='estimate:compare')return estimateCompare(env,a,input)

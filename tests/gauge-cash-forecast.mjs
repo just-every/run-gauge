@@ -5,6 +5,7 @@ import { harness } from './gauge-harness.mjs'
 import { stripePaymentJourney, invoicePresentationJourney, receivablesJourney, notToExceedJourney, phaseBudgetJourney, agencyCloseJourney, customFieldJourney } from './gauge-invoices.mjs'
 import { progressJourney } from './gauge-progress.mjs'
 import { receiptJourney } from './gauge-receipts.mjs'
+import { bankMatchingJourney } from './gauge-bank-matching.mjs'
 import { revenueDashboardJourney, captureRevenueDashboard } from './gauge-revenue-dashboard.mjs'
 
 // FINANCE-002 revenue and cash forecast as of 20 October 2026, through the command, state and Week in review doors:
@@ -122,6 +123,7 @@ try {
  await notToExceedJourney(h)
  await phaseBudgetJourney(h)
  await receiptJourney(h,worker)
+ await bankMatchingJourney(h)
  await progressJourney(h,worker)
  await agencyCloseJourney(h)
  await customFieldJourney(h)

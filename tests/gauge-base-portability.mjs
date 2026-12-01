@@ -291,6 +291,11 @@ export async function prepareCurrentPortability(h,{importJob}) {
  await cmd('payment:record',{...portableInvoice,date:'2026-10-12',amountMinor:1000,reference:'Portable bank receipt'})
  // INVOICE-004 credit notes travel with their invoice through BASE-002.
  await cmd('invoice:credit',{...portableInvoice,type:'discount',line:0,amountMinor:500,date:'2026-10-13',reason:'Portable agreed discount'})
+ // PAYMENT-003 carries the posted item, signed allocation history and as-of balances.
+ const bankInvoice=(await state()).data.invoices.find(i=>i.id===portableInvoice.id)
+ const bankReceipt=await cmd('receipt:bank-record',{clientId:invoiceClient.id,currency:bankInvoice.value.currency,method:'wire',date:'2026-10-14',amountMinor:1500,reference:'Portable posted wire'})
+ const bankMatch=await cmd('receipt:bank-match',{...bankReceipt,invoiceId:portableInvoice.id,invoiceRevision:portableInvoice.revision,reviewedOpenMinor:1000,date:'2026-10-15',amountMinor:1000})
+ const bankReturn=await cmd('receipt:bank-reverse',{...bankMatch,date:'2026-10-16',reference:'Portable returned wire',reason:'Returned to sender'})
  // INVOICE-002 / BASE-002: percentage schedule, approvals and its exact invoice source travel whole.
  const fixedProject=await cmd('save:engagements',{name:'Portable percentage billing',clientId:engagement.value.clientId,leadId:engagement.value.leadId,members:[],scope:'Portable deposit and progress',timezone:zone})
  const fixedTerms=await cmd('budget:approve',await cmd('save:budgets',{engagementId:fixedProject.id,mode:'fixed',amountMinor:100000,effortSeconds:3600,roundingSeconds:60,reason:'Portable fixed terms'}))
@@ -451,6 +456,14 @@ export async function prepareCurrentPortability(h,{importJob}) {
  downloads.push(`/api/gauge/imports/${importJob}`,`/api/gauge/imports/${retainedImport.id}`)
  const getBytes=async(app,path)=>{const response=await app.request(path,app.owner);assert.equal(response.status,200,path);return Buffer.from(await response.arrayBuffer())}
  const readAll=async(app,paths)=>{const result=[];for(let i=0;i<paths.length;i+=8)result.push(...await Promise.all(paths.slice(i,i+8).map(path=>getBytes(app,path))));return result}
+ const bankReports=async app=>Promise.all(['2026-10-15','2026-10-16'].map(async asOf=>{
+  const response=await app.request(`/api/gauge/receivables?asOf=${asOf}&clientId=${invoiceClient.id}`,app.owner)
+  assert.equal(response.status,200)
+  const report=await response.json()
+  return {invoice:report.invoices.find(i=>i.id===portableInvoice.id),receipt:report.receipts.find(r=>r.id===bankReceipt.id)}
+ }))
+ const bankBefore=await bankReports(h)
+ assert.deepEqual(bankBefore.map(({invoice,receipt})=>[invoice.openMinor,receipt.unappliedMinor,receipt.reversal?.id]),[[0,500,undefined],[1000,0,bankReturn.id]])
  const bytes=await readAll(h,downloads)
  const records=Object.entries(before.data).flatMap(([kind,rows])=>rows.map(row=>`/api/gauge/history/${kind}/${row.id}`))
  const histories=await readAll(h,records)
@@ -489,6 +502,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    await restored.cmd('client:invite-project',statusInvite)
    assert.deepEqual(await statusDocuments(restored,freshStatusCookie),beforeStatus,'Fresh invitation opens the exact original reports and replies')
    assert.equal(restored.mails.length,statusMailCount,'Reissuing access sends no message')
+   assert.deepEqual(await bankReports(restored),bankBefore,'A fresh installation retains the statement method, allocation, return and historical amounts')
    await restored.cmd('recovery:outcome-compare',outcomeCapture,h.owner,401)
    const restoredOutcome=await restored.cmd('recovery:outcome-compare',await restored.cmd('recovery:outcome-capture',portableOutcome.adopted))
    assert.deepEqual(restoredOutcome.before,portableObserved.before)

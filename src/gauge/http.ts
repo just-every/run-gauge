@@ -145,6 +145,10 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='recovery:baseline'||action==='recovery:preview')return new Response(await appPage(env,a,'review',{recoveryBasis:{asOf:result.asOf,projectIds:result.projectIds,basisDigest:result.basisDigest},recoveryResult:action==='recovery:preview'?result:undefined,recoveryInput:input}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='learning:preview')return new Response(await appPage(env,a,'review',{learningPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='invoice:late-fee-preview')return new Response(await appPage(env,a,'billing',{lateFeePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action==='receipt:bank-record'||action==='receipt:bank-match'||action==='receipt:bank-reverse'){
+    const anchor=action==='receipt:bank-reverse'?'bank-statements':'bank-payment-'+encodeURIComponent(action==='receipt:bank-record'?result.id:input.id)
+    return new Response(null,{status:303,headers:{...headers,location:'/app/billing?saved=1#'+anchor}})
+   }
    if(action==='estimate:compare')return new Response(await appPage(env,a,'engagements',{estimate:input.afterId,estimateComparison:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action.startsWith('providerSync:'))return new Response(null,{status:303,headers:{...headers,location:'/app/access#provider-health'}})
    if(action.startsWith('commercial:')){const estimateId=input.estimateId??(await get(env,'commercialProposals',input.id)).value.estimateId;return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?estimate=${encodeURIComponent(estimateId)}#commercial-proposals`}})}

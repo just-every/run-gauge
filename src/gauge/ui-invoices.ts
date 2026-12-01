@@ -5,6 +5,8 @@ import type { Report } from './ui-describe'
 import type { Row, Value } from './model'
 import { escape as e, form, input, area, amount, select, choices, decision } from './ui-forms'
 import { correctionLabels } from './invoice-corrections'
+import { currencies } from './agency'
+import { bankPaymentMethods, bankStatementSource } from './receipts'
 import { money, nameOf } from './ui-format'
 import { sum } from './model'
 
@@ -20,7 +22,7 @@ const outcomeLabels: Record<string, string> = { rejected: 'Rejected', withdrawn:
 function receiptsBlock(d: Report['data'], today: string) {
  const clients = d.clients.filter(c => !c.value.mergedInto)
  const record = form('receipt:record', 'Record money received from a client', `<p>Records one receipt under a unique external reference. Allocate it to one or more of the client's invoices below; what is not allocated stays unapplied. This does not contact a bank or processor and does not verify settlement.</p>` + select('clientId', 'Client', clients) + input('currency', 'Currency', d.invoices.at(-1)?.value.currency ?? 'USD') + input('date', 'Receipt date', today, 'date') + amount('amountDollars', 'Amount received', '') + input('reference', 'Unique external reference'), undefined, 'Record client receipt', 'g-bare')
- const cards = d.clientReceipts.map(r => {
+ const cards = d.clientReceipts.filter(r => r.value.source !== bankStatementSource).map(r => {
   const v = r.value, allocations = d.payments.filter(p => p.value.receiptId === r.id), unapplied = v.amountMinor - sum(allocations.map(p => p.value.amountMinor))
   const targets = d.invoices.filter(i => i.value.clientId === v.clientId && i.value.currency === v.currency && !allocations.some(p => p.value.invoiceId === i.id) && openOf(d, i) > 0)
   const rows = targets.map(i => ({ id: i.id, revision: '', value: { name: `${i.value.number} · open ${money(openOf(d, i), i.value.currency)}` } }))
@@ -28,6 +30,50 @@ function receiptsBlock(d: Report['data'], today: string) {
   return `<article class="g-card" id="receipt-${e(r.id)}"><h3>Receipt ${e(v.reference)} · ${e(v.clientName)}</h3><p>${e(v.date)} · ${money(v.amountMinor, v.currency)} received · Allocated ${money(sum(allocations.map(p => p.value.amountMinor)), v.currency)} · Unapplied ${money(unapplied, v.currency)} · user-recorded, not provider verified</p>${allocations.length ? `<ul>${allocations.map(p => `<li>${e(p.value.date)} · ${money(p.value.amountMinor, p.value.currency)} to invoice ${e(d.invoices.find(i => i.id === p.value.invoiceId)?.value.number ?? '')}</li>`).join('')}</ul>` : ''}${allocate}</article>`
  }).join('')
  return `<section class="g-block" id="client-receipts"><h2>Client receipts and unapplied balances</h2>${record}${cards || '<p>No client receipts recorded.</p>'}</section>`
+}
+
+function bankStatements(d: Report['data'], today: string, currency: string) {
+ const clients = d.clients.filter(c => !c.value.mergedInto)
+ const record = form('receipt:bank-record', 'Enter a bank statement payment',
+  select('clientId', 'Client', clients, undefined, 'Choose a client', true) + choices('method', 'Payment method', bankPaymentMethods)
+  + choices('currency', 'Currency', [...currencies], currency) + input('date', 'Statement date', today, 'date')
+  + amount('amountDollars', 'Statement amount', '') + input('reference', 'Unique statement reference'),
+  undefined, 'Record statement payment', 'g-bare')
+ const payments = d.payments.filter(p => p.value.source === bankStatementSource)
+ const cards = d.clientReceipts.filter(r => r.value.source === bankStatementSource).map(r => {
+  const v = r.value
+  const allocation = payments.find(p => p.value.receiptId === r.id && p.value.amountMinor > 0)
+  const reversal = allocation && payments.find(p => p.value.reversesPaymentId === allocation.id)
+  const number = d.invoices.find(i => i.id === allocation?.value.invoiceId)?.value.number
+  let review: string
+  if (allocation) {
+   review = `<p>Matched ${e(allocation.value.date)} to invoice ${e(number)} for ${money(allocation.value.amountMinor, v.currency)}.</p>`
+   review += reversal
+    ? `<p>Reversed ${e(reversal.value.date)} · ${e(reversal.value.reference)} · ${e(reversal.value.reason)}</p>`
+    : `<details><summary>Record bank reversal</summary>${form('receipt:bank-reverse', 'Reverse this bank payment',
+      '<p>Enter the full return shown on the bank statement. The invoice allocation and any unapplied balance end on the reversal date.</p>'
+      + input('date', 'Reversal date', today, 'date') + input('reference', 'Unique reversal reference') + input('reason', 'Reversal reason'),
+      allocation, 'Confirm reversal', 'g-bare')}</details>`
+  } else {
+   const candidates = d.invoices.filter(i => i.value.clientId === v.clientId && i.value.currency === v.currency && i.value.issueDate <= today)
+    .map(invoice => ({ invoice, open: openOf(d, invoice) })).filter(x => x.open > 0)
+   review = candidates.length ? `<p>${candidates.length} possible ${candidates.length === 1 ? 'match' : 'matches'}. Confirm an invoice to apply this payment.</p>` : '<p>No open invoices for this client and currency.</p>'
+   review += candidates.map(({ invoice, open }) => {
+    const { number, issueDate, reference } = invoice.value
+    const fields = `<input type="hidden" name="invoiceId" value="${e(invoice.id)}"><input type="hidden" name="invoiceRevision" value="${e(invoice.revision)}"><input type="hidden" name="reviewedOpenMinor" value="${open}">`
+     + input('date', 'Allocation date', today, 'date')
+     + amount('amountDollars', `Allocated amount (${v.currency})`, Math.min(open, v.amountMinor))
+    return `<details><summary>Invoice ${e(number)} · Open ${money(open, v.currency)} · Issued ${e(issueDate)}${reference ? ` · ${e(reference)}` : ''}</summary>${form('receipt:bank-match', `Match invoice ${number}`, fields, r, 'Confirm match', 'g-bare')}</details>`
+   }).join('')
+  }
+  const status = reversal ? 'Reversed' : allocation ? 'Matched' : 'Awaiting match'
+  const unapplied = reversal ? 0 : v.amountMinor - (allocation?.value.amountMinor ?? 0)
+  return `<article class="g-card" id="bank-payment-${e(r.id)}"><h3>${e(v.reference)} · ${e(v.clientName)}</h3>
+   <p>${e(v.date)} · ${e(v.method)} · ${money(v.amountMinor, v.currency)} · ${status} · Unapplied ${money(unapplied, v.currency)}</p>${review}</article>`
+ }).join('')
+ return `<section class="g-block" id="bank-statements"><h2>Bank payment matching</h2>
+  <p>Enter a payment from your bank statement, then review the client's open invoices. Any excess stays unapplied. Gauge records your confirmation without connecting to your bank.</p>
+  ${record}${cards || '<p>No statement payments recorded.</p>'}</section>`
 }
 
 /** Native documents and manual receipts use the existing Billing cards and forms. */
@@ -59,5 +105,5 @@ export function invoicesSection(report: Report, today: string, lateFeePreview?: 
   const voidForm=!voided&&!pendingVoid&&!paid&&!live.length?`<details><summary>Void and reissue</summary>${form('invoice:void','Void this unpaid invoice',`<p>Voids this invoice without changing it and reissues the valid balance as a new numbered invoice on the same packet. Lower or zero a line to leave that amount written down; no line can exceed its original amount, and nothing returns to billing.</p>`+v.lines.map((l:any,i:number)=>amount(`reissueLine${i}Dollars`,`Reissue ${l.description??l.kind} (${v.currency})`,l.amountMinor)).join('')+input('date','Void and reissue date',today,'date')+input('reason','Reason'),r,'Void and reissue','g-bare')}</details>`:''
   return `<article class="g-card" id="invoice-${e(r.id)}">${v.document?`<p><a class="g-link" href="/api/gauge/invoice-documents/${e(r.id)}">View invoice document and attachments</a></p>`:''}<h3>Invoice ${e(v.number)} · ${e((v.engagementIds??[v.engagementId]).map((id:string)=>nameOf(d.engagements,id)).join(' · '))}</h3>${v.autoIssue?`<p>Auto-issued under schedule revision ${e(v.autoIssue.scheduleNumber)} with consent from ${e(v.autoIssue.consentedByName??v.autoIssue.consentedBy)}. Period ${e(v.autoIssue.period.value.activeStart)}–${e(v.autoIssue.period.value.activeEnd)} · terms version ${e(v.autoIssue.termsVersion)} · allowance used ${v.autoIssue.allowanceUnit==='hours'?e(v.autoIssue.allowanceUsed/3600)+' hours':money(v.autoIssue.allowanceUsed,v.currency)}.</p>`:''}${v.reissueOf?`<p>Reissue of ${e(v.reissueOfNumber)} (void)</p>`:''}<p>Issued ${e(v.issueDate)} · Due ${e(v.dueDate)} · ${e(v.currency)} · ${e(state)}</p><p>Total ${money(v.totalMinor,v.currency)} · Credited ${money(credited,v.currency)} · Open ${money(open,v.currency)} · Recorded receipts ${money(paid,v.currency)}</p>${promise&&!voided?`<p>Latest recorded promise: ${e(promise.value.date)} · ${money(promise.value.amountMinor,v.currency)} · ${e(promise.value.reference)}. A past promised date is broken; overdue cash returns to the as-of month.</p>`:''}<details><summary>Immutable invoice and sources</summary><p>Bill to: ${e(v.billTo)}</p><p>Remit to: ${e(v.remitTo)}</p><p>Reference: ${e(v.reference)}</p><ul>${v.lines.map((l:any)=>`<li>${e(l.projectName??'')}${l.phaseKey?' · '+e(l.phaseKey):''} · ${e(l.description)} · ${money(l.amountMinor,v.currency)}${l.remainingMinor!=null?' · Remaining to bill '+money(l.remainingMinor,v.currency):''}${l.kind==='retainerPeriods'&&l.durationSeconds!=null?` · ${e(l.durationSeconds/3600)} hours × ${money(l.billRateMinor,v.currency)}/hour · included allowance used ${e((l.retainerBalance?.allocation??[]).filter((x:any)=>x.allowancePeriodId).reduce((n:number,x:any)=>n+x.quantity,0)/3600)} hours`:''} · approved revision ${e(l.sourceRevision)}</li>`).join('')}</ul><p>Pre-tax. Not sent; no tax calculation, payment link or provider verification.</p></details>${openDispute?`<p><span class="g-chip g-chip--warn">Disputed ${money(Math.min(openDispute.value.amountMinor,Math.max(0,open)),v.currency)}</span> since ${e(openDispute.value.openedDate)}: ${e(openDispute.value.reason)}</p>`:''}${correctionItems?`<h4>Linked corrections</h4><ul>${correctionItems}</ul>`:''}${receipts.length?`<ul>${receipts.map(p=>`<li>${e(p.value.date)} · ${money(p.value.amountMinor,p.value.currency)} · ${e(p.value.reference)} · ${p.value.source==='stripe'?'Stripe canonical readback':'user-recorded, not provider verified'}</li>`).join('')}</ul>`:''}${open>0?form('invoice:promise','Record payment promise',input('date','Promised receipt date',today,'date')+amount('amountDollars',`Promised amount (${v.currency})`,open)+input('reference','Promise reference'),r,'Record promise','g-bare'):''}${open>0?form('payment:record','Record received payment',`<p>Record an actual receipt against this invoice. This does not contact a bank or processor, and does not verify settlement.</p>`+input('date','Receipt date',today,'date')+amount('amountDollars',`Received amount (${v.currency})`,open)+input('reference','Unique bank receipt reference'),r,'Record receipt','g-bare'):''}${creditForm}${voidForm}${disputeItems?`<h4>Disputes</h4><ul>${disputeItems}</ul>`:''}${disputeForm}${lateFeeControls(d,r,today,lateFeePreview)}<a class="g-link" href="/api/gauge/history/invoices/${e(r.id)}">Invoice record history</a></article>`
  }).join('')
- return `<section class="g-block" id="invoices"><h2>Issued invoices and recorded receipts</h2><p>Issued documents, linked credit notes and recorded receipts. Stripe outcomes are reconciled separately below; manual receipts remain user-recorded. Accounting sync and tax remain unavailable.</p>${issue||'<p>No approved packets awaiting issue.</p>'}${invoices||'<p>No invoices issued.</p>'}</section>${receiptsBlock(d,today)}${invoiceSettingsSection(report)}`
+ return `${bankStatements(d,today,report.agency.currency)}<section class="g-block" id="invoices"><h2>Issued invoices and recorded receipts</h2><p>Issued documents, linked credit notes and recorded receipts. Stripe outcomes are reconciled separately below; manual receipts remain user-recorded. Accounting sync and tax remain unavailable.</p>${issue||'<p>No approved packets awaiting issue.</p>'}${invoices||'<p>No invoices issued.</p>'}</section>${receiptsBlock(d,today)}${invoiceSettingsSection(report)}`
 }

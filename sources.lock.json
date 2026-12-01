@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "089e565d609e52f1f33292ae6dfaeaf366c4dc592feac7f9ec1963c0aa4b0e27",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90e78db467d3747767273999c3771f0ec08276f80854792b4a3fd83863f3d002",
+      "sha256": "938483110b2e4a266049f38fea0ac27ffeb0f70f6a80f0faadf860dedfa8ef76",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "8916130d9d05bfbff295ce097ce18ec0570c7e2b9d7bee141085cc22c00acdac",
       "executable": false
     },
     "DEMO.md": {
@@ -1810,7 +1810,7 @@
       "executable": false
     },
     "src/gauge/form-input.ts": {
-      "sha256": "1066568c0d7f01e432b85e10133d81917690d4d396e1d7ba171da8855c151948",
+      "sha256": "7a8a9af7411b325099e9bc4fe731cb0e954f34d6f8168aa58310ff41e79cdb0b",
       "executable": false
     },
     "src/gauge/fx-rates.ts": {
@@ -1858,7 +1858,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "6c593c5850d41588d08253b80800d43fdb46a14fae83d78e515b70dbcad543a3",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2266,7 +2266,7 @@
       "executable": false
     },
     "src/gauge/revenue-schedules.ts": {
-      "sha256": "83d308c882d1b09a4da2b18d57d1d12ecb9fd5711ba3999e2c2547656f11a71b",
+      "sha256": "6edfd1eb2023f21dd96c05a5d75df5b5916f038d41dbcc6dd02885d27f82d2d1",
       "executable": false
     },
     "src/gauge/rocketlane-cutover.ts": {
@@ -2334,7 +2334,7 @@
       "executable": false
     },
     "src/gauge/specialist-handoff.ts": {
-      "sha256": "9525d7d2f91c68ddfc0916d0c5b8b8e3bce83dbfbb6fb357546b057a4604f3d2",
+      "sha256": "46880e01d9893e4d4765d37c899491d9223228a9cfc8afe5af6677342940e212",
       "executable": false
     },
     "src/gauge/store.ts": {
@@ -2686,7 +2686,7 @@
       "executable": false
     },
     "src/gauge/ui-specialist-handoff.ts": {
-      "sha256": "0fe50b57e8de74a63bbb9cbde0b0b2750c7819731c1aa107dad05cead8ef72f4",
+      "sha256": "d714a5ade0caf69b78965449991637cfa07443cfa23e591b72b76e888e2a50f2",
       "executable": false
     },
     "src/gauge/ui-stripe.ts": {
@@ -4750,7 +4750,7 @@
       "executable": false
     },
     "tests/gauge-handoffs.mjs": {
-      "sha256": "9358ec05e337f9ae156e5068295ea9af0153971c8d91741d1767ff510f866123",
+      "sha256": "0fbbdfd80ac82d8c74808784c821d3d7c77735aa45082f38a6b0b4894364158f",
       "executable": false
     },
     "tests/gauge-harness.mjs": {

@@ -3,9 +3,14 @@ import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import { type Row, type Value, date, integer, need, sum, text } from './model'
 import { type Actor, type Transaction, access, all, finance, get } from './store'
 import { assertIndependentReview } from './approval-policy'
+import { projectBillingData } from './consolidated-billing'
 import { authorizedDelivery } from './milestone-delivery'
 
 export const recognitionNotice = 'Operational revenue inputs under a user-recorded accountant policy. Manual export only; not provider-verified recognition, ASC 606 certification or posted accounting.'
+
+type RevenuePhase = {key:string;name:string;mode:string;feeBudgetMinor:number}
+export const fixedRevenuePhases = (budget:Row) =>
+ (budget.value.phases as RevenuePhase[]|undefined)?.filter(p=>p.mode==='fixed')??[]
 
 async function observed(env:Bindings,tx:Transaction,kind:'invoices'|'invoiceCorrections'|'revenueRecognitions') {
  const rows=await all(env,kind)
@@ -19,17 +24,21 @@ async function snapshot(env:Bindings,tx:Transaction,schedule:Row,input:Value,exc
  need(engagement.value.currency===s.currency,'Schedule currency changed; no implicit conversion',409)
  const budget=await get(env,'budgets',s.budgetId);tx.observe('budgets',budget)
  need(budget.revision===s.budgetRevision&&budget.value.status==='approved','Schedule terms changed; review the accountant policy again',409)
+ const phase=fixedRevenuePhases(budget).find(p=>p.key===input.phaseKey)
+ if(budget.value.phases?.length)need(phase,'Choose an approved fixed-fee phase from the scheduled budget')
+ else need(input.phaseKey===undefined,'This revenue schedule has no phases')
+ const balanceKey=phase?`${schedule.id}:${phase.key}`:schedule.id
  const journalType=input.journalType??'delivery'
  need(['delivery','reconciliation','correction'].includes(journalType),'Choose delivery, reconciliation or correction')
  let amountMinor:number,source:Row|undefined,sourceKind:'milestones'|'time'|'revenueRecognitions'|null=null,sourceKey:string
  const evidence=text(input.evidence,'Approved delivery evidence or source review')
  if(journalType==='reconciliation'){
   amountMinor=0
-  sourceKey=`reconciliation:${schedule.id}:${day}`
+  sourceKey=`reconciliation:${balanceKey}:${day}`
  }else if(journalType==='correction'){
   sourceKind='revenueRecognitions'
   source=await get(env,sourceKind,text(input.sourceId,'Approved delivery journal'))
-  need(source.revision===input.sourceRevision&&source.value.status==='approved'&&source.value.scheduleId===schedule.id&&(source.value.journalType??'delivery')==='delivery','Review an exact approved delivery journal from this schedule',409)
+  need(source.revision===input.sourceRevision&&source.value.status==='approved'&&source.value.scheduleId===schedule.id&&source.value.phaseKey===phase?.key&&(source.value.journalType??'delivery')==='delivery','Review an exact approved delivery journal from this schedule and phase',409)
   need(s.mode==='service-delivery','Source-based delivery corrections need a new approved source; only service-delivery corrections are supported')
   need(day>=source.value.date,'Correction date precedes the approved delivery')
   tx.observe(sourceKind,source)
@@ -39,7 +48,7 @@ async function snapshot(env:Bindings,tx:Transaction,schedule:Row,input:Value,exc
   sourceKey=`correction:${source.id}`
  }else if(s.mode==='service-delivery'){
   amountMinor=integer(input.amountMinor,'Approved monthly delivery amount',1)
-  sourceKey=`delivery:${schedule.id}:${day.slice(0,7)}`
+  sourceKey=`delivery:${balanceKey}:${day.slice(0,7)}`
  }else{
   sourceKind=s.mode==='milestone'?'milestones':'time'
   source=await get(env,sourceKind,text(input.sourceId,'Approved source'))
@@ -59,29 +68,35 @@ async function snapshot(env:Bindings,tx:Transaction,schedule:Row,input:Value,exc
  }
  const entries=await observed(env,tx,'revenueRecognitions')
  need(!entries.some(r=>r.id!==excludeId&&r.value.status!=='withdrawn'&&r.value.sourceKey===sourceKey),'This delivery month or source is already reserved or recognized',409)
- const prior=entries.filter(r=>r.value.scheduleId===schedule.id&&r.value.status==='approved').sort((a,b)=>a.value.sequence-b.value.sequence)
+ const prior=entries.filter(r=>r.value.scheduleId===schedule.id&&r.value.phaseKey===phase?.key&&r.value.status==='approved').sort((a,b)=>a.value.sequence-b.value.sequence)
  need(prior.every(r=>r.value.date<=day),'Recognition cannot precede an already approved journal',409)
  const previous=prior.at(-1)?.value.balances??{billedMinor:0,recognizedMinor:0,deferredMinor:0,unbilledMinor:0}
  const recognizedMinor=sum([previous.recognizedMinor,amountMinor])
  need(recognizedMinor>=0,'Operational recognition cannot be negative',409)
- need(recognizedMinor<=s.amountMinor,'Operational recognition exceeds approved schedule value',409)
+ need(recognizedMinor<=(phase?.feeBudgetMinor??s.amountMinor),'Operational recognition exceeds approved schedule value',409)
  const invoices=await observed(env,tx,'invoices'),corrections=await observed(env,tx,'invoiceCorrections')
- const projectInvoices=invoices.filter(i=>(i.value.engagementIds??[i.value.engagementId]).includes(s.engagementId)&&i.value.issueDate<=day)
+ const datedInvoices=invoices.filter(i=>i.value.issueDate<=day)
+ const datedCorrections=corrections.filter(c=>c.value.status==='issued'&&c.value.date<=day)
+ // Use the same frozen phase attribution as Billing, including credits against individual lines.
+ const projected=phase?projectBillingData({invoices:datedInvoices,invoiceCorrections:datedCorrections},s.engagementId,day,phase.key):null
+ const projectInvoices=projected?.invoices??datedInvoices.filter(i=>(i.value.engagementIds??[i.value.engagementId]).includes(s.engagementId))
  need(projectInvoices.every(i=>i.value.currency===s.currency),'Invoice currency differs from schedule')
- // Consolidated documents contribute only the lines belonging to this engagement.
- const issued=sum(projectInvoices.flatMap(i=>i.value.lines.filter((l:Value)=>(l.engagementId??i.value.engagementId)===s.engagementId).map((l:Value)=>integer(l.amountMinor,'Invoice line amount',-1e12))))
- const relevant=corrections.filter(c=>c.value.status==='issued'&&c.value.date<=day&&projectInvoices.some(i=>i.id===c.value.invoiceId))
- // A consolidated correction needs a line attribution before this schedule can safely consume it.
- need(relevant.every(c=>!projectInvoices.find(i=>i.id===c.value.invoiceId)?.value.engagementIds?.some((id:string)=>id!==s.engagementId)),'Consolidated invoice correction needs accountant reconciliation before recognition',409)
- const billedMinor=sum([issued,-sum(relevant.map(c=>integer(c.value.amountMinor,'Issued correction amount')))])
+ const issued=sum(projectInvoices.flatMap(i=>i.value.lines.filter((l:Value)=>phase||(l.engagementId??i.value.engagementId)===s.engagementId).map((l:Value)=>integer(l.amountMinor,'Invoice line amount',-1e12))))
+ const relevant=projected?.invoiceCorrections??datedCorrections.filter(c=>projectInvoices.some(i=>i.id===c.value.invoiceId))
+ if(!phase)need(relevant.every(c=>!projectInvoices.find(i=>i.id===c.value.invoiceId)?.value.engagementIds?.some((id:string)=>id!==s.engagementId)),'Consolidated invoice correction needs accountant reconciliation before recognition',409)
+ const credited=sum(relevant.map(c=>integer(phase&&c.value.type==='void'?projectInvoices.find(i=>i.id===c.value.invoiceId)!.value.totalMinor:c.value.amountMinor,'Issued correction amount')))
+ const billedMinor=sum([issued,-credited])
  need(billedMinor>=0,'Net issued value cannot be negative',409)
- if(journalType==='reconciliation')need(prior.length>0&&billedMinor!==previous.billedMinor,'Reconciliation needs an approved journal and changed net issued invoices',409)
+ if(journalType==='reconciliation'){
+  need(phase||prior.length>0,'Reconciliation needs an approved journal and changed net issued invoices',409)
+  need(billedMinor!==previous.billedMinor,'Reconciliation needs changed net issued invoices',409)
+ }
  const balances={billedMinor,recognizedMinor,deferredMinor:Math.max(0,billedMinor-recognizedMinor),unbilledMinor:Math.max(0,recognizedMinor-billedMinor)}
  const movements=[['receivable',billedMinor-previous.billedMinor],['unbilled',balances.unbilledMinor-previous.unbilledMinor],['deferred',previous.deferredMinor-balances.deferredMinor],['revenue',-amountMinor]] as const
  const journal=movements.filter(([,n])=>n!==0).map(([account,n])=>({account:s.accounts[account],debitMinor:Math.max(n,0),creditMinor:Math.max(-n,0),currency:s.currency}))
  need(sum(journal.map(l=>l.debitMinor))===sum(journal.map(l=>l.creditMinor)),'Journal does not balance',409)
  const sources=[...(source?[{kind:sourceKind,id:source.id,revision:source.revision}]:[]),...projectInvoices.map(i=>({kind:'invoices',id:i.id,revision:i.revision})),...relevant.map(c=>({kind:'invoiceCorrections',id:c.id,revision:c.revision}))]
- return {...(input.journalType!==undefined?{journalType}:{}),...(journalType==='correction'?{correctedAmountMinor:input.correctedAmountMinor}:{}),scheduleId:schedule.id,engagementId:s.engagementId,scheduleRevision:schedule.revision,currency:s.currency,mode:s.mode,policy:s.policy,accountant:s.accountant,accounts:s.accounts,date:day,amountMinor,evidence,sourceKey,sourceId:source?.id??null,sourceRevision:source?.revision??null,sources,sequence:prior.length+1,previous,balances,journal,notice:recognitionNotice}
+ return {...(input.journalType!==undefined?{journalType}:{}),...(journalType==='correction'?{correctedAmountMinor:input.correctedAmountMinor}:{}),...(phase?{phaseKey:phase.key,phaseName:phase.name}:{}),scheduleId:schedule.id,engagementId:s.engagementId,scheduleRevision:schedule.revision,currency:s.currency,mode:s.mode,policy:s.policy,accountant:s.accountant,accounts:s.accounts,date:day,amountMinor,evidence,sourceKey,sourceId:source?.id??null,sourceRevision:source?.revision??null,sources,sequence:prior.length+1,previous,balances,journal,notice:recognitionNotice}
 }
 export async function revenueCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Row|null>{
  if(!['revenue:schedule','revenue:policy','revenue:prepare','revenue:approve','revenue:withdraw'].includes(action))return null
@@ -101,7 +116,8 @@ export async function revenueCommand(env:Bindings,a:Actor,tx:Transaction,action:
   const budget=await get(env,'budgets',text(input.budgetId,'Approved budget'));tx.observe('budgets',budget)
   need(budget.revision===input.budgetRevision&&budget.value.status==='approved'&&budget.value.engagementId===engagement.id&&budget.value.currency===engagement.value.currency,'Review the exact approved engagement budget',409)
   need(['service-delivery','milestone','time'].includes(input.mode),'Choose service-delivery, milestone or time')
-  need(budget.value.mode===(input.mode==='time'?'hourly':'fixed')&&!budget.value.phases?.length,'Choose unphased fixed or hourly terms matching the schedule policy')
+  if(budget.value.phases?.length)need(input.mode==='service-delivery'&&fixedRevenuePhases(budget).length,'Phased schedules require service delivery and approved fixed-fee phases')
+  else need(budget.value.mode===(input.mode==='time'?'hourly':'fixed'),'Choose unphased fixed or hourly terms matching the schedule policy')
   const accounts=Object.fromEntries(['receivable','deferred','unbilled','revenue'].map(k=>[k,text(input.accounts?.[k],`${k} account`,200)]))
   need(new Set(Object.values(accounts)).size===4,'Journal accounts must be distinct')
   return tx.record('revenueSchedules',{engagementId:engagement.id,budgetId:budget.id,budgetRevision:budget.revision,amountMinor:budget.value.amountMinor,currency:engagement.value.currency,mode:input.mode,policy:text(input.policy,'Accountant policy reference'),accountant:text(input.accountant,'Appointed accountant'),accounts,reason:text(input.reason,'Policy recording reason'),recordedBy:a.session.operator.id,recordedAt:Date.now(),notice:recognitionNotice},undefined,undefined,action)

@@ -91,10 +91,123 @@ try{
  const history=await(await request(`/api/gauge/history/specialistHandoffs/${handoff.id}`,owner)).json();assert(history.history.some(r=>r.value.status==='awaiting-result'&&!r.value.result))
  await expensePolicyJourney(h,page)
  await revenueScheduleJourney(h,page)
+ await phaseRevenueJourney(h,page)
  await clientRoleJourney(h,browser)
  console.log('PASS BOUNDARY-001: exact approved labor/expense/revenue input export, unknown and signed reconciliation, real test-receiver acceptance/rejection, honest labels, immutable results, replay and scoped privacy')
 }finally{await browser?.close();if(receiver)await new Promise(resolve=>receiver.close(resolve));await h.dispose()}
 
+async function phaseRevenueJourney(h,page){
+ const {cmd,owner,request,state}=h, timezone='America/New_York'
+ const lead=await cmd('save:people',{name:'Phase delivery lead',timezone})
+ const reviewer=await h.invite('phase-journal-finance'),staff=await h.invite('phase-journal-staff'),accountant=await h.invite('phase-journal-accountant')
+ for(const [user,role] of [[reviewer,'finance'],[staff,'staff'],[accountant,'accountant']])
+  await cmd('grant',{operatorId:user.id,personId:lead.id,role,enabled:true})
+ const client=await cmd('save:clients',{name:'Phase journal client'})
+ const project=await cmd('save:engagements',{name:'Prepaid phase delivery',clientId:client.id,leadId:lead.id,members:[lead.id],scope:'Three approved phases',timezone})
+ const phases=[
+  {key:'research',name:'Research phase',service:'Research',mode:'fixed',feeBudgetMinor:10001,hourBudgetSeconds:3600},
+  {key:'build',name:'Build phase',service:'Build',mode:'fixed',feeBudgetMinor:20003,hourBudgetSeconds:3600},
+  {key:'support',name:'Hourly support',service:'Support',mode:'hourly',feeBudgetMinor:5000,hourBudgetSeconds:3600},
+ ]
+ const budget=await cmd('budget:approve',await cmd('save:budgets',{engagementId:project.id,mode:'fixed',phases,amountMinor:35004,effortSeconds:10800,roundingSeconds:60,reason:'Signed phased terms'}))
+ const charges=[]
+ for(const phase of phases.slice(0,2)){
+  const draft=await cmd('fixed:prepare',{engagementId:project.id,budgetId:budget.id,budgetRevision:budget.revision,phaseKey:phase.key,chargeType:'deposit',cumulativeBasisPoints:2000,name:phase.name+' deposit',date:'2026-09-30',reason:'Signed advance billing'})
+  charges.push(await cmd('fixed:approve',draft))
+ }
+ const packet=await cmd('packet:approve',await cmd('packet:create',{engagementId:project.id,title:'One advance invoice for two phases',sources:charges.map(r=>'fixedCharges:'+r.id)}))
+ const invoice=await cmd('invoice:issue',{...packet,issueDate:'2026-09-30',dueDate:'2026-10-30',billTo:'Phase journal client',remitTo:'Agency account',reference:'Two phase advance'})
+ const issued=(await state()).data.invoices.find(r=>r.id===invoice.id)
+ assert.equal(issued.value.totalMinor,6001)
+ assert.deepEqual(issued.value.lines.map(l=>[l.phaseKey,l.amountMinor]),[['research',2000],['build',4001]])
+ await cmd('payment:record',{...invoice,date:'2026-09-30',amountMinor:6000,reference:'Advance receipt against both phases'})
+
+ const pageAs=async(cookie)=>{
+  await page.context().clearCookies()
+  await page.context().addCookies(cookie.split('; ').map(part=>{const at=part.indexOf('=');return {name:part.slice(0,at),value:part.slice(at+1),url:h.origin}}))
+  await page.goto(h.origin+'/app/billing')
+ }
+ const section=page.locator('#phase-revenue')
+ await pageAs(owner)
+ await section.getByText('Set up phase revenue for Prepaid phase delivery',{exact:true}).click()
+ for(const [label,value] of Object.entries({'Appointed accountant':'Phase accountant','Policy reference':'Monthly service delivery by phase','Receivable account':'1100','Deferred account':'2200','Unbilled account':'1150','Revenue account':'4000','Policy recording reason':'Reviewed accountant instructions'}))
+  await section.getByLabel(label,{exact:true}).fill(value)
+ await section.getByRole('button',{name:'Record accountant policy'}).click()
+ const schedule=(await state()).data.revenueSchedules.find(r=>r.value.engagementId===project.id)
+ assert(schedule)
+ const journalInput={scheduleId:schedule.id,scheduleRevision:schedule.revision,date:'2026-10-31',evidence:'Reviewed delivery by phase'}
+ const journal=(phaseKey,input={})=>({...journalInput,phaseKey,...input})
+ await cmd('revenue:prepare',{...journalInput,amountMinor:1},reviewer.cookie,400)
+ await cmd('revenue:prepare',journal('support',{amountMinor:1}),reviewer.cookie,400)
+ await cmd('revenue:prepare',journal('research',{amountMinor:10002}),reviewer.cookie,409)
+ const lookup=async id=>(await state()).data.revenueRecognitions.find(r=>r.id===id)
+ const recon=async(phaseKey,date)=>cmd('revenue:approve',{...await cmd('revenue:prepare',journal(phaseKey,{journalType:'reconciliation',date}),reviewer.cookie),reason:'Reviewed the phase invoice lines'},reviewer.cookie)
+ const researchOpening=await recon('research','2026-09-30'),buildOpening=await recon('build','2026-09-30')
+ const buildBefore=await lookup(buildOpening.id)
+ assert.deepEqual(buildBefore.value.balances,{billedMinor:4001,recognizedMinor:0,deferredMinor:4001,unbilledMinor:0})
+ assert.equal((await lookup(researchOpening.id)).value.balances.deferredMinor+buildBefore.value.balances.deferredMinor,issued.value.totalMinor)
+ const buildDraft=await cmd('revenue:prepare',journal('build',{amountMinor:1}),reviewer.cookie)
+
+ await pageAs(reviewer.cookie)
+ const research=section.locator('article').filter({has:page.getByRole('heading',{name:'Research phase',exact:true})})
+ const build=section.locator('article').filter({has:page.getByRole('heading',{name:'Build phase',exact:true})})
+ assert.equal(await section.getByRole('heading',{name:'Hourly support',exact:true}).count(),0)
+ await research.getByText('Prepare phase journal',{exact:true}).click()
+ const delivery=research.locator('section').filter({has:page.getByRole('heading',{name:'Monthly service delivery'})})
+ await delivery.getByLabel('Delivered amount (USD)').fill('20.01')
+ await delivery.getByLabel('Journal date').fill('2026-10-31')
+ await delivery.getByLabel('Reviewed evidence').fill('Finance reviewed research delivery only')
+ await delivery.getByRole('button',{name:'Prepare delivery journal'}).click()
+ await research.getByText(/Review Service delivery draft/).click()
+ assert.match(await research.innerText(),/Unbilled \$0\.01/)
+ assert.match(await research.innerText(),/4000 · Debit \$0\.00 · Credit \$20\.01/)
+ await research.locator('summary').filter({hasText:'Approve journal'}).click()
+ await research.locator('form').filter({has:page.getByRole('button',{name:'Approve journal'})}).getByLabel('Reason').fill('Reviewed the research journal and its evidence')
+ await research.getByRole('button',{name:'Approve journal'}).click()
+ const delivered=(await state()).data.revenueRecognitions.find(r=>r.value.scheduleId===schedule.id&&r.value.phaseKey==='research'&&r.value.sequence===2)
+ assert.equal(delivered.value.status,'approved')
+ assert.deepEqual(delivered.value.balances,{billedMinor:2000,recognizedMinor:2001,deferredMinor:0,unbilledMinor:1})
+ assert.deepEqual(await lookup(buildOpening.id),buildBefore,'Research delivery leaves the approved Build journal unchanged')
+ assert.equal((await lookup(buildDraft.id)).value.status,'draft')
+ assert.equal((await lookup(buildDraft.id)).value.previous.recognizedMinor,0)
+ await cmd('revenue:prepare',journal('research',{amountMinor:1}),reviewer.cookie,409)
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1000})
+  assert.match(await research.innerText(),/Recognized \$20\.01 · Deferred \$0\.00 · Unbilled \$0\.01/)
+  assert.match(await build.innerText(),/Recognized \$0\.00 · Deferred \$40\.01 · Unbilled \$0\.00/)
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Phase journals fit '+width)
+ }
+
+ const handoffInput={recipient:'Phase accountant',purpose:'accounting',reason:'Reviewed both phase balances',sources:[delivered,buildBefore].map(r=>({kind:'revenueRecognitions',id:r.id,revision:r.revision}))}
+ const handoff=await cmd('handoff:prepare',handoffInput,reviewer.cookie),downloadPath='/api/gauge/handoffs/'+handoff.id
+ const download=await request(downloadPath,accountant.cookie)
+ assert.equal(download.status,200)
+ const bytes=await download.text(),exported=JSON.parse(execFileSync('python3',['-c','import csv,json,sys; print(json.dumps(list(csv.DictReader(sys.stdin))))'],{input:bytes,encoding:'utf8'}))
+ assert.equal(download.headers.get('x-gauge-artifact-sha256'),createHash('sha256').update(bytes).digest('hex'))
+ const details=exported.map(line=>JSON.parse(line.details))
+ assert.deepEqual(details.map(v=>[v.phaseKey,v.phaseName,v.balances]),[
+  ['research','Research phase',delivered.value.balances],['build','Build phase',buildBefore.value.balances],
+ ])
+ assert.equal(details.reduce((total,v)=>total+v.balances.billedMinor,0),issued.value.totalMinor)
+ for(const detail of details){
+  assert.deepEqual(detail.sources,[{kind:'invoices',id:issued.id,revision:issued.revision}])
+  assert.equal(detail.journal.reduce((total,line)=>total+line.debitMinor-line.creditMinor,0),0)
+ }
+ await cmd('revenue:approve',{...buildDraft,reason:'Independent monthly sequence for Build'},reviewer.cookie)
+ assert.equal((await lookup(buildDraft.id)).value.balances.recognizedMinor,1)
+ await cmd('revenue:prepare',journal('build',{journalType:'correction',date:'2026-11-01',sourceId:delivered.id,sourceRevision:delivered.revision,correctedAmountMinor:2000}),reviewer.cookie,409)
+ const credit=await cmd('invoice:credit',{...invoice,date:'2026-11-01',lines:[{line:0,amountMinor:1}],reason:'One cent credit for Research'},reviewer.cookie)
+ const researchCredit=await lookup((await recon('research','2026-11-01')).id)
+ assert.deepEqual(researchCredit.value.balances,{billedMinor:1999,recognizedMinor:2001,deferredMinor:0,unbilledMinor:2})
+ assert(researchCredit.value.sources.some(source=>source.id===credit.id&&source.revision===credit.revision))
+ await cmd('revenue:prepare',journal('build',{journalType:'reconciliation',date:'2026-11-01'}),reviewer.cookie,409)
+ assert.equal(await(await request(downloadPath,accountant.cookie)).text(),bytes,'A later phase review or credit leaves the exported bytes unchanged')
+ const staffState=await state(staff.cookie)
+ assert.deepEqual(staffState.data.revenueSchedules,[])
+ assert.deepEqual(staffState.data.revenueRecognitions,[])
+ assert.equal((await request(downloadPath,staff.cookie)).status,403)
+ console.log('PASS FINANCE-005 phaseRevenueJourney: one prepaid invoice, exact independent phase balances, finance Billing review at 1440 and 390, and accountant CSV')
+}
 
 // Reviewed operational recognition through native commands and the existing handoff page.
 async function revenueScheduleJourney(h,page){

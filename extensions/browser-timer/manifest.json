@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Gauge Browser Timer",
+  "description": "Start your Gauge timer from a permitted issue.",
+  "version": "1.0.0",
+  "permissions": ["activeTab", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*", "http://[::1]/*"],
+  "action": {
+    "default_title": "Gauge Timer",
+    "default_popup": "popup.html"
+  }
+}

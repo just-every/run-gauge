@@ -429,8 +429,8 @@ The status rows describe the current committed tree and its named public-door as
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 17 | 0 | 0 | 17 |
-| Target and push further | 53 | 45 | 27 | 125 |
-| All | 70 | 45 | 27 | 142 |
+| Target and push further | 54 | 45 | 26 | 125 |
+| All | 71 | 45 | 26 | 142 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -558,7 +558,7 @@ The status rows describe the current committed tree and its named public-door as
 | `MOBILE-001` | Complete responsive agency workflow | target | partial | `src/gauge/ui.ts`; `src/gauge/ui-time.ts`; `tests/fresh-clone.mjs`; `src/gauge/ui-invoices.ts`; `tests/gauge-invoices.mjs` | Responsive current time, capacity, approval, billing-packet and native pre-tax invoice/manual-receipt forms exist. Client reports/payments and complete keyboard, focus, error-recovery and screen-reader accessibility acceptance remain absent. |
 | `MOBILE-002` | Native iOS and Android | target | missing |  | No native mobile applications, offline synchronization or push delivery. |
 | `MOBILE-003` | Desktop timer applications | target | missing |  | No macOS/Windows timer applications or offline recovery. |
-| `MOBILE-004` | Browser timer extension | target | missing |  | No browser extension or browser-host consent model. |
+| `MOBILE-004` | Browser timer extension | target | done | `tests/gauge-browser-timer.mjs` — Chromium loads the downloaded extension, starts from a fixture Jira issue, stops in native Time and verifies one task-linked interval. Unrelated pages, tasks from another client’s project and revoked credentials are refused. |  |
 | `BASE-001` | Run and own the complete product | target | partial | `AGENTS.md`; `SEED-COMMAND-CONTRACT.md`; `src/server.ts`; `tests/gauge-cli-journey.mjs` | Local Base command path exists; hosted target deployment and new integration operational capacity remain unproven. |
 | `BASE-002` | Whole installation portability | target | done | `tests/gauge-portability.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` — BASE-002 / MOVE-001 | All current business records, histories, exact amounts, artifacts, receipts and originals round-trip; corrupt/occupied restore and old HTTP sessions are refused. Fresh native sign-in is required. Private calendar sources round-trip with access scoped to the uploading operator and worker profile. Current Resend and Crank job records, connection metadata and outcomes round-trip without the installation key, credentials, private receipts or execution authority; restored jobs never replay. Future capabilities inherit this obligation before shipping. |
 | `BASE-003` | Replace platform interfaces explicitly | target | partial | `base-copies.json`; `edition.json`; `src/modules/operator-auth/README.md`; `SEED-COMMAND-CONTRACT.md` | Base composition and current interfaces are recorded; model-backed PSA execution and tested provider substitution for the target are absent. |

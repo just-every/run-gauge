@@ -4,6 +4,9 @@ import { actor, type Actor, Transaction, fence, get, access } from './store'
 import { need, text, uuid, date, type Row } from './model'
 import { visible } from './reports'
 import { command, publicResult } from './commands'
+import { browserTimerOptions, browserTimerScope, permittedIssue, permittedIssueHosts } from './browser-timer'
+
+export const appScopes = ['projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write',browserTimerScope]
 
 const encode = (value:unknown) => btoa(unescape(encodeURIComponent(JSON.stringify(value)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
 const decode = (value:string):{fingerprint:string;after:string} => {
@@ -25,14 +28,16 @@ function paginated(rows:Row[],url:URL,binding:Record<string,unknown>) {
 export async function appKeyCommand(env:Bindings,a:Actor,action:string,input:Record<string,any>) {
  await fence(env,a);need(a.role==='owner'&&a.session.kind==='native','Only the native owner manages app credentials',403)
  need(['appkey:create','appkey:revoke'].includes(action),'Unknown app credential action')
- const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({action,label:input.label??null,operatorId:input.operatorId??null,scope:input.scope??null,engagementIds:input.engagementIds??null,expiryDays:input.expiryDays??null,id:input.id??null}))
+ const issueHosts=input.scope===browserTimerScope?permittedIssueHosts(input.issueHosts):[]
+ need(issueHosts.length>0||input.issueHosts==null||input.issueHosts==='','Issue hosts require the browser timer scope')
+ const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({action,label:input.label??null,operatorId:input.operatorId??null,scope:input.scope??null,engagementIds:input.engagementIds??null,expiryDays:input.expiryDays??null,id:input.id??null,...(issueHosts.length?{issueHosts}:{})}))
  const previous=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<any>()
  if(previous){need(previous.actor===a.session.operator.id&&previous.digest===digest,'Request key already used for different work',409);return JSON.parse(previous.result)}
  const tx=new Transaction(env,a);tx.key=key
  let result:any,token:string|undefined
  if(action==='appkey:create'){
   const label=text(input.label,'App label',80),operatorId=text(input.operatorId,'Staff operator'),scope=text(input.scope,'App scope')
-  need(['projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write'].includes(scope),'Choose a supported app scope')
+  need(appScopes.includes(scope),'Choose a supported app scope')
   const grant=await env.DB.prepare("SELECT o.version AS operatorVersion,g.version AS grantVersion,g.person_id AS personId FROM oa_operators o JOIN g_grants g ON g.operator_id=o.id WHERE o.id=? AND o.status='active' AND o.role='member' AND g.enabled=1 AND g.role='staff'").bind(operatorId).first<any>()
   need(grant?.personId,'Choose an active staff operator with a person',403)
   const person=await get(env,'people',grant.personId);tx.observe('people',person)
@@ -43,9 +48,10 @@ export async function appKeyCommand(env:Bindings,a:Actor,action:string,input:Rec
   for(const id of engagementIds){const project=await get(env,'engagements',id);need(project.value.members?.includes(grant.personId),'Project is not assigned to this staff member',403);tx.observe('engagements',project)}
   const createdAt=Date.now(),expiresAt=createdAt+expiryDays*86400000
   token='gauge_app_'+encode(Array.from(crypto.getRandomValues(new Uint8Array(32))))
-  result={id:uuid(),label,scope,engagementIds,expiresAt,credentialVersion:1,saved:true}
-  tx.sql('INSERT INTO g_app_keys(id,label,hash,operator_id,operator_version,grant_version,scope,created_by,created_at,expires_at,engagement_ids,person_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',result.id,label,sha256(token),operatorId,grant.operatorVersion,grant.grantVersion,scope,a.session.operator.id,createdAt,expiresAt,JSON.stringify(engagementIds),grant.personId)
-  tx.audit(action,'appKeys',result.id,{label,operatorId,personId:grant.personId,scope,engagementIds,operatorVersion:grant.operatorVersion,grantVersion:grant.grantVersion,credentialVersion:1,createdAt,expiresAt})
+  const hostScope=issueHosts.length?{issueHosts}:{}
+  result={id:uuid(),label,scope,engagementIds,expiresAt,credentialVersion:1,saved:true,...hostScope}
+  tx.sql('INSERT INTO g_app_keys(id,label,hash,operator_id,operator_version,grant_version,scope,created_by,created_at,expires_at,engagement_ids,person_id,issue_hosts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',result.id,label,sha256(token),operatorId,grant.operatorVersion,grant.grantVersion,scope,a.session.operator.id,createdAt,expiresAt,JSON.stringify(engagementIds),grant.personId,JSON.stringify(issueHosts))
+  tx.audit(action,'appKeys',result.id,{label,operatorId,personId:grant.personId,scope,engagementIds,operatorVersion:grant.operatorVersion,grantVersion:grant.grantVersion,credentialVersion:1,createdAt,expiresAt,...hostScope})
  }else{
   const id=text(input.id,'App credential'),row=await env.DB.prepare('SELECT label,scope FROM g_app_keys WHERE id=? AND revoked_at IS NULL').bind(id).first<any>();need(row,'Active app credential not found',404)
   tx.guard('EXISTS(SELECT 1 FROM g_app_keys WHERE id=? AND revoked_at IS NULL)',id)
@@ -56,15 +62,45 @@ export async function appKeyCommand(env:Bindings,a:Actor,action:string,input:Rec
  await tx.commit();return {...result,...(token?{token}:{})}
 }
 
+async function appInput(request:Request) {
+ need(Number(request.headers.get('content-length')??0)<=16384,'Request too large',413)
+ const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader){for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();need(false,'Request too large',413)}chunks.push(value)}}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+ let input:any;try{input=JSON.parse(new TextDecoder().decode(bytes))}catch{need(false,'Use a JSON object')}
+ need(input&&typeof input==='object'&&!Array.isArray(input),'Use a JSON object')
+ return input
+}
+
 export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers:Record<string,string>) {
  const token=request.headers.get('authorization')?.match(/^Bearer (\S{1,300})$/)?.[1];need(token,'Send Authorization: Bearer <app credential>',401)
  const key=await env.DB.prepare("SELECT * FROM g_app_keys WHERE hash=? AND revoked_at IS NULL AND expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)").bind(sha256(token)).first<any>();need(key,'Invalid or revoked app credential',401)
  const operator=await env.DB.prepare('SELECT * FROM oa_operators WHERE id=?').bind(key.operator_id).first<any>();need(operator,'Invalid app principal',401)
  const a=await actor(env,{id:'app:'+key.id,kind:'native',operatorId:operator.id,createdAt:0,expiresAt:0,operator:{id:operator.id,email:operator.email,displayName:operator.display_name,role:operator.role,status:operator.status,version:operator.version,createdAt:operator.created_at}})
- a.appKey={id:key.id,hash:key.hash,ownerId:key.created_by,engagementIds:JSON.parse(key.engagement_ids)}
+ a.appKey={id:key.id,hash:key.hash,ownerId:key.created_by,scope:key.scope,engagementIds:JSON.parse(key.engagement_ids),issueHosts:JSON.parse(key.issue_hosts)}
  await fence(env,a)
  const audit=new Transaction(env,a);audit.audit('appkey:use','appKeys',key.id,{label:key.label,scope:key.scope,method:request.method,path:url.pathname,personId:key.person_id,engagementIds:a.appKey.engagementIds,credentialVersion:key.credential_version,operatorVersion:key.operator_version,grantVersion:key.grant_version,expiresAt:key.expires_at});audit.sql('UPDATE g_app_keys SET last_used_at=? WHERE id=?',Date.now(),key.id);await audit.commit()
  const responseHeaders={...headers,'gauge-api-version':'1'}
+ const timerRoute=url.pathname.match(/^\/api\/gauge\/v1\/browser-timer(?:\/(options|start))?$/)
+ if(timerRoute){
+  need(a.appKey.scope===browserTimerScope,'Browser timer scope required',403)
+  const action=timerRoute[1]
+  if(!action){
+   need(request.method==='GET','Use GET for browser timer setup',405)
+   return Response.json({version:'1',issueHosts:a.appKey.issueHosts},{headers:responseHeaders})
+  }
+  need(request.method==='POST','Use POST for browser timer requests',405)
+  const origin=request.headers.get('origin')
+  need(origin===null||/^chrome-extension:\/\/[a-p]{32}$/.test(origin),'Use the browser timer extension origin',403)
+  const input=await appInput(request)
+  if(action==='options')return Response.json(await browserTimerOptions(env,a,input.issueUrl,input),{headers:responseHeaders})
+  const issueUrl=permittedIssue(input.issueUrl,a.appKey.issueHosts)
+  const engagementId=text(input.engagementId,'Project')
+  await access(env,a,engagementId)
+  const result=await command(env,a,'timer:start',{
+   key:'app:'+key.id+':'+text(input.key,'Unique request key',120),personId:a.personId,engagementId,issueUrl,
+   taskId:text(input.taskId,'Task'),projectRevision:text(input.projectRevision,'Project revision'),taskRevision:text(input.taskRevision,'Task revision'),
+  })
+  return Response.json(publicResult(result),{headers:responseHeaders})
+ }
  const projectRoute=url.pathname.match(/^\/api\/gauge\/v1\/projects(?:\/([^/%]+)(\/tasks)?(?:\/([^/%]+))?)?$/)
  if(projectRoute){
   need(request.method==='GET','Use GET for projects',405);need(key.scope.includes('projects:read'),'Project read scope required',403)
@@ -105,10 +141,7 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
  }
  need(url.pathname==='/api/gauge/v1/time','App credential cannot open this route',403)
  need(request.method==='POST','Use POST for draft time',405);need(key.scope.includes('time:write'),'Draft time scope required',403)
- need(Number(request.headers.get('content-length')??0)<=16384,'Request too large',413)
- const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader){for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();need(false,'Request too large',413)}chunks.push(value)}}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
- let input:any;try{input=JSON.parse(new TextDecoder().decode(bytes))}catch{need(false,'Use a JSON object')}
- need(input&&typeof input==='object'&&!Array.isArray(input),'Use a JSON object')
+ const input=await appInput(request)
  need(!input.action||input.action==='time:save','App credentials save draft time only',403)
  need(input.personId===a.personId,'App credentials write only their named person',403)
  await access(env,a,text(input.engagementId,'Engagement'))

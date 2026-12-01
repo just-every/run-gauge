@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "gauge-local/edition",
-  "manifest": "2ac0e5af64cbbc0a40448f9a62b57855dbb4d7d59670dbbf41ee6292f071ccfc",
+  "manifest": "d0ebdb7fa69d2a166c99213025fd1195b398fbfa3dbf5bb9e037de0439dd9c02",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -101,7 +101,9 @@
           "migrations/core/0094_gauge_staffing_recoveries.sql",
           "migrations/core/0095_gauge_deliverable_proofs.sql",
           "migrations/core/0096_gauge_delivery_notices.sql",
-          "migrations/core/0097_gauge_calendar_evidence.sql"
+          "migrations/core/0097_gauge_calendar_evidence.sql",
+          "extensions/browser-timer",
+          "migrations/core/0098_gauge_browser_timer.sql"
         ]
       },
       "baseline": null
@@ -453,7 +455,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4d68b76d1d3820b17e59dce15d02a1a3cc2941626ad63c862dd0cf8be1a4c00",
+      "sha256": "a8303f97e961bef15d00f468ea10705aacb1a343da16454a8d922d003342d43c",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -465,7 +467,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "2b87132a5aaa96a6ba0c5f42ab6962a6e0741e0a86635b19ef2f69261d60c934",
+      "sha256": "15ca831304c02901b3ed97254ac28e4ebc0bc0f8bf3cbef008a9346693ec2ed2",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -501,7 +503,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2bf700436d842f02c5e309ca4cf76cc4fe8c5516c7d07457b18cf62e6aeb5bf8",
+      "sha256": "cf6ca74e984b789682dd7db34e0010570841155551258efaaefe98ecab0d8106",
       "executable": false
     },
     "DEMO.md": {
@@ -541,7 +543,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "0ad767b74bbaced8b80a37a3c9b97b365439a043f64a4c31f2cae423601ef8f0",
+      "sha256": "57403f54e966a4f5e309c113bdd458d1cbe3a379019b023bbf4e77aec3aad76b",
       "executable": false
     },
     "docs/engagements.md": {
@@ -581,7 +583,31 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "2ac0e5af64cbbc0a40448f9a62b57855dbb4d7d59670dbbf41ee6292f071ccfc",
+      "sha256": "d0ebdb7fa69d2a166c99213025fd1195b398fbfa3dbf5bb9e037de0439dd9c02",
+      "executable": false
+    },
+    "extensions/browser-timer/issue.d.mts": {
+      "sha256": "d85c3f39d186f91f10350710e56160dab61eba5983962ff7cfd2a1ff32a0925f",
+      "executable": false
+    },
+    "extensions/browser-timer/issue.mjs": {
+      "sha256": "50602a230d0e770916fdd0e4db29be2168ef3b0c5878b68ed1e7ba24594d79a3",
+      "executable": false
+    },
+    "extensions/browser-timer/manifest.json": {
+      "sha256": "418ac112f704656220fae6b8bce87c5d994cfa08ba51da2c3fcd22728b367819",
+      "executable": false
+    },
+    "extensions/browser-timer/popup.css": {
+      "sha256": "7964dd83da472a60e69d4f198db412b7baf1041329e8023fea8ded938e4dd1da",
+      "executable": false
+    },
+    "extensions/browser-timer/popup.html": {
+      "sha256": "becd1cb80d4054015016fb1d128904b41c96102c92d8ceb8b50dde24a8ac7e1e",
+      "executable": false
+    },
+    "extensions/browser-timer/popup.mjs": {
+      "sha256": "f1c7aad9dce1ed12b6f1037c21bb2bfdbe18564d1b1a56b4da2ac94da06bfb0e",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -593,7 +619,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "261504ad2f7e0713d32236aa2d916bc7a004f3c778ff09b67afb3dc639cdb78a",
+      "sha256": "a1e0c1d9ec781bf2ed4177db03f4a81ad715ffe42f4fe3762fa38eb186d976b2",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -994,6 +1020,10 @@
     },
     "migrations/core/0097_gauge_calendar_evidence.sql": {
       "sha256": "931268fe9dfbba2856e2a952cd6750629260d85a4e4ac99c7a06d44cc43ee0ff",
+      "executable": false
+    },
+    "migrations/core/0098_gauge_browser_timer.sql": {
+      "sha256": "dfa7a836e2778c01e1f5dfb696334e48612bd9c108dcb00f7f72401cbed695df",
       "executable": false
     },
     "MOVE-IN.md": {
@@ -1429,7 +1459,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "691a312fa34b8a9d86b1cc8de410d2224dc007051c3ffa703b93edf0966a1f19",
+      "sha256": "e2a6a97ec08819a7fed2ae5f6f0b9afbe88365aa77ea6761cfc5d4715909ea93",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1661,7 +1691,7 @@
       "executable": false
     },
     "src/gauge/app-keys.ts": {
-      "sha256": "fe162cc409d0acfc299065343e01cddcc0a5e3f54ebde2dd747f9e90e83b2897",
+      "sha256": "8b216c7281e2e31a7d5311625f48debc3ff096197ad01724855d8cfd4646adc4",
       "executable": false
     },
     "src/gauge/approval-policy.ts": {
@@ -1694,6 +1724,14 @@
     },
     "src/gauge/billing.ts": {
       "sha256": "ce3e0ac326d7fd5faa537f2e320e2c42c18ebf899bdccae50ed0489112474742",
+      "executable": false
+    },
+    "src/gauge/browser-timer-download.ts": {
+      "sha256": "392408ca65fcfab916851a359fe0fb54eaf49a9ede776f218c51afb75fead159",
+      "executable": false
+    },
+    "src/gauge/browser-timer.ts": {
+      "sha256": "662f8a08a1b5e1debff012ba5426c50a042e54d02111d29e9c0b89662d0ff081",
       "executable": false
     },
     "src/gauge/budget-caps.ts": {
@@ -1757,7 +1795,7 @@
       "executable": false
     },
     "src/gauge/commands.ts": {
-      "sha256": "7102efc9e203c94e1661c0a0044b22ccbbe0399bc635caa652adfbea55ad93fc",
+      "sha256": "867d419630ef2ca7828fe634937f8971c29e72f335edc358c9f280c57bb3b0f6",
       "executable": false
     },
     "src/gauge/commercial-client.ts": {
@@ -1921,7 +1959,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "9ee38e26b194ce239f2cb1485a92b6a38a723f28cd42bdad4c79eb8cd383e591",
+      "sha256": "9b8fc2d9e26cdddc87bd656d5197184e125301dad254169b3488fb23fee10365",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2409,7 +2447,7 @@
       "executable": false
     },
     "src/gauge/store.ts": {
-      "sha256": "86e3c8c08d9a40fbcb2250037402339579fb7ff9692ba5092cf33a4bd670e7b9",
+      "sha256": "c976639be863d98ae69d5ee8d0b3d1d836d20b5d195d66ac79ef0531a10308de",
       "executable": false
     },
     "src/gauge/stripe-api.ts": {
@@ -2453,7 +2491,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "477184b4b9e64e068d96d86a8c0da15a9225d63c6d736eaeace8205fcbf7aac2",
+      "sha256": "3b8f2b152fae166bb9a1fa222bb2af83b697be455dd7a271f9c066170a518853",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -2477,7 +2515,7 @@
       "executable": false
     },
     "src/gauge/ui-api-keys.ts": {
-      "sha256": "3f67307735f6499a5cbb28eca079fba9267e0738f080d68d03db9315e28d01d4",
+      "sha256": "07ebc129a883f4dc0f35897154dc392acd71bb1434302efba529d6ec0e226b5e",
       "executable": false
     },
     "src/gauge/ui-approvals.ts": {
@@ -2789,7 +2827,7 @@
       "executable": false
     },
     "src/gauge/ui-time.ts": {
-      "sha256": "12d037525283ff01c580b25c860d960a7150bb55a9550cf6c6975af9da17db38",
+      "sha256": "f469f2c0c7308d924088170ad350909b4df3815341cc5054f2474324eb0eee90",
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
@@ -4621,7 +4659,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "14f65d21067816af8b021a5d7efa9d24e3d0365affa5d02c259c11f2b0a5431b",
+      "sha256": "e812f3b4aa045f6c96b77a8b72cc0c7a4e0227c18f0840014a92cd47f5277d83",
       "executable": false
     },
     "tests/artifacts/stripe-sandbox.json": {
@@ -4785,7 +4823,11 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "09b47400f58c2ee91fb865b7ece98281d6db5125a971e44c17bf49dd5c3ed95f",
+      "sha256": "5f924b2e5044fb251e412db126722957d73e8c6ea98f47430ac0b3383e62b9bf",
+      "executable": false
+    },
+    "tests/gauge-browser-timer.mjs": {
+      "sha256": "b01c5a2b40e4ecd7a4ce1d02461184fea3330c0b36813719f48efb1bff68016c",
       "executable": false
     },
     "tests/gauge-budget-risk.mjs": {
@@ -5101,7 +5143,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "cee2c0b6e476e711ae71a5f90c90d0444fb968fad3467ae9c40d4ab099a3990a",
+      "sha256": "379e0978e7a2272d782930f923d1b96328a89650c983298f5ad509ebb9c22c48",
       "executable": false
     },
     "wrangler.jsonc": {

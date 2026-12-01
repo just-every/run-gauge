@@ -606,6 +606,12 @@
       "name": "0097_gauge_calendar_evidence.sql",
       "sha256": "931268fe9dfbba2856e2a952cd6750629260d85a4e4ac99c7a06d44cc43ee0ff",
       "sql": "-- Private inbox content is kept outside the shared record and history projections.\nCREATE TABLE g_calendar_evidence (\n id TEXT PRIMARY KEY, revision TEXT NOT NULL,\n operator_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES g_people(id),\n name TEXT NOT NULL, digest TEXT NOT NULL, created_at INTEGER NOT NULL,\n events TEXT NOT NULL CHECK(json_valid(events)), skipped INTEGER NOT NULL\n);\nCREATE INDEX g_calendar_evidence_person ON g_calendar_evidence(person_id,operator_id,created_at);\nCREATE UNIQUE INDEX g_calendar_evidence_file ON g_calendar_evidence(person_id,operator_id,digest);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0098_gauge_browser_timer.sql",
+      "sha256": "dfa7a836e2778c01e1f5dfb696334e48612bd9c108dcb00f7f72401cbed695df",
+      "sql": "-- Existing credentials retain their exact scopes and have no browser host consent.\nCREATE TABLE g_app_keys_with_browser_timer (\n id TEXT PRIMARY KEY, label TEXT NOT NULL, hash TEXT NOT NULL UNIQUE CHECK(length(hash)=64),\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL, grant_version INTEGER NOT NULL,\n scope TEXT NOT NULL CHECK(scope IN ('projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write','timer:start')),\n created_by TEXT NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER,\n expires_at INTEGER NOT NULL DEFAULT 0, person_id TEXT, engagement_ids TEXT NOT NULL DEFAULT '[]', credential_version INTEGER NOT NULL DEFAULT 1, last_used_at INTEGER,\n issue_hosts TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(issue_hosts) AND json_type(issue_hosts)='array'\n  AND ((scope='timer:start' AND json_array_length(issue_hosts) BETWEEN 1 AND 20) OR (scope!='timer:start' AND json_array_length(issue_hosts)=0)))\n);\nINSERT INTO g_app_keys_with_browser_timer\n (id,label,hash,operator_id,operator_version,grant_version,scope,created_by,created_at,revoked_at,expires_at,person_id,engagement_ids,credential_version,last_used_at)\n SELECT id,label,hash,operator_id,operator_version,grant_version,scope,created_by,created_at,revoked_at,expires_at,person_id,engagement_ids,credential_version,last_used_at FROM g_app_keys;\nDROP TABLE g_app_keys;\nALTER TABLE g_app_keys_with_browser_timer RENAME TO g_app_keys;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

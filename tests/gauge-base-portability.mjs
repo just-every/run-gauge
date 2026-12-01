@@ -165,6 +165,20 @@ export async function prepareCurrentPortability(h,{importJob}) {
  // CONNECT-020 / BASE-002: a live utilization key is installation authority and never travels.
  assert.match((await cmd('apikey:create',{label:'Portability source key'})).token,/^gauge_util_/)
  assert.match((await cmd('appkey:create',{label:'Portability app credential',operatorId:favoriteUser.id,expiryDays:30,engagementIds:[internal.id],scope:'projects:read time:write'})).token,/^gauge_app_/)
+ const browserTimerPath='/api/gauge/v1/browser-timer'
+ const issueUrl='https://gauge-jira.example.invalid/browse/PORTABLE-1'
+ const browserTimer=await cmd('appkey:create',{label:'Portability browser timer',operatorId:favoriteUser.id,expiryDays:30,engagementIds:[internal.id],scope:'timer:start',issueHosts:['gauge-jira.example.invalid']})
+ const browserHeaders={authorization:`Bearer ${browserTimer.token}`}
+ const {data:{tasks:availableTasks}}=await state(favoriteUser.cookie)
+ const browserStart=await request(browserTimerPath+'/start','',{method:'POST',headers:{...browserHeaders,'content-type':'application/json'},body:JSON.stringify({
+  key:crypto.randomUUID(),issueUrl,engagementId:internal.id,projectRevision:internal.revision,
+  taskId:task.id,taskRevision:availableTasks.find(row=>row.id===task.id).revision,
+ })})
+ assert.equal(browserStart.status,200)
+ await new Promise(resolve=>setTimeout(resolve,1100))
+ const stoppedBrowserTime=await cmd('timer:stop',await browserStart.json(),favoriteUser.cookie)
+ const portableBrowserTime=(await state()).data.time.find(row=>row.id===stoppedBrowserTime.id)
+ assert.deepEqual(portableBrowserTime.value.source,{kind:'browser-timer',issueUrl})
  await cmd('time:policy',{lockThrough:'2020-12-31',reason:'Historical migration cutoff; current work remains open'})
  await cmd('save:staffing',{personId:person.id,engagementId:internal.id,from:'2026-10-09',to:'2026-10-09',dailySeconds:3600,commitment:'tentative',service:'Research',billable:false})
  const agent=await h.invite('portability-agent');await cmd('grant',{operatorId:agent.id,role:'agent',enabled:true,purpose:'staffing',engagementIds:[engagement.id]})
@@ -407,6 +421,9 @@ export async function prepareCurrentPortability(h,{importJob}) {
    }
   }})
   try{
+   const restoredBrowserTime=(await restored.state()).data.time.find(row=>row.id===portableBrowserTime.id)
+   assert.deepEqual(restoredBrowserTime,portableBrowserTime,'Timer entry and issue link travel with the exact revision')
+   assert.equal((await restored.request(browserTimerPath,'',{headers:browserHeaders})).status,401,'Browser timer credentials stay with the original installation')
    await portableLateFee(restored)
    await restored.cmd('recovery:outcome-compare',outcomeCapture,h.owner,401)
    const restoredOutcome=await restored.cmd('recovery:outcome-compare',await restored.cmd('recovery:outcome-capture',portableOutcome.adopted))

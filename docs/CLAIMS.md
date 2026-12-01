@@ -128,7 +128,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `MOBILE-001` | partial | `src/gauge/ui.ts`; `src/gauge/ui-time.ts`; `tests/fresh-clone.mjs`; `src/gauge/ui-invoices.ts`; `tests/gauge-invoices.mjs` |
 | `MOBILE-002` | missing |  |
 | `MOBILE-003` | missing |  |
-| `MOBILE-004` | missing |  |
+| `MOBILE-004` | done | `tests/gauge-browser-timer.mjs` |
 | `BASE-001` | partial | `AGENTS.md`; `SEED-COMMAND-CONTRACT.md`; `src/server.ts`; `tests/gauge-cli-journey.mjs` |
 | `BASE-002` | done | `tests/gauge-portability.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` |
 | `BASE-003` | partial | `base-copies.json`; `edition.json`; `src/modules/operator-auth/README.md`; `SEED-COMMAND-CONTRACT.md` |

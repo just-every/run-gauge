@@ -737,6 +737,19 @@ value's definition-version visibility both apply to non-finance history and
 reads; explicitly saving a value republishes it under the current definition.
 Agents gain no custom-field authority.
 
+Owner and finance can search client field values with `GET /api/gauge/clients?q=`.
+Displayed values and select labels match by contained text, case-insensitively.
+A match contributes `customField` to the result's `matches` array.
+`GET /api/gauge/clients.csv` downloads the current directory, with client ID,
+client name and one column per active client field. It uses the same display
+values as the Engagements client list (multiple choices are comma-separated
+within a cell). Both routes omit merged clients and retired definitions.
+The CSV is a spreadsheet report with formula-safe cells. Gauge importers
+accept their documented source packages or a whole-installation archive.
+The directory omits client workspace details, field and option IDs, raw
+typed values, and all revisions and history. Use `rer export` and `rer import`
+to move the complete client records and custom-field definitions and values.
+
 `field:import-preview` accepts this fields-only, synthetic/export-normalization
 format with an explicit native relationship mapping:
 

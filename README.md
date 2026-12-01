@@ -23,15 +23,9 @@ rer setup
 rer dev
 ```
 
-`rer dev` alone also works on a fresh checkout: it installs, sets up a local owner and starts the app. Open the `RER_OPEN` link it prints on this computer (it is a sign-in credential: keep it private). The owner finishes first-run setup at `/setup`; afterwards `/` is the Base Lobby with **Sign in**, and Gauge lives at `/app`. Stop the server with `rer dev --stop`.
+`rer dev` alone also works on a fresh checkout: it installs, sets up a local owner and starts the app. Open the `RER_OPEN` link it prints on this computer (it is a sign-in credential: keep it private). The owner finishes first-run setup at `/setup`; afterwards `/` is the Base Lobby with **Sign in**, and Gauge lives at `/app`. Stop the server with `rer dev --stop`. On headless or proxied machines, see the [local launch troubleshooting](RUN-LOCALLY.md#headless-and-proxied-checkouts).
 
-Gauge starts with no business records. Local operation uses the real Worker with persistent local D1 and Base's native sessions; no model, calendar, mail, accounting or cloud account is needed. Use the Node version in [`.node-version`](.node-version) and the exact pnpm and `@runeditrun/rer` versions in [`package.json`](package.json).
-
-## Adapt Gauge for your business
-
-The [Juniper Legal example](examples/juniper-legal/README.md) walks through public branding, client invoice wording, an engagement field carried through search and CSV, and an owner-set billing approval rule. See [Back up and restore](docs/backup-and-restore.md) to preserve the edition and rehearse an upgrade.
-
-Use `rer run source:lock` and `rer run source:check` to run these scripts with the checkout’s pinned package manager.
+Gauge starts with no business records. Local operation uses the real Worker with persistent local D1 and Base's native sessions; no model, calendar, mail, accounting or cloud account is needed. Use the Node version in [`.node-version`](.node-version) and the exact pnpm and `@runeditrun/rer` versions in [`package.json`](package.json). The global launcher can be newer than the checkout’s pinned RER version.
 
 ## Daily use
 
@@ -43,6 +37,35 @@ Use `rer run source:lock` and `rer run source:check` to run these scripts with t
 - **Access** (owner): invite operators and grant staff, lead, finance or agent roles.
 
 The owner holds finance authority. Other operators have no Gauge authority until the owner maps them to a person and role under Access. An agent operator gets the `agent` role and may only prepare proposals; see [API.md](API.md).
+
+## Adapt Gauge for your business
+
+- Set the installation name and six-digit hex colour in `src/branding.json`
+  before local setup. Setup also accepts `APP_NAME` and `PRIMARY_COLOR` in its
+  answers file. The Lobby, sign-in, workspace and shared client page frame use
+  that brand. Optional `clientProjectsTitle` and `clientProjectsIntro` set
+  the heading and introduction of the invited-client project list.
+  Restart or rebuild after editing the file.
+- Define typed fields under **Access → Custom fields** as the owner. Client
+  fields appear in the finance-only client form and list on **Engagements**.
+  **Find a client** searches displayed custom values, including choice labels.
+  **Download all active clients (CSV)** includes the client name, ID and one
+  column per active client field for spreadsheet use. Use an [installation
+  archive](MOVE-IN.md#whole-installation-portability) to move or restore exact
+  records, field definitions and history. Leave new fields optional if the
+  business needs to capture them later.
+- Use **Time → Set timesheet policy** to adjust the submission deadline and
+  review rules. The review queue marks unapproved entries overdue after the
+  deadline in the agency timezone.
+
+The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md)
+applies all three changes from an empty installation.
+
+The [Juniper Legal example](examples/juniper-legal/README.md) adds client invoice
+wording, a finance-only engagement field in search and CSV, and an owner-set
+billing approval rule. See [Back up and restore](docs/backup-and-restore.md) to
+preserve the edition and rehearse an upgrade. Run `rer run source:lock` and
+`rer run source:check` with the checkout’s pinned package manager.
 
 ## Commands
 

@@ -50,6 +50,8 @@ export async function prepareCurrentPortability(h,{importJob}) {
  // COST-002: retain receipt economics, unit rates, once-only reimbursement and honest receiver history.
  const expensePerson=await cmd('save:people',{name:'synthetic-gauge-7201',timezone:zone})
  const expenseClient=await cmd('save:clients',{name:'Portable travel client'})
+ const crewField=await cmd('field:define',{scope:'clients',name:'Portable service crews',type:'multi-select',visibility:'finance-only',options:[{id:'north',name:'North, Portland'},{id:'east',name:'Eastside'}],reason:'Portable crew assignment'})
+ await cmd('field:values',{scope:'clients',...expenseClient,customFields:{[crewField.id]:['north','east']}})
  const expenseProject=await cmd('save:engagements',{name:'Portable expense policy',clientId:expenseClient.id,leadId:expensePerson.id,members:[expensePerson.id],scope:'Portable travel review',timezone:zone})
  await cmd('expense:rate',{unit:'mileage',currency:'USD',effective:'2026-01-01',unitMinor:70,reason:'Portable finance unit policy'})
  let portableClaim=await cmd('expense:save',{engagementId:expenseProject.id,personId:expensePerson.id,date:'2026-10-06',description:'Portable 120 mile claim',unit:'mileage',quantity:120,amountMinor:0,reimbursable:true,clientBillable:false,policyException:'Reviewed travel allowance'})
@@ -127,7 +129,8 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const proofHistory=await(await request(proofHistoryPath,owner)).json()
  assert.deepEqual(proofHistory.history.map(entry=>entry.revision),[proofDraft.revision,proofAnnotated.revision,proofFinal.revision])
  // CLIENT-002 / BASE-002: both publications and their version-specific replies survive restore.
- const statusInvite={engagementId:engagement.id,contact:'synthetic-gauge-7305@example.test',clientRole:'collaborator',reviewEnabled:'no',reason:'Grant access to the retained weekly publication'}
+ const statusRecipient=await h.invite('portable-weekly-status-client')
+ const statusInvite={engagementId:engagement.id,contact:'portable-weekly-status-client@example.test',clientRole:'collaborator',reviewEnabled:'no',reason:'Grant access to the retained weekly publication'}
  await cmd('client:invite-project',statusInvite)
  const {data:statusData}=await state()
  const statusProject=statusData.engagements.find(r=>r.id===engagement.id)
@@ -139,7 +142,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const statusOne=await cmd('client:publish-status',statusInput)
  const statusPath=id=>`/api/gauge/client-projects/${engagement.id}/status-reports/${id}`
  const statusQuestion={key:crypto.randomUUID(),revision:statusOne.revision,outcome:'question',milestoneId:portableReviewRow.id,message:'Can we review two options?'}
- const asked=await h.post(statusPath(statusOne.id),statusQuestion,portableRecipient.cookie)
+ const asked=await h.post(statusPath(statusOne.id),statusQuestion,statusRecipient.cookie)
  assert.equal(asked.status,200,await asked.clone().text())
  const statusTwo=await cmd('client:publish-status',{...statusInput,...statusOne,remaining:'Prepare both review copies'})
  const statusDocuments=async (app,cookie)=>Promise.all([statusOne,statusTwo].map(async report=>{
@@ -147,7 +150,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
   assert.equal(response.status,200,await response.clone().text())
   return response.json()
  }))
- const beforeStatus=await statusDocuments(h,portableRecipient.cookie)
+ const beforeStatus=await statusDocuments(h,statusRecipient.cookie)
  assert.equal(beforeStatus[0].replies[0].message,statusQuestion.message)
  assert.deepEqual(beforeStatus[1].replies,[])
  // DELIVERY-003 / BASE-002: immutable template versions and the plan applied from one round-trip.
@@ -488,6 +491,15 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const restoredBrowserTime=(await restored.state()).data.time.find(row=>row.id===portableBrowserTime.id)
    assert.deepEqual(restoredBrowserTime,portableBrowserTime,'Timer entry and issue link travel with the exact revision')
    assert.equal((await restored.request(browserTimerPath,'',{headers:browserHeaders})).status,401,'Browser timer credentials stay with the original installation')
+   assert.equal((await restored.request('/api/gauge/clients.csv',owner)).status,401,'An old owner session cannot download the restored directory')
+   const savedCrewClient=(await restored.state()).data.clients.find(r=>r.id===expenseClient.id)
+   assert.deepEqual(savedCrewClient.value.customFields[crewField.id],['north','east'])
+   assert.equal(savedCrewClient.value.customFieldVersions[crewField.id],crewField.revision)
+   const crewSearch=await (await restored.request('/api/gauge/clients?q=north%2C%20portland',restored.owner)).json()
+   assert.deepEqual(crewSearch.clients.map(c=>c.id),[expenseClient.id])
+   const crewDirectory=await restored.request('/api/gauge/clients.csv',restored.owner)
+   assert.equal(crewDirectory.status,200)
+   assert.match(await crewDirectory.text(),/"North, Portland, Eastside"/)
    await portableLateFee(restored)
    assert.deepEqual((await restored.state()).data.invoiceReminderDrafts.find(row=>row.id===reminder.id),reminderDraft)
    const restoredReminderAudit=await restored.request(reminderAuditPath,restored.owner)
@@ -496,7 +508,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.match(await reminderCard(restored),/Awaiting finance approval[\s\S]*View reminder draft/)
    await restored.cmd('invoice:reminder-draft',reminderInput,restored.owner,409)
    console.log('PROBE INVOICE-007 reminder restore: draft, receipt revision, audit and Review status retained; duplicate refused')
-   assert.equal((await restored.request(statusPath(statusOne.id),portableRecipient.cookie)).status,401)
+   assert.equal((await restored.request(statusPath(statusOne.id),statusRecipient.cookie)).status,401)
    assert.equal((await restored.post('/auth/magic-link',{email:statusInvite.contact})).status,202)
    const statusConfirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
    const statusConfirmed=await restored.post('/auth/confirm',{token:statusConfirmation.searchParams.get('token')})

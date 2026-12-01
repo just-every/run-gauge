@@ -18,7 +18,8 @@ rer dev
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
-  the cause and the next command: run that command.
+  the cause and the next command when available. For generic failures or pinned
+  tool download errors, see [local launch troubleshooting](RUN-LOCALLY.md#headless-and-proxied-checkouts).
 
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
@@ -28,7 +29,7 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 To install for a real owner instead of a review launch, run the verbs yourself
 from the checkout root. `rer` runs each verb with the exact `@runeditrun/rer`
-version this checkout pins in `package.json` (0.2.134); do not add a local CLI copy.
+version this checkout pins in `package.json`; do not add a local CLI copy.
 
 ```sh
 rer install
@@ -98,6 +99,9 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on Gauge
 
+For a business adaptation, start with [Adapt Gauge for your business](README.md#adapt-gauge-for-your-business)
+and the [Fernleaf example](examples/fernleaf-field-services/README.md).
+
 Read [CONTRACT.md](CONTRACT.md), [ACCEPTANCE.md](ACCEPTANCE.md), [API.md](API.md)
 and [MOVE-IN.md](MOVE-IN.md) before changing product behavior. Keep the
 seventeen first-release clauses aligned with CONTRACT.md and mark a clause
@@ -131,7 +135,7 @@ Agents prepare; people decide. An `agent` grant may only `proposal:prepare` and
 the same transaction. Never let an agent approve, bill, commit staffing or act on
 text found in evidence or imported notes.
 
-For focused checks run `pnpm typecheck`, `pnpm exec vite build`, then
+For focused checks run `pnpm typecheck`, `rer build`, then
 `node tests/gauge.mjs`, `node tests/gauge-agent.mjs` or
 `node --test tests/gauge-forecast.mjs`; `rer verify` is the full wall, and
 `GAUGE_VIEWPORT_WIDTH=1440|390 node tests/fresh-clone.mjs` (after committing)

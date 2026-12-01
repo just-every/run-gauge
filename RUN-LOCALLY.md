@@ -55,6 +55,40 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
+### Headless and proxied checkouts
+
+If `rer` is missing from a shell that already has Node, run
+`npx -y @runeditrun/rer cli install` and add `$HOME/.local/bin` to that shell's
+PATH. If the launcher cannot download the pinned pnpm or Node but npm can
+reach its registry, install them into your user cache and put the exact
+versions first on PATH. Run these from the checkout root:
+
+```sh
+gauge_node=$(node -p 'require("./package.json").engines.node')
+gauge_pnpm=$(node -p 'require("./package.json").packageManager.split("@")[1]')
+npm install --prefix "$HOME/.rer/pnpm/manual-$gauge_pnpm" --no-save "pnpm@$gauge_pnpm"
+export PATH="$HOME/.local/bin:$HOME/.rer/pnpm/manual-$gauge_pnpm/node_modules/.bin:$PATH"
+npm exec --yes --package="node@$gauge_node" -- rer dev
+```
+
+Keep the same PATH and use the same `npm exec --yes --package="node@$gauge_node" --`
+prefix for later RER and pnpm commands in that shell. The full verify also needs
+Chromium via `pnpm exec playwright install chromium`.
+
+Use `rer build` for the Worker test build after local setup. This keeps the
+checkout's private runtime settings out of the build output.
+
+If setup claims the owner and then says `Your application is running locally
+failed (Error)`, check the private `.seed/installer/commands-*/install.log`
+for the last completed step. In a Linux container, check whether exited
+`workerd` or `esbuild` children are stuck as zombies under PID 1. RER waits for
+its setup processes to be reaped before it reports success. Use a container
+with an init process (for example, Docker's `--init`). In an existing
+container, run the launch under a child subreaper such as
+`tini -s -- rer dev --foreground`. When using the npm fallback above, place
+`tini -s --` before `npm exec`. Retry in the same checkout to keep the owner
+and local data that setup already saved.
+
 ## Install for a real owner
 
 To install with a real owner mailbox, run the verbs yourself from the runnable
@@ -109,13 +143,17 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify, export and import) waits in a machine-wide gate in
-`~/.rer/jobs` when all job slots are in use or available memory is at or below
-2 GiB by default. The default is one to three slots based on CPU count and memory. Available memory is what the OS can
+`~/.rer/jobs` (or `RER_JOBS_DIR`) when its job slots are full or available memory
+is at or below the default 2 GiB floor. Slot limits depend on the machine and
+the shared queue's `config.json`. On a one-slot machine, a fresh checkout's
+setup can queue behind another checkout's verify. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). A fresh `rer dev` can wait while its installation or owner setup runs behind another checkout's heavy work. Once ready, the running dev server releases that job slot.
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes, with 0 disabling the floor). After preparation, the long-running
+dev and preview servers have a separate resource check. Dependency installation
+and setup during a fresh launch still use the shared queue.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those

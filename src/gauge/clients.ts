@@ -1,9 +1,9 @@
-import { mergeCustomValues } from './custom-values'
+import { customFieldLabels, mergeCustomValues } from './custom-values'
 // SETUP-002 client and contact workspace. Finance keeps each client's legal name, billing and project contacts,
 // addresses, tax and exemption references, PO requirement and numbers, tags and external IDs beside the FINANCE-002
 // payment terms, searches clients by name, PO or external ID, and merges a duplicate into a surviving client.
 import type { Bindings } from '../auth.server'
-import { type Value, type Row, need, text, flag } from './model'
+import { type Value, type Row, need, text, flag, csv } from './model'
 import { type Actor, Transaction, finance, get, all, fence } from './store'
 import { activeRates } from './rate-cards'
 
@@ -114,17 +114,20 @@ export async function clientCommand(env: Bindings, a: Actor, tx: Transaction, ac
  return result
 }
 
-/** Exact semantics: PO numbers, tags and external IDs (system:id or the bare id) match whole and case-insensitively;
- * names, legal names and contact names or emails match by contained text. Merged duplicates are never results. */
-export function searchClients(clients: Row[], engagements: Row[], q: unknown) {
+export const activeClients = (rows: Row[]) => rows.filter(row => !row.value.merge)
+export const clientCustomFields = (rows: Row[]) => rows.filter(row => row.value.scope === 'clients' && !row.value.retired)
+
+/** PO numbers, tags and external IDs match whole. Names, contacts and custom values match by contained text. */
+export function searchClients(clients: Row[], engagements: Row[], q: unknown, fields: Row[], people: Row[]) {
  const query = text(q, 'Search', 200).toLowerCase(), has = (x: unknown) => typeof x === 'string' && x.toLowerCase().includes(query)
- return clients.filter(r => !r.value.merge).flatMap(r => {
+ return activeClients(clients).flatMap(r => {
   const v = r.value, matches = [
    ...((v.poNumbers ?? []).some((p: string) => p.toLowerCase() === query) ? ['po'] : []),
    ...(identities(v).some(x => `${x.system}:${x.id}`.toLowerCase() === query || x.id.toLowerCase() === query) ? ['externalId'] : []),
    ...((v.tags ?? []).some((t: string) => t.toLowerCase() === query) ? ['tag'] : []),
    ...([v.name, v.legalName].some(has) ? ['name'] : []),
    ...((v.contacts ?? []).some((c: Value) => has(c.name) || has(c.email)) ? ['contact'] : []),
+   ...(fields.some(field => customFieldLabels(field, v.customFields?.[field.id], people).some(has)) ? ['customField'] : []),
   ]
   return matches.length ? [{ id: r.id, revision: r.revision, name: v.name, legalName: v.legalName ?? null, matches, engagementIds: engagements.filter(e => e.value.clientId === r.id).map(e => e.id) }] : []
  })
@@ -133,6 +136,21 @@ export function searchClients(clients: Row[], engagements: Row[], q: unknown) {
 /** GET /api/gauge/clients?q=: finance's client search. */
 export async function clientSearchRead(env: Bindings, a: Actor, q: string | null) {
  need(finance(a), 'Finance access required', 403)
- const [clients, engagements] = await Promise.all([all(env, 'clients'), all(env, 'engagements')]), result = { query: String(q ?? '').trim(), clients: searchClients(clients, engagements, q) }
+ const [clients, engagements, people] = await Promise.all([all(env, 'clients'), all(env, 'engagements'), all(env, 'people')])
+ const result = { query: String(q ?? '').trim(), clients: searchClients(clients, engagements, q, clientCustomFields(a.customDefinitions ?? []), people) }
  await fence(env, a); return result
+}
+
+export async function clientDirectoryCsv(env: Bindings, a: Actor) {
+ need(finance(a), 'Finance access required', 403)
+ const [clients, people] = await Promise.all([all(env, 'clients'), all(env, 'people')])
+ const fields = clientCustomFields(a.customDefinitions ?? [])
+ const artifact = csv([
+  ['Client ID', 'Client', ...fields.map(field => field.value.name)],
+  ...activeClients(clients).map(({ id, value }) => [
+   id, value.name, ...fields.map(field => customFieldLabels(field, value.customFields?.[field.id], people).join(', ')),
+  ]),
+ ])
+ await fence(env, a)
+ return artifact
 }

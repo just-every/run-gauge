@@ -37,6 +37,11 @@ try {
   assert.equal(document.status, 200)
   const branding = JSON.parse(await readFile(new URL('../src/branding.json', import.meta.url)))
   assert.ok((await document.text()).includes(branding.name))
+  const brandStyles = await fetch(`${origin}/app-brand.css`)
+  assert.equal(brandStyles.status, 200)
+  assert.match(brandStyles.headers.get('content-type'), /^text\/css/)
+  const styles = await brandStyles.text()
+  if (branding.primaryColor.toUpperCase() !== '#01B2BD') assert.ok(styles.includes(branding.primaryColor))
   for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }

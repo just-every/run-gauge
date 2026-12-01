@@ -126,6 +126,8 @@
 .g-app td { padding: 10px; border-bottom: 1px solid var(--g-hair); vertical-align: top; white-space: nowrap; }
 .g-app td.g-wrap, .g-app td.g-actions-cell { white-space: normal; }
 .g-app td.g-wrap { min-width: 160px; }
+.g-client-field-label { display: none; }
+.g-client-field-value { overflow-wrap: anywhere; }
 .g-app tbody tr:last-child > * { border-bottom: 0; }
 .g-app :is(th, td):first-child { padding-left: 0; }
 .g-app :is(th, td):last-child { padding-right: 0; }
@@ -246,6 +248,7 @@
   .g-app .g-table--rows td.g-line-1 { order: 1; font-size: 15px; font-weight: var(--g-weight-strong); }
   .g-app .g-table--rows td.g-line-2 { order: 3; margin-top: 3px; color: var(--g-slate); font-size: 14px; }
   .g-app .g-table--rows td.g-line-3 { order: 5; flex-basis: 100%; margin-top: 4px; color: var(--g-slate); font-size: 13px; }
+  .g-app .g-table--rows td > .g-client-field-label { display: inline; font-weight: 600; }
   .g-app .g-table--rows :is(td.g-line-1:has(~ td.g-line-1), td.g-line-2:has(~ td.g-line-2))::after { content: '·'; padding: 0 .45em; color: var(--g-slate); font-weight: 400; }
   .g-app .g-table--rows td > .g-sub { padding-left: 0; }
   .g-app .g-table--rows td.g-line-1 .g-record { font-weight: inherit; }

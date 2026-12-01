@@ -6,6 +6,23 @@ export const customTypes=['text','number','currency','date','single-select','mul
 export const empty=(v:any)=>v===undefined||v===null||v===''||Array.isArray(v)&&!v.length
 export const canField=(a:Actor,f:Row)=>['owner','finance'].includes(a.role)||f.value.visibility==='everyone'&&['staff','lead','client'].includes(a.role)||f.value.visibility==='lead-finance'&&a.role==='lead'
 export const definitionStamp=(rows:Row[])=>JSON.stringify(rows.map(r=>[r.id,r.revision]).sort((a,b)=>a[0].localeCompare(b[0])))
+export function fieldMoney(minor:number,currency:string) {
+ const format = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+ return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
+}
+
+export function customFieldLabels(field: Row, value: unknown, people: Row[]): string[] {
+ if (empty(value)) return []
+ const definition = field.value
+ return (Array.isArray(value) ? value : [value]).map(item => {
+  if (definition.type === 'person') return people.find(p => p.id === item)?.value.name ?? 'Unavailable person'
+  if (definition.type === 'currency') return fieldMoney(Number(item), definition.currency)
+  if (definition.type === 'single-select' || definition.type === 'multi-select') {
+   return definition.options.find((option: Value) => option.id === item)?.name ?? String(item)
+  }
+  return String(item)
+ })
+}
 export function visibleCustom(a:Actor,scope:string,value:Value):Value {
  if(['owner','finance'].includes(a.role))return value
  const out={...value};for(const key of ['customFields','customFieldVersions','customFieldSources'])if(value[key])out[key]={}
@@ -16,23 +33,6 @@ export function visibleCustom(a:Actor,scope:string,value:Value):Value {
  }
  return out
 }
-export function fieldMoney(minor: number, currency: string) {
- const format = new Intl.NumberFormat('en-US', { style: 'currency', currency })
- const digits = format.resolvedOptions().maximumFractionDigits ?? 2
- return format.format(minor / 10 ** digits)
-}
-
-export function customValueLabels(field: Row, raw: unknown, people: Row[]): string[] {
- if (empty(raw)) return []
- const { type, currency, options } = field.value
- if (type === 'currency') return [fieldMoney(Number(raw), currency)]
- const values = Array.isArray(raw) ? raw : [raw]
- return values.map(value => {
-  if (type === 'person') return people.find(p => p.id === value)?.value.name ?? 'Unavailable person'
-  if (type === 'single-select' || type === 'multi-select') return options.find((o: Value) => o.id === value)?.name ?? String(value)
-  return String(value)
- })
-}
 export function filters(a:Actor,raw:any,scope?:string,displayUnits=false):Value {
  need(raw===undefined||raw&&typeof raw==='object'&&!Array.isArray(raw),'Custom filters must be a field/value object')
  const result:Value={};for(const [id,v]of Object.entries(raw??{})){const f=a.customDefinitions?.find(f=>f.id===id);need(f&&canField(a,f)&&(!scope||f.value.scope===scope),'Custom filter is unavailable',403);need(typeof v==='string'||typeof v==='number','Choose one filter value');let value:any=v;if(displayUnits&&f.value.type==='currency'){const digits=new Intl.NumberFormat('en-US',{style:'currency',currency:f.value.currency}).resolvedOptions().maximumFractionDigits??2,s=String(v);need(/^-?\d+(?:\.\d+)?$/.test(s),'Use a decimal currency filter');const [whole,fraction='']=s.replace('-','').split('.');need(fraction.length<=digits,'Currency filter has too many decimal places');const minor=(BigInt(whole)*10n**BigInt(digits)+BigInt(fraction.padEnd(digits,'0')||'0'))*(s.startsWith('-')?-1n:1n);need(minor<=BigInt(Number.MAX_SAFE_INTEGER)&&minor>=BigInt(Number.MIN_SAFE_INTEGER),'Currency filter exceeds exact range');value=Number(minor)}if(f.value.type==='number'&&/^-?\d{1,9}(?:\.\d{1,6})?$/.test(String(value)))value=String(Number(value));result[id]=value}return result
@@ -41,6 +41,7 @@ export function matchesCustom(value:Value,filter:Value){return Object.entries(fi
 export async function observeDefinitions(env:Bindings,tx:Transaction){if(tx.customObserved)return;tx.customObserved=true;const defs=(await env.DB.prepare('SELECT id,revision,data FROM g_customFields').all<any>()).results;need(tx.actor.customStamp===undefined||definitionStamp(defs.map(decode))===tx.actor.customStamp,'Custom field policy changed; refresh before saving',409);tx.guard('(SELECT COUNT(*) FROM g_customFields)=?',defs.length);for(const r of defs)tx.guard('EXISTS(SELECT 1 FROM g_customFields WHERE id=? AND revision=?)',r.id,r.revision)}
 export async function normalizeCustom(env:Bindings,tx:Transaction,k:Kind,value:Value,previous?:Row,inherited?:Value):Promise<Value>{
  if(!customScopes.includes(k))return value
+ if(k==='clients')need(!previous?.value.merge,'This client was merged into another client; edit the surviving client',409)
  await observeDefinitions(env,tx)
  const defs=tx.customOverlay??tx.actor.customDefinitions??[],old=inherited??previous?.value??{}
  const supplied=tx.customWrite?.scope===k&&(!tx.customWrite.id||tx.customWrite.id===previous?.id)?tx.customWrite.values:undefined

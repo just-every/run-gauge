@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { customValueLabels } from './custom-values'
+import { customFieldLabels } from './custom-values'
 import { csv, need, type Row } from './model'
 import { all, fence, finance, type Actor } from './store'
 
@@ -15,7 +15,7 @@ export function engagementRegister(data: RegisterData, query: string) {
  const clients = new Map(data.clients.map(c => [c.id, c.value.name]))
  const rows = data.engagements.map(row => {
   const client = row.value.type === 'internal' ? '' : clients.get(row.value.clientId) ?? ''
-  const labels = fields.map(f => customValueLabels(f, row.value.customFields?.[f.id], data.people))
+  const labels = fields.map(f => customFieldLabels(f, row.value.customFields?.[f.id], data.people))
   return { row, client, labels }
  }).filter(({ row, client, labels }) => !term ||
   [row.value.name, client, ...labels.flat(), ...labels.map(values => values.join(', '))]

@@ -1,4 +1,5 @@
 import { clientOverageReviews } from './retainer-overage-review'
+import { brand } from './branding'
 import { canReadClientChange } from './scope-review'
 import { intakeSection } from './intake'
 import { hours, money } from './ui-format'
@@ -171,7 +172,7 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
    const notifications=noticeResults.flatMap(({results},i)=>results.map(notice=>({...notice,projectName:noticeQueries[i].projectName})))
    if(match[1]!=='app')return Response.json({projects,notifications},{headers})
    const notices=notifications.length?`<section class="g-card" aria-labelledby="delivery-notifications"><h2 id="delivery-notifications">Delivery notifications</h2>${notifications.map(n=>`<p><a href="${e(n.href)}">Review ${e(n.name)}</a> · ${e(n.projectName)} · Delivered ${e(n.date)}</p>`).join('')}</section>`:''
-   return clientDeliveryPage(`${notices}<section class="g-card" aria-labelledby="invited-projects"><h2 id="invited-projects">Your invited projects</h2>${projects.map(p=>`<p><a href="${e(p.href)}">${e(p.name)}</a></p>`).join('')||'<p>No current project invitations.</p>'}</section>`,200,'Client projects')
+   return clientDeliveryPage(`${notices}<section class="g-card" aria-labelledby="invited-projects"><h2 id="invited-projects">Your invited projects</h2>${brand.clientProjectsIntro ? `<p>${e(brand.clientProjectsIntro)}</p>` : ''}${projects.map(p=>`<p><a href="${e(p.href)}">${e(p.name)}</a></p>`).join('')||'<p>No current project invitations.</p>'}</section>`,200,brand.clientProjectsTitle ?? 'Client projects')
   }
   const {a,grant}=await invitedProjectActor(env,session,match[2])
   const sponsor=grant.client_role==='sponsor'

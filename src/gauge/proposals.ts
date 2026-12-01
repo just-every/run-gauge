@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Value, type Row, need, text, integer, money, date, zone, flag, sourceTimeBillingHeld } from './model'
+import { type Value, type Row, need, text, integer, money, date, zone, flag, timeBillingHeld } from './model'
 import { type Actor, Transaction, finance, access, get } from './store'
 import { catalog } from './catalog'
 import { timeCommand } from './time'
@@ -67,10 +67,10 @@ async function plan(env: Bindings, tx: Transaction, kind: string, engagement: Ro
    need(v.engagementId === engagement.id && v.status === 'approved', `${source} is not approved work for this engagement`)
    need(!(await env.DB.prepare('SELECT 1 FROM g_billing_sources WHERE kind=? AND source_id=?').bind(k, id).first()), `${source} is already allocated to a billing packet`)
    if (k === 'time') {
-    need(!sourceTimeBillingHeld(v), `${source} is held by source invoice history`)
+    need(!timeBillingHeld(v), `${source} is held from billing`)
     await assertAdHocTime(env,tx,v)
+    need(v.billable && v.economics?.mode === 'hourly' && v.economics.billMinor !== null, `${source} lacks hourly terms or a bill rate`)
    }
-   if (k === 'time') need(v.billable && v.economics?.mode === 'hourly' && v.economics.billMinor !== null, `${source} lacks hourly terms or a bill rate`)
    if (k === 'expenses') need(v.reimbursable, `${source} is not reimbursable`)
   }
   return { title: text(p.title, 'Packet title', 200), sources }

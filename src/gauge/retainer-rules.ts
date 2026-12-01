@@ -26,7 +26,7 @@ export function normalizeRetainerRules(input: unknown, unit: string): RetainerRu
  return { carryCap, carryPeriods, deficit: v.deficit ?? false, overage, overageRate }
 }
 
-export const retainerMatches = (terms:Value,time:Value) => time.source?.billingStatus!=='unknown' && terms.services.some((s:string)=>s.toLowerCase()===time.service.toLowerCase()) && (terms.consumes==='all'||(terms.consumes==='billable'?time.billable:!time.billable))
+export const retainerMatches = (terms:Value,time:Value) => time.source?.billingStatus !== 'unknown' && terms.services.some((s:string)=>s.toLowerCase()===time.service.toLowerCase()) && (terms.consumes==='all'||(terms.consumes==='billable'?time.billable:!time.billable))
 
 export function overageCharge(quantity:number,unit:string,rate:number) {
  const denominator=unit==='hours'?3600n:10000n

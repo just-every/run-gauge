@@ -30,6 +30,7 @@ import { command, publicResult } from './commands'
 import { redact, reports, visible } from './reports'
 import { appPage, historyPage, tabsFor } from './ui'
 import { importCommand } from './imports'
+import { clockifyOriginalCsv } from './clockify-import'
 import { formInput } from './form-input'
 import { reportCsv } from './report-export'
 import { resourceCandidates } from './resource-candidates'
@@ -135,6 +136,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='import:rocketlane:cutover-preview')return new Response(await appPage(env,a,'imports',{rocketlaneCutover:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(/^import:[a-z]+:(preview|report)$/.test(action))return new Response(await appPage(env,a,'imports',{[action.endsWith(':preview')?'moveInPreview':'moveInReport']:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='import:preview')return new Response(await appPage(env,a,'imports',{preview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action.startsWith('import:clockify:'))return new Response(null,{status:303,headers:{...headers,location:'/app/imports?saved=1#clockify-import'}})
    if(action==='template:apply')return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#delivery-schedule`}})
    if(action==='cash:approve')return new Response(null,{status:303,headers:{...headers,location:`/app/review?${new URLSearchParams({from:String(input.from),to:String(input.to),asOf:String(input.asOf),saved:'1'})}#cash-forecast`}})
    if(action==='target:set')return new Response(null,{status:303,headers:{...headers,location:`/app/capacity?${new URLSearchParams({saved:'1',from:String(input.utilizationFrom??''),utilizationFrom:String(input.utilizationFrom??''),utilizationTo:String(input.utilizationTo??'')})}#performance`}})
@@ -161,6 +163,9 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   if(download?.[1]==='handoffs')return await handoffDownload(env,a,download[2])
   if(download?.[1]==='files'){const id=download[2];const file=await env.DB.prepare('SELECT *,hex(bytes) AS bytes_hex FROM g_files WHERE id=?').bind(id).first<any>();need(file,'Attachment not found',404);const expense=await get(env,'expenses',file.expense_id);await access(env,a,expense.value.engagementId);need(finance(a)||a.personId===expense.value.personId,'Attachment access requires finance or ownership',403);await fence(env,a);return new Response(Buffer.from(file.bytes_hex,'hex'),{headers:{...headers,'content-type':'application/octet-stream','content-disposition':`attachment; filename="receipt-${id}"`}})}
   if(download?.[1]==='packets'){need(finance(a),'Finance access required',403);const packet=await get(env,'packets',download[2]);need(packet.value.status==='approved','Approve the exact packet before downloading',409);const tx=new Transaction(env,a);tx.observe('packets',packet);tx.sql('INSERT INTO g_exports(packet_id,actor,exported_at) VALUES(?,?,?) ON CONFLICT(packet_id) DO NOTHING',packet.id,a.session.operator.id,Date.now());tx.audit('packet:export','packets',packet.id,{revision:packet.revision,title:packet.value.title??null});await tx.commit();return new Response(packet.value.artifact,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="gauge-${packet.id}.csv"`}})}
+  if(download?.[1]==='imports'&&url.searchParams.get('format')==='clockify-csv'){
+   return new Response(await clockifyOriginalCsv(env,a,download[2]),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="clockify-original.csv"'}})
+  }
   if(download?.[1]==='archives'){need(finance(a),'Finance access required',403);const archive=await get(env,'archives',download[2]);await fence(env,a);return new Response(Buffer.from(archive.value.base64,'base64'),{headers:{...headers,'content-type':archive.value.mediaType==='application/json'?'application/json':'application/octet-stream','content-disposition':archive.value.mediaType==='application/json'?'attachment; filename=forecast-source.json':'attachment; filename=historical-document.pdf'}})}
   if(download?.[1]==='imports')return Response.json((await env.DB.prepare("SELECT 1 FROM ik_jobs WHERE id=? AND destination='gauge-kantata'").bind(download[2]).first())?await kantataCommand(env,a,'kantata:originals',{id:download[2]}):await importCommand(env,a,'import:originals',{id:download[2]}),{headers:{...headers,'content-disposition':`attachment; filename="gauge-import-${download[2]}.json"`}})
   if(path==='/api/gauge/rates/explain'){const q=Object.fromEntries(['personId','engagementId','service','date','taskId','phaseKey'].map(k=>[k,url.searchParams.get(k)??''])) as any;const result=await explainRate(env,a,q);await fence(env,a);return Response.json(result,{headers})}

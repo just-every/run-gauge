@@ -1,3 +1,11 @@
+## Clockify move-in
+
+As a Clockify administrator, go to **Reports → Detailed**, select your date range, clear the filters, turn rounding off, and export the CSV with **Full duration**. Record the entry count and worked and billable durations from Clockify for those dates. In Gauge, sign in as the owner and open **Imports → Clockify move-in**. Upload the original CSV and enter the dates, control totals, workspace ID, report viewer’s timezone and date format, and the Clockify email of a person in the report or previously imported from the workspace who will lead the imported engagements. Review the counts, hours and fields retained in the original before applying. Use **Continue Clockify import** until the job is complete. [Clockify’s export instructions](https://clockify.me/help/reports/exporting-reports)
+
+Gauge creates clients, people, engagements, tasks and historical time drafts. Source invoice status is unknown, so Gauge holds the drafts from billing even after approval. The original CSV remains downloadable. Keep the same workspace ID and report timezone for repeat imports. [Format and replay details](https://github.com/just-every/run-gauge/blob/main/MOVE-IN.md#clockify-move-in)
+
+## Harvest and Forecast move-in
+
 Gauge can bring your history across from a Harvest export, so you can try it beside Harvest and keep Harvest until you are sure. Nothing changes in Gauge until you apply a preview you have reviewed.
 
 The importer follows Harvest's documented export format and has been tested with synthetic files only; no real agency export has been through it yet. Compare its totals with Harvest's own reports before you rely on them.
@@ -28,9 +36,3 @@ The repository's `MOVE-IN.md` gives every manifest field, and `tests/fixtures/ha
 **Download retained originals and manifest** gives back the exact files you uploaded.
 
 Forecast source periods stay labeled on Imports, including unresolved aggregates and placeholders. Reviewed day distributions are planning allocations, not original daily facts. Team totals overlap project totals and are never added to them. See the [complete manifest and API capture mapping](https://github.com/just-every/run-gauge/blob/main/MOVE-IN.md).
-
-## Clockify move-in
-
-As a Clockify administrator, go to **Reports → Detailed**, select your date range, clear the filters, turn rounding off, and export the CSV with **Full duration**. Record the entry count and worked and billable durations from Clockify for those dates. In Gauge, sign in as the owner and open **Imports → Clockify move-in**. Upload the original CSV and enter the dates, control totals, workspace ID, report viewer’s timezone and date format, and the Clockify email of a person in the report who will lead the imported engagements. Review the counts, hours and fields retained in the original before applying. Use **Continue Clockify import** until the job is complete. [Clockify’s export instructions](https://clockify.me/help/reports/exporting-reports)
-
-Gauge creates clients, people, engagements, tasks and historical time drafts. Source invoice status is unknown, so Gauge holds the drafts from billing even after approval. The original CSV remains downloadable. Keep the same workspace ID and report timezone for repeat imports. [Format and replay details](https://github.com/just-every/run-gauge/blob/main/MOVE-IN.md#clockify-move-in)

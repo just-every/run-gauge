@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
+import { sourceRestore } from './fixtures/scoro-restore.mjs'
 
 const fixture = new URL('./fixtures/clockify-detailed.csv', import.meta.url)
 const csv = await readFile(fixture, 'utf8')
@@ -16,10 +18,12 @@ const source = {
 const h = await harness({ currency: 'USD', timezone: source.timezone })
 const { cmd, owner, request, state } = h
 const preview = packageInput => cmd('import:clockify:preview', { package: packageInput })
-const apply = (packageInput, fingerprint) => cmd('import:clockify:create', { package: packageInput, fingerprint })
+const apply = (packageInput, fingerprint, key = randomUUID()) => cmd('import:clockify:create', { package: packageInput, fingerprint, key })
 const download = (id, cookie = owner) => request('/api/gauge/imports/' + id, cookie)
+const rawDownload = (id, cookie = owner) => request('/api/gauge/imports/' + id + '?format=clockify-csv', cookie)
+const advance = (action, job, key = randomUUID(), expected = 200) => cmd('import:clockify:' + action, { id: job.id, revision: job.fence, key }, owner, expected)
 async function finish(job) {
- for (let i = 0; job.state === 'applying' && i < 10; i++) job = await cmd('import:clockify:resume', { id: job.id })
+ for (let i = 0; job.state === 'applying' && i < 10; i++) job = await advance('resume', job)
  assert.equal(job.state, 'completed', job.error)
  return job
 }
@@ -85,6 +89,10 @@ try {
  await section.getByRole('heading', { name: 'Clockify import · completed' }).waitFor()
  const originals = await (await download(id)).json()
  assert.deepEqual(Buffer.from(originals.find(a => a.name === source.filename).original.base64, 'base64'), bytes)
+ const raw = await rawDownload(id)
+ assert.equal(raw.status, 200)
+ assert.equal(raw.headers.get('content-type'), 'text/csv; charset=utf-8')
+ assert.deepEqual(Buffer.from(await raw.arrayBuffer()), bytes)
  assert.deepEqual(JSON.parse(Buffer.from(originals.find(a => a.name === 'clockify-settings.json').original.base64, 'base64')).controls,
   { entryCount: 13, workedSeconds: 29765, billableSeconds: 24905 })
 
@@ -116,12 +124,37 @@ try {
  assert(tasks.some(row => row.value.name === 'No task in Clockify'))
  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM g_grants').first()).n, 0)
 
- await finish(await apply(source, p.fingerprint))
+ const createKey = randomUUID(), resumeKey = randomUUID()
+ const [first, firstRetry] = await Promise.all([apply(source, p.fingerprint, createKey), apply(source, p.fingerprint, createKey)])
+ assert.equal(first.checkpoint, 10)
+ assert.deepEqual(firstRetry, first, 'concurrent create retries share the first batch receipt')
+ assert.deepEqual(await apply(source, p.fingerprint, createKey), first, 'create retry returns the first batch receipt')
+ const [second, retry] = await Promise.all([advance('resume', first, resumeKey), advance('resume', first, resumeKey)])
+ assert.equal(second.checkpoint, 20)
+ assert.deepEqual(retry, second, 'simultaneous retries advance the checkpoint once')
+ await advance('resume', first, randomUUID(), 409)
+ await advance('rollback', first, resumeKey, 409)
+ await finish(second)
+ assert.deepEqual(await apply(source, p.fingerprint, createKey), first, 'later progress preserves the original receipt')
+ assert.deepEqual(await advance('resume', first, resumeKey), second)
  assert.equal((await preview(source)).previouslyImported.length, 13)
  const revisedSource = { ...source, base64: Buffer.from(csv.replace('Reviewed brand kit', 'Updated brand kit')).toString('base64') }
  const revised = await preview(revisedSource)
  assert.equal(revised.canApply, false)
  assert.match(revised.findings.join('\n'), /Clockify time mapping differs from an earlier import/)
+ const revisedEvidence = await preview({ ...source, base64: Buffer.from(bytes.toString().replaceAll('design,review', 'review')).toString('base64') })
+ assert.equal(revisedEvidence.canApply, false)
+ assert.match(revisedEvidence.findings.join('\n'), /Clockify time mapping differs from an earlier import/)
+ const separateWindow = {
+  ...source, from: '2026-10-21', to: '2026-10-21', entryCount: 1, worked: '02:00:00', billableDuration: '02:00:00',
+  base64: Buffer.from([csv.split('\n')[0], conflictingRow.replaceAll('10/15/2026', '10/21/2026')].join('\n')).toString('base64'),
+ }
+ const priorLead = await preview(separateWindow)
+ assert.equal(priorLead.canApply, true, JSON.stringify(priorLead.findings))
+ assert.equal(priorLead.leadName, 'Zoë Nowak')
+ const unrelatedLead = await preview({ ...separateWindow, workspace: 'another-workspace' })
+ assert.equal(unrelatedLead.canApply, false)
+ assert.match(unrelatedLead.findings.join('\n'), /already imported from this Clockify workspace/)
  const changingDateFormat = {
   ...source, dateFormat: 'DD/MM/YYYY',
   base64: Buffer.from(csv.replace(/"10\/(\d{2})\/2026"/g, '"$1/10/2026"').replaceAll('\n', '\r\n')).toString('base64'),
@@ -130,7 +163,10 @@ try {
  assert.deepEqual((await state()).data.time, time, 'replays preserve every native ID and revision')
 
  const otherSource = { ...source, workspace: 'other-agency' }
- const other = await finish(await apply(otherSource, (await preview(otherSource)).fingerprint))
+ const otherPreview = await preview(otherSource)
+ await cmd('import:clockify:create', { package: otherSource, fingerprint: otherPreview.fingerprint, key: resumeKey }, owner, 409)
+ assert.equal((await h.db.prepare("SELECT count(*) AS n FROM ik_jobs WHERE namespace='clockify:other-agency'").first()).n, 0)
+ const other = await finish(await apply(otherSource, otherPreview.fingerprint))
  const both = (await state()).data
  const fromOther = row => row.value.source?.namespace === 'clockify:other-agency'
  assert.equal(both.time.filter(fromOther).length, 13)
@@ -148,15 +184,27 @@ try {
  assert(otherTime.length > 0 && otherTime.every(fromOther), 'staff see work in their assigned records only')
  await cmd('import:clockify:read', { id }, otherOperator.cookie, 403)
  assert.equal((await download(id, otherOperator.cookie)).status, 403)
+ assert.equal((await rawDownload(id, otherOperator.cookie)).status, 403)
  assert.equal((await download(id, '')).status, 401)
  assert.notEqual(other.id, id)
 
  const rollbackSource = { ...source, workspace: 'rollback-agency' }
  let partial = await apply(rollbackSource, (await preview(rollbackSource)).fingerprint)
  assert.equal(partial.state, 'applying')
- for (let i = 0; i < 10 && ['applying', 'rolling_back'].includes(partial.state); i++) partial = await cmd('import:clockify:rollback', { id: partial.id })
+ const rollbackKey = randomUUID(), initial = partial
+ partial = await advance('rollback', partial, rollbackKey)
+ assert.deepEqual(await advance('rollback', initial, rollbackKey), partial)
+ for (let i = 0; i < 10 && partial.state === 'rolling_back'; i++) partial = await advance('rollback', partial)
  assert.equal(partial.state, 'rolled_back', partial.error)
  assert.deepEqual((await state()).data.time, both.time)
+
+ const undoSource = { ...source, workspace: 'undo-agency' }
+ const completed = await finish(await apply(undoSource, (await preview(undoSource)).fingerprint))
+ let undone = await advance('undo', completed)
+ for (let i = 0; i < 10 && undone.state === 'undoing'; i++) undone = await advance('undo', undone)
+ assert.equal(undone.state, 'undone', undone.error)
+ assert.deepEqual((await state()).data.time, both.time)
+ assert.deepEqual(Buffer.from(await (await rawDownload(undone.id)).arrayBuffer()), bytes)
 
  await cmd('budget:approve', await cmd('save:budgets', { engagementId: project.id, mode: 'hourly', amountMinor: 200000, effortSeconds: 72000, roundingSeconds: 60, reason: 'Reviewed native terms' }))
  await cmd('save:rates', { personId: person.id, service: 'Design', effective: '2026-01-01', costMinor: 5000, billMinor: 12500 })
@@ -167,7 +215,9 @@ try {
  const afterEdit = await preview(source)
  assert.equal(afterEdit.canApply, false)
  assert.match(afterEdit.findings.join('\n'), /earlier Clockify time record has native changes/)
- console.log('PASS Clockify CSV import, exact originals, historical billing hold, replay, reversal and workspace isolation')
+ assert.deepEqual(await apply(source, p.fingerprint, createKey), first, 'native edits preserve the acknowledged original operation')
+ await sourceRestore(h, 'clockify')
+ console.log('PASS Clockify CSV import, exact originals, historical billing hold, request replay, reversal, workspace isolation and archive restore')
 } finally {
  await browser?.close()
  await h.dispose()

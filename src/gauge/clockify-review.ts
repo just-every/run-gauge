@@ -4,10 +4,18 @@ import type { Actor } from './store'
 
 const targetKinds = ['clients', 'people', 'engagements', 'tasks', 'time'] as const
 
-export async function reviewClockifyPlan(env: Bindings, a: Actor, plan: ImportPlan) {
+export async function reviewClockifyPlan(env: Bindings, a: Actor, plan: ImportPlan, leadId: string, leadName?: string) {
  const findings: string[] = [], previouslyImported: number[] = []
  const required = (a.customDefinitions ?? []).filter(field => field.value.required && !field.value.retired)
  const latestLock = await env.DB.prepare("SELECT max(json_extract(data,'$.lockThrough')) AS day FROM g_timePolicies").first<{ day: string | null }>()
+ if (!leadName) {
+  const saved = await env.DB.prepare(`
+   SELECT json_extract(data,'$.name') AS name FROM g_people
+   WHERE id=? AND json_extract(data,'$.source.namespace')=? AND COALESCE(json_extract(data,'$.privacyErased'),0)=0
+  `).bind(leadId, plan.namespace).first<{ name: string }>()
+  leadName = saved?.name
+  if (!leadName) findings.push('Choose a responsible lead listed in this report or already imported from this Clockify workspace')
+ }
 
  for (const kind of targetKinds) {
   const entries = plan.entries.filter(entry => entry.source.kind === kind)
@@ -53,5 +61,5 @@ export async function reviewClockifyPlan(env: Bindings, a: Actor, plan: ImportPl
    }
   }
  }
- return { findings, previouslyImported }
+ return { findings, previouslyImported, leadName }
 }

@@ -75,10 +75,11 @@ export function clockifyPackage(input: Value, currency: string) {
  need(from <= to, 'The report end date must be on or after its start date')
  const administrator = flag(input.administrator), unfiltered = flag(input.unfiltered)
  const entryCount = integer(input.entryCount, 'Clockify entry count', 1, rowLimit)
- const worked = text(input.worked, 'Clockify worked duration', 12), billed = text(input.billableDuration, 'Clockify billable duration', 12)
+ const worked = text(input.worked, 'Clockify worked duration', 12)
+ const billableDuration = text(input.billableDuration, 'Clockify billable duration', 12)
  const controls = {
   entryCount, workedSeconds: durationSeconds(worked, 'Clockify worked duration', rowLimit * 86400),
-  billableSeconds: durationSeconds(billed, 'Clockify billable duration', rowLimit * 86400),
+  billableSeconds: durationSeconds(billableDuration, 'Clockify billable duration', rowLimit * 86400),
  }
  need(controls.billableSeconds <= controls.workedSeconds, 'Billable duration exceeds worked duration')
  const filename = text(input.filename, 'CSV filename', 200)
@@ -95,6 +96,7 @@ export function clockifyPackage(input: Value, currency: string) {
  const missing = requiredColumns.filter(column => !Object.hasOwn(rows[0], column))
  need(!missing.length, `Enable these Clockify export columns: ${missing.join(', ')}`)
  const evidenceColumns = Object.keys(rows[0]).filter(column => !nativeColumns.has(column))
+ const optionalColumns = evidenceColumns.filter(column => !requiredColumns.includes(column))
 
  const artifact = { name: filename, sha256: sha256(bytes), size: bytes.length, original: { status: 'available' as const, base64: input.base64 as string } }
  const settings = Buffer.from(canonicalJson({ workspace, timezone, dateFormat, leadEmail, currency, from, to, administrator, unfiltered, controls, evidenceColumns }))
@@ -102,7 +104,7 @@ export function clockifyPackage(input: Value, currency: string) {
  const ids = new Set<string>(), effects = new Map<string, TargetEffect>()
  const findings: string[] = [], duplicates: number[] = []
  const clients = new Map<string, string>(), people = new Map<string, string>(), projects = new Map<string, { client: string; project: string; entries: number; seconds: number }>(), tasks = new Set<string>()
- const entries = new Map<string, { row: ReturnType<typeof reportRow>; number: number; signature: string }>()
+ const entries = new Map<string, { row: ReturnType<typeof reportRow>; number: number; signature: string; evidenceHash: string }>()
  const identity = (parts: string[]) => sha256(canonicalJson(parts))
  const nativeId = (kind: string, sourceId: string) => `ck_${identity([namespace, kind, sourceId]).slice(0, 32)}`
  const leadId = nativeId('people', identity([leadEmail]))
@@ -118,7 +120,10 @@ export function clockifyPackage(input: Value, currency: string) {
    if (previous) {
     if (previous.signature === signature) duplicates.push(number)
     else findings.push(`CSV record ${number}: same person and interval as record ${previous.number}, with different details`)
-   } else entries.set(id, { row, number, signature })
+   } else {
+    const evidence = Object.fromEntries(optionalColumns.map(column => [column, raw[column]]))
+    entries.set(id, { row, number, signature, evidenceHash: sha256(canonicalJson(evidence)) })
+   }
   } catch (error) {
    if (!(error instanceof Fault)) throw error
    findings.push(`CSV record ${number}: ${error.message}`)
@@ -126,15 +131,16 @@ export function clockifyPackage(input: Value, currency: string) {
  }
 
  const totals = { entries: entries.size, workedSeconds: 0, billableSeconds: 0 }
- const add = (kind: string, sourceId: string, row: number, value: Value) => {
+ const add = (kind: string, sourceId: string, row: number, value: Value, evidenceHash?: string) => {
   const key = `${kind}:${sourceId}`
   if (ids.has(key)) return
   ids.add(key)
-  const payload = { ...value, source: { namespace, externalId: sourceId, ...value.source } }
+  const native = { ...value, source: { namespace, externalId: sourceId, ...value.source } }
+  const payload = evidenceHash ? { ...native, evidenceHash } : native
   bundle.records.push({ namespace, kind, sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: artifact.sha256, location: { artifact: filename, row } })
-  effects.set(key, { targetKind: kind, targetId: nativeId(kind, sourceId), value: payload })
+  effects.set(key, { targetKind: kind, targetId: nativeId(kind, sourceId), value: native })
  }
- for (const [id, { row, number }] of entries) {
+ for (const [id, { row, number, evidenceHash }] of entries) {
   const clientId = identity([row.client]), personId = identity([row.email])
   const projectId = identity([row.client, row.project]), taskId = identity([row.client, row.project, row.task])
   const client = row.client || 'No client in Clockify', project = row.project || 'Unassigned Clockify work', task = row.task || 'No task in Clockify'
@@ -157,13 +163,12 @@ export function clockifyPackage(input: Value, currency: string) {
    engagementId: nativeId('engagements', projectId), personId: nativeId('people', personId), taskId: nativeId('tasks', taskId),
    service: task, notes: row.notes, billable: row.billable, start: null, end: null, workDate: row.workDate,
    durationSeconds: row.durationSeconds, timezone, currency, status: 'draft', source: { clockInstants: 'not-supplied', billingStatus: 'unknown' },
-  })
+  }, evidenceHash)
  }
  // The selected lead must exist before any new engagement can reference it.
  const peopleRecords = bundle.records.filter(record => record.kind === 'people')
  bundle.records = peopleRecords.concat(bundle.records.filter(record => record.kind !== 'people'))
  const leadName = people.get(leadEmail)
- if (!leadName) findings.push('Select a responsible lead whose Clockify email appears in this report')
  if (!administrator) findings.push('Confirm you exported the report with Clockify administrator access')
  if (!unfiltered) findings.push('Clear report filters and confirm the export includes all entries for the selected dates')
  if (totals.entries !== controls.entryCount) findings.push(`Clockify entry count differs: CSV has ${totals.entries}, expected ${controls.entryCount}`)
@@ -171,9 +176,9 @@ export function clockifyPackage(input: Value, currency: string) {
  if (totals.billableSeconds !== controls.billableSeconds) findings.push(`Clockify billable duration differs: CSV has ${totals.billableSeconds} seconds, expected ${controls.billableSeconds}`)
  const mapping = { version: clockifyMappingVersion, map: (r: SourceRecord) => ({ effects: [effects.get(`${r.kind}:${r.sourceId}`)!] }) }
  return {
-  bundle, mapping, findings, duplicates, namespace, leadName,
+  bundle, mapping, findings, duplicates, namespace, leadName, leadId,
   counts: { rows: rows.length, clients: clients.size, people: people.size, engagements: projects.size, tasks: tasks.size, time: entries.size },
   projects: [...projects.values()], totals, evidenceColumns,
-  package: { workspace, timezone, dateFormat, leadEmail, filename, base64: input.base64 as string, from, to, administrator, unfiltered, entryCount, worked, billableDuration: billed },
+  package: { workspace, timezone, dateFormat, leadEmail, filename, base64: input.base64 as string, from, to, administrator, unfiltered, entryCount, worked, billableDuration },
  }
 }

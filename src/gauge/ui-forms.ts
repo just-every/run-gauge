@@ -20,14 +20,14 @@ export const checks=(name:string,label:string,rows:Row[],selected:unknown[]=[])=
 /** Seven weekday checkboxes posting 0 (Sunday) to 6 (Saturday), Monday first. */
 export const weekdayChecks=(selected='1,2,3,4,5')=>`<fieldset class="g-checklist g-weekdays"><legend>Working weekdays</legend>${[1,2,3,4,5,6,0].map(n=>check('weekdays',['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][n],selected.split(',').includes(String(n)),String(n))).join('')}</fieldset>`
 export const check=(name:string,label:string,checked=false,value?:string)=>`<label class="g-check"><input type="checkbox" name="${name}"${value===undefined?'':` value="${escape(value)}"`} ${checked?'checked':''}><span>${escape(label)}</span></label>`
-const hidden=(action:string,row?:Row)=>`<input type="hidden" name="action" value="${escape(action)}"><input type="hidden" name="key" value="${uuid()}">${row?`<input type="hidden" name="id" value="${escape(row.id)}"><input type="hidden" name="revision" value="${escape(row.revision)}">`:''}`
+const hidden=(action:string,row?:Row,requestKey:string=uuid())=>`<input type="hidden" name="action" value="${escape(action)}"><input type="hidden" name="key" value="${escape(requestKey)}">${row?`<input type="hidden" name="id" value="${escape(row.id)}"><input type="hidden" name="revision" value="${escape(row.revision)}">`:''}`
 /** A card holding one form: its title, its fields and one primary action. */
 export function form(action:string,title:string,fields:string,row?:Row,button='Save',className=''){return `<section class="g-card${className?` ${className}`:''}"><h2>${escape(title)}</h2><form class="g-form" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row)}${fields}<div class="g-actions"><button class="g-btn g-btn--primary">${escape(button)}</button></div></form></section>`}
 /** One decision on one exact revision. A decision that needs a reason opens its Reason field inline. */
-export function decision(action:string,label:string,row:Row,reason=false,tone:'primary'|'secondary'|'quiet'='primary',extra=''){
+export function decision(action:string,label:string,row:Row,reason=false,tone:'primary'|'secondary'|'quiet'='primary',extra='',requestKey?:string){
  const button=`<button class="g-btn g-btn--${reason&&tone==='primary'?'secondary':tone}">${escape(label)}</button>`
- if(!reason)return `<form class="g-decide" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row)}${extra}${button}</form>`
- return `<details class="g-reveal"><summary class="g-btn g-btn--${tone==='primary'?'secondary':tone}">${escape(label)}</summary><form class="g-decide g-decide--reason" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row)}${input('reason','Reason')}${button}</form></details>`
+ if(!reason)return `<form class="g-decide" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row,requestKey)}${extra}${button}</form>`
+ return `<details class="g-reveal"><summary class="g-btn g-btn--${tone==='primary'?'secondary':tone}">${escape(label)}</summary><form class="g-decide g-decide--reason" method="post" action="/app/action" enctype="multipart/form-data">${hidden(action,row,requestKey)}${input('reason','Reason')}${button}</form></details>`
 }
 /**
  * One table column. `size` fixes its width where record tables fit the page (from 1024 px); unsized columns share the

@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Row,type Value,need,text,integer,sum,charge, sourceTimeBillingHeld } from './model'
+import { timeBillingHeld, type Row,type Value,need,text,integer,sum,charge } from './model'
 import { type Actor,type Transaction,all,get,finance,access } from './store'
 import { assertAdHocTime } from './retainer-eligibility'
 import { assertIndependentReview } from './approval-policy'
@@ -18,7 +18,7 @@ export function capBalances(data:Record<string,Row[]>,includeUncapped=false){
   const reserved=(data.timeSlices??[]).filter(s=>s.value.engagementId===e.id&&active.has(s.id)),downs=(data.capWriteDowns??[]).filter(d=>d.value.engagementId===e.id&&d.value.status==='approved')
   let room=budget.value.notToExceed?Math.max(0,budget.value.amountMinor-sum(reserved.map(s=>s.value.amountMinor))):Number.MAX_SAFE_INTEGER
   const full=new Set((data.packets??[]).filter(p=>p.value.status!=='cancelled').flatMap(p=>p.value.lines.filter((l:Value)=>l.kind==='time').map((l:Value)=>l.sourceId)))
-  const entries=(data.time??[]).filter(t=>t.value.engagementId===e.id&&!full.has(t.id)&&t.value.status==='approved'&&t.value.billable&&t.value.economics?.mode==='hourly'&&!sourceTimeBillingHeld(t.value)).sort((a,b)=>a.value.workDate.localeCompare(b.value.workDate)||(a.value.start??0)-(b.value.start??0)||a.id.localeCompare(b.id))
+  const entries=(data.time??[]).filter(t=>t.value.engagementId===e.id&&!full.has(t.id)&&t.value.status==='approved'&&t.value.billable&&t.value.economics?.mode==='hourly'&&!timeBillingHeld(t.value)).sort((a,b)=>a.value.workDate.localeCompare(b.value.workDate)||(a.value.start??0)-(b.value.start??0)||a.id.localeCompare(b.id))
   const rows=entries.flatMap(t=>{
    const allocated=reserved.filter(s=>s.value.sourceId===t.id),written=downs.filter(d=>d.value.sourceId===t.id)
    const ranges=[...allocated,...written].map(s=>({from:s.value.offsetSeconds,to:s.value.offsetSeconds+s.value.durationSeconds})).sort((a,b)=>a.from-b.from)

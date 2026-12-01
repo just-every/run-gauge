@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import type { ClockifyProgress } from './clockify-progress'
 import { clockifyDateFormats, clockifyDestination } from './clockify'
 import type { Value } from './model'
 import type { Actor } from './store'
@@ -42,15 +43,26 @@ export async function clockifySection(env: Bindings, a: Actor, options: Value) {
    `<p class="g-note">Time arrives as historical drafts. Gauge holds it from billing because the CSV leaves invoice status unknown. Imported people get no sign-in or grants.</p>
     <input type="hidden" name="package" value="${e(JSON.stringify(settings))}"><input type="hidden" name="fingerprint" value="${e(preview.fingerprint)}">`, undefined, 'Apply first Clockify batch')
  }
- const jobs = (await env.DB.prepare('SELECT id,namespace,state,checkpoint,total,error FROM ik_jobs WHERE principal_id=? AND destination=? ORDER BY rowid DESC')
-  .bind(a.session.operator.id, clockifyDestination).all<{ id: string; namespace: string; state: string; checkpoint: number; total: number; error: string | null }>()).results
+ const jobs = (await env.DB.prepare(`
+  SELECT j.id,j.namespace,j.state,j.checkpoint,j.total,j.fence,j.error,r.request_key,r.action,r.start_fence
+  FROM ik_jobs j LEFT JOIN g_clockify_requests r ON r.job_id=j.id AND r.principal_id=j.principal_id AND r.result IS NULL
+  WHERE j.principal_id=? AND j.destination=? ORDER BY j.rowid DESC
+ `).bind(a.session.operator.id, clockifyDestination).all<{
+  id: string; namespace: string; state: string; checkpoint: number; total: number; fence: number; error: string | null
+  request_key: string | null; action: ClockifyProgress | null; start_fence: number | null
+ }>()).results
  for (const job of jobs) {
-  const row = { id: job.id, revision: '', value: job }
+  const row = { id: job.id, revision: String(job.fence), value: job }
+  const controls = job.action
+   ? decision(action(job.action), 'Retry pending Clockify batch', { ...row, revision: String(job.start_fence) }, false, 'secondary', '', job.request_key!)
+   : [
+    ['queued', 'applying', 'failed', 'undoing', 'rolling_back'].includes(job.state) ? decision(action('resume'), 'Continue Clockify import', row, false, 'secondary') : '',
+    ['queued', 'applying', 'failed', 'rolling_back'].includes(job.state) ? decision(action('rollback'), 'Roll back partial Clockify import', row, false, 'secondary') : '',
+    ['completed', 'undoing'].includes(job.state) ? decision(action('undo'), 'Undo untouched Clockify import', row, false, 'secondary') : '',
+   ].join('')
   html += `<article class="g-card"><h3>Clockify import · ${e(job.state)}</h3><p>${e(job.namespace)} · ${job.checkpoint} of ${job.total} records</p>
    ${job.error ? `<p role="alert">${e(job.error)}</p>` : ''}<div class="g-row-actions">
-   ${['queued', 'applying', 'failed', 'undoing', 'rolling_back'].includes(job.state) ? decision(action('resume'), 'Continue Clockify import', row, false, 'secondary') : ''}
-   ${['queued', 'applying', 'failed', 'rolling_back'].includes(job.state) ? decision(action('rollback'), 'Roll back partial Clockify import', row, false, 'secondary') : ''}
-   ${['completed', 'undoing'].includes(job.state) ? decision(action('undo'), 'Undo untouched Clockify import', row, false, 'secondary') : ''}
+   ${controls}<a href="/api/gauge/imports/${e(job.id)}?format=clockify-csv">Download original Clockify CSV</a>
    <a href="/api/gauge/imports/${e(job.id)}">Download Clockify original and settings</a></div></article>`
  }
  return html + '</section>'

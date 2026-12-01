@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { issueLink } from '../../extensions/browser-timer/issue.mjs'
-import { need, text } from './model'
+import { decode, need, text, type RecordRow } from './model'
 import { access, all, fence, type Actor } from './store'
 
 export const browserTimerScope = 'timer:start'
@@ -20,6 +20,13 @@ export function permittedIssue(value: unknown, hosts: string[]) {
  const issue = issueLink(value)
  need(issue && hosts.includes(issue.host), 'Open an issue on a site permitted by this browser timer credential', 403)
  return issue.url
+}
+
+export async function browserTimerTask(env: Bindings, projectId: string, taskId: string) {
+ const row = await env.DB.prepare('SELECT id, revision, data FROM g_tasks WHERE engagement_id=? AND id=?')
+  .bind(projectId,taskId).first<RecordRow>()
+ need(row,'Task not found on this project',404)
+ return decode(row)
 }
 
 export async function browserTimerOptions(env: Bindings, a: Actor, issueUrl: unknown, input: Record<string, unknown>) {

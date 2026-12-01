@@ -448,7 +448,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "733afcb966873fc4349df67d3aee3ad7f83f3be15a8cdaecc66a3a83c1568cc6",
+      "sha256": "d3797496336ae3bda10b74ef4261d968ff37d7d49428455f3cb9cf0093f2148a",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -460,7 +460,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b30dc1be2afbf6000a30b0e4eabf3f11c3b2a2475a6d25b75d5e858d282b802a",
+      "sha256": "e62a038862b3fb4f64f134f4731f3ef5397e9f640fc6bac5e3d5f75a1e844740",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -496,7 +496,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "8787e6aa2010e74ea2d08f100a55ce518fd7ab19f906d88e8aadfb31db6bc17a",
+      "sha256": "10ea8908d1a11282b1e4688e2972114c575b9cee5fc8069ea7c6c995d386c2cf",
       "executable": false
     },
     "DEMO.md": {
@@ -1696,7 +1696,7 @@
       "executable": false
     },
     "src/gauge/browser-timer.ts": {
-      "sha256": "3735115ee916a0dad198de24739b75d579bd49504027a523cf6c19b01ff23709",
+      "sha256": "662f8a08a1b5e1debff012ba5426c50a042e54d02111d29e9c0b89662d0ff081",
       "executable": false
     },
     "src/gauge/budget-caps.ts": {
@@ -2420,7 +2420,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "ce74d51ed7d5eecd8828f4d9dde6d6409330d089ba897df50a384d632e4b6378",
+      "sha256": "2587cb0b20fa9ab00f07384a684d35e2587f7a25b9de2136fa62e80f6d1da820",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -4724,11 +4724,11 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "96bc04355aaec2d0af6ee447420e6d33cc5b47e21ec10b659ca9dcb51530c7a6",
       "executable": false
     },
     "tests/gauge-browser-timer.mjs": {
-      "sha256": "916d4440d3d01b41c94673c3b9b73e456eb8621829a5cd3b5786bd02099d8413",
+      "sha256": "b01c5a2b40e4ecd7a4ce1d02461184fea3330c0b36813719f48efb1bff68016c",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -5020,7 +5020,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "cee2c0b6e476e711ae71a5f90c90d0444fb968fad3467ae9c40d4ab099a3990a",
+      "sha256": "379e0978e7a2272d782930f923d1b96328a89650c983298f5ad509ebb9c22c48",
       "executable": false
     },
     "wrangler.jsonc": {

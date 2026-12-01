@@ -6,7 +6,7 @@ import { assertRetainerSourceEditable } from './retainer-source-lock'
 import { enforceTimeReview, timeReviewer, reviewSettings, activeDelegation } from './time-review'
 import { assertTimeUnlocked, observedPolicy } from './time-policy'
 import { type Actor, Transaction, finance, access, get, all } from './store'
-import { browserTimerScope } from './browser-timer'
+import { browserTimerScope, browserTimerTask } from './browser-timer'
 export async function snapshotRates(env: Bindings,tx: Transaction,row: Row) {
  const engagement = await get(env,'engagements',row.value.engagementId); tx.observe('engagements',engagement)
  // Internal approvals freeze declared labor cost without inventing client terms.
@@ -29,7 +29,9 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   const policy=await observedPolicy(env,tx),settings=reviewSettings(policy)
   const person = await get(env,'people',text(input.personId,'Person')); need(finance(a) || a.personId === person.id,'You can only record your own time',403); tx.observe('people',person)
   const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
-  const task = await get(env,'tasks',text(input.taskId,'Task')); need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task)
+  const taskId = text(input.taskId,'Task')
+  const task = browser ? await browserTimerTask(env,e.id,taskId) : await get(env,'tasks',taskId)
+  need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task)
   if(browser)need(!old&&e.revision===input.projectRevision&&task.revision===input.taskRevision,'Project or task changed; reopen the popup',409)
   const phase=await phaseFor(env,tx,e.id,task.value.phaseKey)
   const service=browser?(phase?.service??'Delivery'):input.service

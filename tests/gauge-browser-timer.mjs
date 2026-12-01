@@ -72,11 +72,14 @@ try {
  const person = await h.cmd('save:people',{name:'Timer worker',timezone:'America/New_York'})
  await h.cmd('grant',{operatorId:worker.id,personId:person.id,role:'staff',enabled:true})
  const client = await h.cmd('save:clients',{name:'Timer client'})
+ const otherClient = await h.cmd('save:clients',{name:'Other client'})
+ const otherPerson = await h.cmd('save:people',{name:'Other client’s worker',timezone:'America/Chicago'})
  const projectInput = {clientId:client.id,leadId:person.id,members:[person.id],scope:'Issue delivery',timezone:'America/Chicago'}
  const project = await h.cmd('save:engagements',{...projectInput,name:'Issue roll-out'})
  const outsideProject = await h.cmd('save:engagements',{...projectInput,name:'Outside the credential'})
+ const otherProject = await h.cmd('save:engagements',{...projectInput,clientId:otherClient.id,leadId:otherPerson.id,members:[otherPerson.id],name:'Other client’s project'})
  const task = await h.cmd('save:tasks',{engagementId:project.id,name:'Review fixture issue',remainingSeconds:3600,billable:false})
- const otherTask = await h.cmd('save:tasks',{engagementId:outsideProject.id,name:'Outside task',remainingSeconds:3600})
+ const otherTask = await h.cmd('save:tasks',{engagementId:otherProject.id,name:'Outside task',remainingSeconds:3600})
  const downloadPath = '/api/gauge/browser-timer.zip'
  assert.equal((await h.request(downloadPath)).status,401)
  const download = await h.request(downloadPath,worker.cookie)
@@ -147,7 +150,13 @@ try {
   assert.equal((await request('/options',{issueUrl:url})).status,200)
  }
  assert.equal((await request('/options',{issueUrl,engagementId:outsideProject.id})).status,403)
- assert.equal((await request('/start',{...input,taskId:otherTask.id,taskRevision:otherTask.revision})).status,400)
+ assert.equal((await request('/options',{issueUrl,engagementId:otherProject.id})).status,403)
+ const mismatchedTask = await request('/start',{...input,taskId:otherTask.id,taskRevision:otherTask.revision})
+ const missingTask = await request('/start',{...input,taskId:randomUUID(),taskRevision:otherTask.revision})
+ assert.equal(mismatchedTask.status,404)
+ assert.equal(missingTask.status,404)
+ assert.deepEqual(await mismatchedTask.json(),await missingTask.json())
+ assert.equal((await request('/start',{...input,projectRevision:'stale'})).status,409)
  assert.equal((await request('/start',{...input,taskRevision:'stale'})).status,409)
  for (const [path,method] of [['projects','GET'],['time','GET'],['time','POST']]) {
   const response = await h.request('/api/gauge/v1/'+path,'',{method,headers:{authorization:`Bearer ${credential}`}})

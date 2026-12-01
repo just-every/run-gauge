@@ -2,13 +2,15 @@
 // proposals to decide; and each engagement's approved hours on its estimate.
 import type { Bindings } from '../auth.server'
 import { type Actor, finance } from './store'
-import { escape as e, input as i } from './ui-forms'
-import { hours, money, chip } from './ui-format'
+import { escape as e, input as i, form, select, check } from './ui-forms'
+import { hours, money, chip, nameOf } from './ui-format'
 import { meter } from './ui-meter'
 import { type Report, describeException, unbilledByEngagement } from './ui-describe'
 import { periodCloseSection } from './ui-period-close'
-import type { Value } from './model'
+import type { Row, Value } from './model'
 import { budgetAlertSection } from './ui-budget-phases'
+import { type BudgetRiskMetric, budgetRiskLimits, budgetRiskMetrics, canManageBudgetRisk, liveBudgetRiskApprovals } from './budget-risk-rules'
+import { latestBudget } from './budget-caps'
 import { timeReviewSection } from './ui-time-policy'
 import { proposalSection } from './ui-proposals'
 import { forecastSection } from './ui-forecast'
@@ -30,6 +32,46 @@ export function economicsCard(report: Report, a: Actor, x: Report['economics'][n
  return `<article class="g-card g-econ">${title ? `<header class="g-card-head"><h3><a href="/app/engagements?edit=${e(x.engagementId)}">${e(x.name)}</a></h3>${billable}</header>` : billable}<p class="g-reading-line g-num">${e(label)}</p>${scale}<a class="g-link" href="/app/engagements?edit=${e(x.engagementId)}&amp;calculation=${e(`economics:${x.engagementId}:${finance(a)?'costMinor':'approvedSeconds'}`)}#report-evidence">Calculation and sources</a></article>`
 }
 
+async function budgetRiskSection(env:Bindings,a:Actor,report:Report){
+ if(!canManageBudgetRisk(a))return ''
+ const d=report.data
+ const live=await liveBudgetRiskApprovals(env)
+ const available=d.people.filter(p=>!p.value.privacyErased&&!d.privacyExits.some(x=>x.value.personId===p.id))
+ const metrics=Object.entries(budgetRiskMetrics).map(([id,name])=>({id,revision:'',value:{name}}))
+ const fields=(rule?:Row)=>select('metric','Budget metric',metrics,rule?.value.metric??'hours')
+  +i('threshold','Threshold percent',rule?.value.threshold??75,'number')
+  +select('ownerId','Responsible person',available,rule?.value.ownerId,'Owner')
+  +i('reason','Configuration reason')
+ const projects=d.engagements.filter(project=>!d.budgetRiskRules.some(rule=>rule.value.engagementId===project.id))
+ const create=projects.length?form('budgetRisk:save','Configure a budget-risk rule',select('engagementId','Project',projects)+fields(),undefined,'Save rule'):''
+ const rules=d.budgetRiskRules.map(rule=>{
+  const {engagementId,ownerId,metric,threshold,status,approval}=rule.value
+  const project=d.engagements.find(r=>r.id===engagementId)
+  const budget=latestBudget(d.budgets,engagementId)
+  const limit=budget?budgetRiskLimits(budget)[metric as BudgetRiskMetric]:0
+  const amount=metric==='hours'?hours(limit):money(limit,budget?.value.currency)
+  const assigneeAvailable=!ownerId||available.some(person=>person.id===ownerId)
+  const active=status==='approved'&&approval?.budgetRevision===budget?.revision&&live.get(rule.id)===rule.revision&&assigneeAvailable
+  const opened=d.operationalCases.find(r=>r.value.budgetRisk?.ruleId===rule.id&&r.value.source.revision===budget?.revision)
+  const approvalFields=budget&&limit>0&&assigneeAvailable?form('budgetRisk:approve','Approve this budget-risk rule',
+   `<input type="hidden" name="budgetId" value="${e(budget.id)}"><input type="hidden" name="budgetRevision" value="${e(budget.revision)}">`
+   +check('confirm','Open one assigned case on a future crossing of this approved budget.',false,'approve-budget-risk')
+   +i('reason','Approval reason'),rule,'Approve rule'):''
+  const pause=status==='approved'?form('budgetRisk:pause','Pause this budget-risk rule',i('reason','Pause reason'),rule,'Pause rule'):''
+  return `<section class="g-card"><h3><a href="/app/engagements?edit=${e(engagementId)}">${e(project?.value.name??engagementId)}</a> ${chip(active?'Active':status==='paused'?'Paused':'Needs owner approval')}</h3>
+   <p>${e(budgetRiskMetrics[metric as BudgetRiskMetric])} at ${e(threshold)}% · ${e(ownerId?nameOf(d.people,ownerId):'Owner')}</p>
+   ${budget&&limit>0?`<p>Current approved budget: ${e(amount)}</p>`:'<p>Approve project terms with a positive budget for this metric.</p>'}
+   ${!assigneeAvailable?'<p>Choose an active responsible person before approving.</p>':''}
+   ${opened?`<p><a href="#case-${e(opened.id)}">View the case opened for this budget</a></p>`:''}
+   ${active?'':approvalFields}${pause}
+   <details><summary>Edit rule</summary>${form('budgetRisk:save','Edit the budget-risk rule',fields(rule),rule,'Save changes')}</details>
+   <p><a href="/api/gauge/history/budgetRiskRules/${e(rule.id)}">Rule revisions</a></p></section>`
+ }).join('')
+ return `<section class="g-block" id="budget-risk-rules"><h2>Budget-risk rules</h2>
+  <p class="g-note">An approved rule opens one Review case when recorded usage reaches its threshold. New approved terms require fresh owner approval.</p>
+  ${create}${rules}</section>`
+}
+
 export async function reviewSection(env: Bindings, a: Actor, report: Report,options:Value={}) {
  const d = report.data
  const head = `<div class="g-titlebar"><h1>Week in review</h1><form class="g-period" method="get">${i('from', 'From', report.from, 'date')}${i('to', 'Through', report.to, 'date')}<button class="g-btn g-btn--secondary">Review period</button></form></div>`
@@ -40,5 +82,5 @@ export async function reviewSection(env: Bindings, a: Actor, report: Report,opti
  const rows = [...report.exceptions.filter(x => x.type !== 'unbilled approved work').map(x => describeException(report, x)), ...unbilledByEngagement(report, unbilled)]
  const exceptions = `<section class="g-block"><h2>Decisions and exceptions</h2>${rows.length ? `<ul class="g-card g-exceptions">${rows.map(x => `<li>${chip(x.type)}<a href="${e(x.href)}">${e(x.text.replaceAll(' · ', '\u00a0· '))}</a></li>`).join('')}</ul>` : '<p class="g-empty">No exceptions in the selected period. Missing calendars mean expected time is unknown.</p>'}</section>`
  const economics = `<section class="g-block"><h2>Engagement economics</h2>${report.economics.length ? `<div class="g-econ-grid">${report.economics.map(x => economicsCard(report, a, x)).join('')}</div>` : '<p class="g-empty">Create an engagement and approved terms to begin.</p>'}</section>`
- return head + `<div class="g-review">${await proposalSection(env, a, report)}${exceptions}</div>${periodCloseSection(a,report,options.closePreview)}${budgetAlertSection(report)}${timeReviewSection(report)}${economics}${revenueDashboardSection(report)}${portfolioSection(report)}${forecastSection(report)}${marginSection(report)}${cashSection(report)}${demandSection(report, a.role === 'owner')}<p class="g-footnote">Exceptions come from your approved records. Operational economics are not accounting revenue.</p>`
+ return head + `<div class="g-review">${await proposalSection(env, a, report)}${exceptions}</div>${periodCloseSection(a,report,options.closePreview)}${budgetAlertSection(report)}${await budgetRiskSection(env,a,report)}${timeReviewSection(report)}${economics}${revenueDashboardSection(report)}${portfolioSection(report)}${forecastSection(report)}${marginSection(report)}${cashSection(report)}${demandSection(report, a.role === 'owner')}<p class="g-footnote">Exceptions come from your approved records. Operational economics are not accounting revenue.</p>`
 }

@@ -576,6 +576,12 @@
       "name": "0092_gauge_clockify_requests.sql",
       "sha256": "e0d9ea174a064f72c637c4cf86b4b070b6d984ff4023482b4efafd17d3ef4873",
       "sql": "CREATE TABLE g_clockify_requests (\n  request_key TEXT PRIMARY KEY,\n  principal_id TEXT NOT NULL,\n  job_id TEXT NOT NULL,\n  action TEXT NOT NULL CHECK (action IN ('resume', 'rollback', 'undo')),\n  start_fence INTEGER NOT NULL,\n  end_fence INTEGER NOT NULL,\n  result TEXT CHECK (result IS NULL OR json_valid(result))\n);\n\nCREATE UNIQUE INDEX g_clockify_pending_request\n  ON g_clockify_requests(job_id) WHERE result IS NULL;\n\n-- Store the original outcome in the same transaction as the native batch.\n-- Starting reversal consumes one additional fence for the durable intent.\nCREATE TRIGGER g_clockify_request_receipt AFTER UPDATE OF fence ON ik_jobs\nWHEN NEW.destination='gauge-clockify' AND NEW.fence>OLD.fence\nBEGIN\n  UPDATE g_clockify_requests SET result=json_object(\n    'id', NEW.id, 'fingerprint', NEW.fingerprint, 'destination', NEW.destination,\n    'namespace', NEW.namespace, 'mappingVersion', NEW.mapping_version, 'principalId', NEW.principal_id,\n    'state', NEW.state, 'checkpoint', NEW.checkpoint, 'total', NEW.total, 'fence', NEW.fence, 'error', NEW.error\n  )\n  WHERE job_id=NEW.id AND principal_id=NEW.principal_id AND end_fence=NEW.fence AND result IS NULL;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0093_gauge_budget_risk_rules.sql",
+      "sha256": "820cdbec24f2a17388e71703e2e3015f7a1e68bf248e0ad85041b4e247320497",
+      "sql": "CREATE TABLE g_budgetRiskRules(\n id TEXT PRIMARY KEY,\n revision TEXT NOT NULL,\n data TEXT NOT NULL CHECK(json_valid(data)),\n engagement_id TEXT GENERATED ALWAYS AS (json_extract(data,'$.engagementId')) STORED NOT NULL UNIQUE REFERENCES g_engagements(id)\n);\nCREATE TABLE g_budget_risk_authority(\n rule_id TEXT PRIMARY KEY REFERENCES g_budgetRiskRules(id),\n revision TEXT NOT NULL,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id),\n operator_version INTEGER NOT NULL\n);\nCREATE UNIQUE INDEX g_budget_risk_case_once ON g_operationalCases(\n json_extract(data,'$.budgetRisk.ruleId'), json_extract(data,'$.source.revision')\n) WHERE json_extract(data,'$.budgetRisk.ruleId') IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

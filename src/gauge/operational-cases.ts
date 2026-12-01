@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { type Actor, Transaction, all, get, fence } from './store'
-import { type Kind, type Value, type Row, need, text, instant, workDate } from './model'
+import { type Kind, type Value, type Row, Fault, need, text, instant, workDate } from './model'
 import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
 import { reports } from './reports'
 import { latestCommercial } from './commercial-proposals'
@@ -15,9 +15,18 @@ async function source(env:Bindings,ref:unknown,tx?:Transaction){
 }
 // The native owner is the default responsible person (null). Reassignment names an
 // existing active member and grants that person no case access (ct, 22 Oct).
-async function responsible(env:Bindings,tx:Transaction,id:unknown){
+export async function caseAssignee(env:Bindings,tx:Transaction,id:unknown,{allowUnavailable=false}={}){
  if(id===undefined||id===null||id==='')return null
- const row=await get(env,'people',text(id,'Responsible person'));need(!(await all(env,'privacyExits')).some(r=>r.value.personId===row.id),'An exited worker cannot own a case',409);tx.observe('people',row);tx.guard("NOT EXISTS(SELECT 1 FROM g_privacyExits WHERE json_extract(data,'$.personId')=?)",row.id);return row.id
+ try{
+  const row=await get(env,'people',text(id,'Responsible person'))
+  const active="NOT EXISTS(SELECT 1 FROM g_privacyExits WHERE json_extract(data,'$.personId')=?)"
+  need(await env.DB.prepare(`SELECT 1 WHERE ${active}`).bind(row.id).first(),'An exited worker cannot own a case',409)
+  tx.observe('people',row);tx.guard(active,row.id)
+  return row.id
+ }catch(error){
+  if(allowUnavailable&&error instanceof Fault&&[404,409,410].includes(error.status))return null
+  throw error
+ }
 }
 async function context(env:Bindings,row:Value){
  const current=await get(env,row.source.kind,row.source.id)
@@ -45,7 +54,20 @@ export async function caseForecast(env:Bindings,a:Actor,value:Value,tx?:Transact
  return {projection,economicHash,fingerprint,engagementId:ctx.engagementId,opportunityId:ctx.opportunityId,changed:economicHash!==value.baseline?.economicHash}
 }
 async function event(tx:Transaction,row:Row,type:string,reason:string,details:Value={}){return tx.record('caseEvents',{caseId:row.id,type,reason,...details,by:tx.actor.session.operator.id,at:Date.now()},undefined,undefined,'case:'+type)}
-export async function caseClosePreview(env:Bindings,a:Actor,input:Value){owner(a);const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409);return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}}
+export async function openBudgetRiskCase(tx:Transaction,rule:Row,engagement:Row,budget:Row,crossing:Value){
+ const {metric,threshold,ownerId,approval}=rule.value,now=Date.now()
+ const row=await tx.record('operationalCases',{
+  type:'scope-risk',title:`Budget risk: ${engagement.value.name}`,ownerId,
+  source:{kind:'budgets',id:budget.id,revision:budget.revision},
+  budgetRisk:{ruleId:rule.id,ruleRevision:rule.revision,engagementId:engagement.id,metric,threshold,
+   currency:budget.value.currency,...crossing},
+  nextAction:'Review the budget crossing and decide whether the project needs a change.',
+  dueAt:now+86400000,asOf:workDate(now,tx.actor.timezone),status:'open',replyState:'awaiting',
+  openedAt:now,openedBy:approval.by,
+ },undefined,undefined,'budgetRisk:open-case')
+ await event(tx,row,'opened','Project crossed the owner-approved budget threshold',{authorizedBy:approval.by})
+}
+export async function caseClosePreview(env:Bindings,a:Actor,input:Value){owner(a);const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409);need(!row.value.budgetRisk,'Verified client closure is unavailable for budget-risk cases',409);return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}}
 
 async function recoveryProof(env:Bindings,a:Actor,row:Row,input:Value,tx?:Transaction) {
  const ctx=await context(env,row.value)
@@ -80,17 +102,17 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
  owner(a);const reason=text(input.reason,'Case decision reason')
  if(action==='case:open'){
   need(['scope-risk','blocked-input','staffing-gap','billing-exception','client-decision'].includes(input.type),'Choose an operational case type')
-  const src=await source(env,input.sourceRef,tx),v:Value={type:input.type,title:text(input.title,'Case title',200),source:{kind:src.kind,id:src.row.id,revision:src.row.revision},ownerId:await responsible(env,tx,input.ownerId),nextAction:text(input.nextAction,'Next action'),dueAt:instant(input.dueAt),asOf:workDate(Date.now(),a.timezone),status:'open',replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}
+  const src=await source(env,input.sourceRef,tx),v:Value={type:input.type,title:text(input.title,'Case title',200),source:{kind:src.kind,id:src.row.id,revision:src.row.revision},ownerId:await caseAssignee(env,tx,input.ownerId),nextAction:text(input.nextAction,'Next action'),dueAt:instant(input.dueAt),asOf:workDate(Date.now(),a.timezone),status:'open',replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}
   const baseline=await caseForecast(env,a,v,tx);v.baseline={economicHash:baseline.economicHash,projection:baseline.projection,fingerprint:baseline.fingerprint}
   const row=await tx.record('operationalCases',v,undefined,undefined,action);await event(tx,row,'opened',reason);return row
  }
  const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision,'Case changed; reload',409);need(row.value.status!=='closed','A verified closed case is immutable; open a new case',409);tx.observe('operationalCases',row)
  const v={...row.value}
- if(!['case:reassign','case:escalate'].includes(action))await responsible(env,tx,v.ownerId)
+ if(!['case:reassign','case:escalate'].includes(action))await caseAssignee(env,tx,v.ownerId)
  if(action==='case:edit'){v.nextAction=text(input.nextAction,'Next action');v.dueAt=instant(input.dueAt);await event(tx,row,'edited',reason)}
  else if(action==='case:snooze'){v.snoozeUntil=instant(input.until);need(v.snoozeUntil>Date.now(),'Snooze must end in the future');v.status='snoozed';await event(tx,row,'snoozed',reason,{until:v.snoozeUntil})}
  else if(action==='case:reassign'||action==='case:escalate'){
-  const previousOwnerId=v.ownerId;v.ownerId=await responsible(env,tx,input.ownerId);v.nextAction=text(input.nextAction,'Next action');v.dueAt=instant(input.dueAt);v.snoozeUntil=null;v.status=action==='case:escalate'?'escalated':'open';await event(tx,row,action.slice(5),reason,{previousOwnerId,ownerId:v.ownerId,nextAction:v.nextAction,dueAt:v.dueAt})
+  const previousOwnerId=v.ownerId;v.ownerId=await caseAssignee(env,tx,input.ownerId);v.nextAction=text(input.nextAction,'Next action');v.dueAt=instant(input.dueAt);v.snoozeUntil=null;v.status=action==='case:escalate'?'escalated':'open';await event(tx,row,action.slice(5),reason,{previousOwnerId,ownerId:v.ownerId,nextAction:v.nextAction,dueAt:v.dueAt})
  }
  else if(action==='case:reply'){
   need(['ambiguous','answered','unverified'].includes(input.replyState),'Choose ambiguous, answered or unverified; a recorded reply is not verified acceptance')
@@ -123,6 +145,7 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
   await event(tx,row,'closed',reason,{completion:v.completion})
  }
  else if(action==='case:close'){
+  need(!v.budgetRisk,'Verified client closure is unavailable for budget-risk cases',409)
   need(input.confirm==='close-verified-case','Confirm verified closure')
   const accepted=await get(env,'commercialEvents',text(input.acceptanceId,'Verified client acceptance'));tx.observe('commercialEvents',accepted)
   need(accepted.value.type==='accepted'&&accepted.value.at>=v.openedAt,'A current client acceptance after case opening is required',409)

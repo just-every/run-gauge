@@ -274,6 +274,17 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const officeField=(await state()).data.customFields.find(f=>f.value.sourceId==='office')
  const savedFieldReportInitial=await cmd('saved:save',{name:'Portable office utilization',dataset:'utilization',group:officeField.id,columns:['billableSeconds','availableSeconds','utilizationPercent'],from:'2026-10-01',to:'2026-10-31'})
  const savedFieldReport=await cmd('saved:save',{...savedFieldReportInitial,name:'Portable revised utilization',dataset:'utilization',group:officeField.id,columns:['billableSeconds','utilizationPercent'],from:'2026-10-01',to:'2026-10-31'})
+ const riskProject=await cmd('save:engagements',{name:'Portable budget risk',clientId:engagement.value.clientId,leadId:person.id,members:[person.id],scope:'Restore rule history without execution authority',timezone:zone})
+ const riskTask=await cmd('save:tasks',{engagementId:riskProject.id,name:'Portable budget-risk work',remainingSeconds:0})
+ const riskTerms={engagementId:riskProject.id,mode:'hourly',amountMinor:100000,effortSeconds:3600,roundingSeconds:60,reason:'Portable approved terms'}
+ const riskBudget=await cmd('budget:approve',await cmd('save:budgets',riskTerms))
+ const riskRule=await cmd('budgetRisk:save',{engagementId:riskProject.id,metric:'hours',threshold:75,ownerId:person.id,reason:'Watch portable project effort'})
+ const approveRisk=(rule,budget)=>({id:rule.id,revision:rule.revision,budgetId:budget.id,budgetRevision:budget.revision,confirm:'approve-budget-risk',reason:'Approve one case under exact portable terms'})
+ const liveRiskRule=await cmd('budgetRisk:approve',approveRisk(riskRule,riskBudget))
+ const riskTime=async(inst,day)=>inst.cmd('time:submit',await inst.cmd('time:save',{engagementId:riskProject.id,taskId:riskTask.id,personId:person.id,timezone:zone,service:'Design',notes:'Portable budget risk usage',billable:false,start:`2026-09-${day}T01:00:00+00:00`,end:`2026-09-${day}T02:00:00+00:00`}))
+ await riskTime(h,'01')
+ const followupBudget=await cmd('budget:approve',await cmd('save:budgets',{...riskTerms,effortSeconds:7200,reason:'Portable second budget revision'}))
+ const portableRule=await cmd('budgetRisk:approve',approveRisk(liveRiskRule,followupBudget))
  const privateField=await cmd('field:define',{scope:'engagements',name:'Portable contract value',type:'currency',currency:'AUD',visibility:'finance-only',required:true,reason:'Portable required finance definition; legacy records remain intact'})
  const fieldEngagement=(await state()).data.engagements.find(e=>e.id===engagement.id)
  await cmd('field:values',{scope:'engagements',...fieldEngagement,customFields:{[privateField.id]:123456}})
@@ -425,6 +436,8 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.equal(restoredRecovery.value.status,'closed')
    assert.deepEqual(restoredRecovery.value.completion.targets,recoveryProof.checks)
    await restored.cmd('case:preview-recovery',{...recoveryInput,revision:restoredRecovery.revision},restored.owner,409)
+   assert(restoredEstimates.data.operationalCases.some(r=>r.value.budgetRisk?.ruleId===portableRule.id&&r.value.source.revision===riskBudget.revision))
+   assert.deepEqual(restoredEstimates.data.budgetRiskRules,before.data.budgetRiskRules,'Rule configuration and exact previous approval round-trip')
    assert.deepEqual(stable(restoredEstimates),stable(before),'fresh native login sees the same current records, money and capacity')
    const restoredBytes=await readAll(restored,downloads)
    assert.deepEqual(restoredBytes,bytes,'packet artifacts, receipts and retained source originals round-trip byte for byte')
@@ -477,6 +490,16 @@ export async function prepareCurrentPortability(h,{importJob}) {
    await restored.cmd('commercial:reconnect',{...releasedSigned,reason:'Owner restores access to retained signed evidence without provider authority'})
    const restoredSigned=await restored.request('/app/client-proposals/'+signedProposal.id+'/evidence/signed',freshClient);assert.equal(restoredSigned.status,200);assert.deepEqual(Buffer.from(await restoredSigned.arrayBuffer()),signatureOriginal)
    assert.equal(restored.mails.length,mailCount,'Restoring signed evidence access never submits another message')
+   const priorCases=(await restored.state()).data.operationalCases
+   const restoredCrossing=await riskTime(restored,'02')
+   assert.deepEqual((await restored.state()).data.operationalCases,priorCases,'Restoring rule evidence cannot open a case on a crossing without fresh approval')
+   const returnedCrossing=await restored.cmd('time:return',{...restoredCrossing,reason:'Reviewed restored time evidence'})
+   const renewedRule=await restored.cmd('budgetRisk:approve',approveRisk(portableRule,followupBudget))
+   await restored.cmd('time:submit',returnedCrossing)
+   const reopenedCases=(await restored.state()).data.operationalCases
+   assert.equal(reopenedCases.length,priorCases.length+1)
+   assert(reopenedCases.some(row=>row.value.budgetRisk?.ruleRevision===renewedRule.revision&&row.value.source.revision===followupBudget.revision),
+    'Fresh installation approval authorizes only a later crossing on the restored budget')
 
    if(process.env.GAUGE_BASE_SHOTS){
     const {chromium}=await import('@playwright/test')

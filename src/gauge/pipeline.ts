@@ -16,7 +16,12 @@ export async function opportunityCommand(env: Bindings, a: Actor, tx: Transactio
  const owner = await get(env, 'people', text(input.ownerId, 'Opportunity owner'))
  need(finance(a) || owner.id === a.personId, 'Leads manage their own opportunities', 403)
  const client = await activeClient(env, input.clientId)
+ need(input.clientRevision === undefined || input.clientRevision === client.revision, 'Client changed; reload before saving the opportunity', 409)
  tx.observe('people', owner); tx.observe('clients', client)
+ const clientCurrency = client.value.billingCurrency ?? a.currency
+ const currency = previous?.value.currency ?? clientCurrency
+ need(input.currency === undefined || input.currency === currency, 'Currency differs; no implicit FX')
+ need(!previous || previous.value.clientId === client.id || currency === clientCurrency, 'Choose a client with the same billing currency or create a new opportunity')
  need(['discovery', 'qualified', 'proposal', 'won', 'lost'].includes(input.stage), 'Choose an opportunity stage')
  const from = date(input.from), to = date(input.to)
  need(to >= from, 'Proposed end is before start')
@@ -28,11 +33,9 @@ export async function opportunityCommand(env: Bindings, a: Actor, tx: Transactio
   need(input.stage === 'won', 'Only won work links to signed delivery')
   const engagement = await access(env, a, text(engagementId, 'Engagement'), true)
   need(engagement.value.clientId === client.id, 'Opportunity and engagement must have the same client')
-  need(engagement.value.currency === a.currency, 'Currency differs; no implicit FX')
+  need(engagement.value.currency === currency, 'Currency differs; no implicit FX')
   tx.observe('engagements', engagement)
  }
- const currency = previous?.value.currency ?? a.currency
- need(input.currency === undefined || input.currency === currency, 'Currency differs; no implicit FX')
  return tx.record('opportunities', {
   name: text(input.name, 'Opportunity', 200), clientId: client.id, ownerId: owner.id,
   stage: input.stage, probability, from, to, services: text(input.services, 'Services'),

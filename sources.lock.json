@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90e78db467d3747767273999c3771f0ec08276f80854792b4a3fd83863f3d002",
+      "sha256": "aeacd344029b39c9af9bc11de65798c3295365dc9fab08ee59c9ac3b14a8975b",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -1766,7 +1766,7 @@
       "executable": false
     },
     "src/gauge/estimates.ts": {
-      "sha256": "49795c4c688214d35f7094579f98873a020a429d77fe6ddd8e5bfde0804a4f1b",
+      "sha256": "2484a0fcc7b1bc3405a42ee6127384eb1fe2e845a0ae42bdd24cf326ffba1fe2",
       "executable": false
     },
     "src/gauge/expenses.ts": {
@@ -1810,7 +1810,7 @@
       "executable": false
     },
     "src/gauge/form-input.ts": {
-      "sha256": "1066568c0d7f01e432b85e10133d81917690d4d396e1d7ba171da8855c151948",
+      "sha256": "1388b3d55ea298753a9ecca2fe138d2e26d9be07bf62f10ed65fb0ad72c2382c",
       "executable": false
     },
     "src/gauge/fx-rates.ts": {
@@ -1982,7 +1982,7 @@
       "executable": false
     },
     "src/gauge/pipeline.ts": {
-      "sha256": "cca2e3dd95f270d377d7aa5ff0ca11ef5cee91f624bbbc93385f78e7b0b56c4d",
+      "sha256": "44c906b92be0e15b042b3e65147c70347540ae16a85920db53d4f69c8fdfbdf3",
       "executable": false
     },
     "src/gauge/portfolio-labor.ts": {
@@ -2278,7 +2278,7 @@
       "executable": false
     },
     "src/gauge/sales-conversion.ts": {
-      "sha256": "9cfc68a7e2f7f6269a6faae3091d2373a4ce2c62c72a8a773e87368bb2be2d36",
+      "sha256": "3f571f2e0f668fbb96d8f14850514077d474e37f8333adda271331b1ffcfda37",
       "executable": false
     },
     "src/gauge/saved-report-export.ts": {
@@ -2474,7 +2474,7 @@
       "executable": false
     },
     "src/gauge/ui-engagements.ts": {
-      "sha256": "7aeaa9aec87a3e4e96637714dab8e886fd900262d451519fa499a9c084410bc5",
+      "sha256": "ca26751bfc413a6c472739065c219d7e0be33b430573fbc6939d96b9dcc27eaf",
       "executable": false
     },
     "src/gauge/ui-estimate-attestation.ts": {
@@ -2482,7 +2482,7 @@
       "executable": false
     },
     "src/gauge/ui-estimates.ts": {
-      "sha256": "f731afc7dfeeb268ddc0da70c23714fd92476f87101cf1bd4a894316f3bdc58b",
+      "sha256": "e6f4b457ea5b18343b29ae7e882be9d440beddba418ce934a338baa7b8bd0da4",
       "executable": false
     },
     "src/gauge/ui-fixed-charges.ts": {
@@ -2574,7 +2574,7 @@
       "executable": false
     },
     "src/gauge/ui-pipeline.ts": {
-      "sha256": "e051a60869574dd85b1b79017dfaa547a95eaf6961d205d0c57b4a471c249d87",
+      "sha256": "bc17219d006361a943a6bb5248cd3cf72ec13fce16fffe885d4332cc5e50d9a8",
       "executable": false
     },
     "src/gauge/ui-portfolio-labor.ts": {
@@ -4710,7 +4710,7 @@
       "executable": false
     },
     "tests/gauge-commercial-proposals.mjs": {
-      "sha256": "0fe7d69e7067a7c7f77d9b4ab4a663bd34a2f2258bbb038a06e65c4ed6563cea",
+      "sha256": "fe6156c05f9b5506f2e69bb0b5720599759fdc4f58c8c4e6c84a5be7d050691f",
       "executable": false
     },
     "tests/gauge-currency.mjs": {
@@ -4794,7 +4794,7 @@
       "executable": false
     },
     "tests/gauge-pipeline.mjs": {
-      "sha256": "4ac1a19dbc688d0727c95f3444efc5bd458a146fed8b0f8914b3c507dba6aa56",
+      "sha256": "752b8b3383369c3fa135221588e900a4c98bd442d19c8d570aa60d568d6b9a79",
       "executable": false
     },
     "tests/gauge-portability.mjs": {

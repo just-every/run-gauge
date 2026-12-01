@@ -20,8 +20,10 @@ function feasibility(data:Record<string,Row[]>,phases:Value[],lines:Value[]){
   return {lineKey:l.key,personId:l.personId,requestedSeconds:l.effortSeconds,deadline:phase.to,feasibleEnd:remaining?null:end,unplacedSeconds:remaining,complete:!remaining&&!unknown,late:!!end&&end>phase.to,reason:remaining?'Capacity is insufficient or unknown':end!>phase.to?'Work finishes after the proposed phase end':'Within proposed dates'}
  })
 }
-async function priced(env:Bindings,a:Actor,tx:Transaction,input:Value,opportunity:Row,old?:Row){
- const data=await inputs(env,tx),currency=opportunity.value.currency;need(currency===a.currency&&(!input.currency||input.currency===currency),'Estimate currency differs; no implicit FX')
+async function priced(env:Bindings,a:Actor,tx:Transaction,input:Value,opportunity:Row){
+ const currency=opportunity.value.currency
+ need(input.currency===undefined||input.currency===currency,'Estimate currency differs; no implicit FX')
+ const data=await inputs(env,tx)
  need(Array.isArray(input.phases)&&input.phases.length>0&&input.phases.length<=30,'Use one to 30 estimate phases');const phases=input.phases.map((p:Value)=>{const from=date(p.from),to=date(p.to);need(to>=from&&Date.parse(to)-Date.parse(from)<=180*86400000,'Estimate phases span at most 180 days');need(['fixed','hourly'].includes(p.mode),'Choose hourly or fixed per phase');return {key:text(p.key,'Phase key',100),name:text(p.name,'Phase name',200),service:text(p.service,'Service',200),mode:p.mode,from,to}})
  need(new Set(phases.map((p:Value)=>p.key)).size===phases.length,'Phase keys must be unique');need(Date.parse(phases.map((p:Value)=>p.to).sort().at(-1))-Date.parse(phases.map((p:Value)=>p.from).sort()[0])<=180*86400000,'The whole estimate spans at most 180 days')
  const contingencyBasisPoints=integer(input.contingencyBasisPoints??0,'Contingency basis points',0,10000),discountBasisPoints=integer(input.discountBasisPoints??0,'Discount basis points',0,10000)
@@ -49,7 +51,7 @@ export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action
   const rows=(await all(env,'estimates')).filter(r=>r.value.opportunityId===opportunity.id).sort((a,b)=>a.value.number-b.value.number),previous=input.previousId?rows.find(r=>r.id===input.previousId):undefined;need(!input.previousId||previous,'Earlier estimate unavailable',404)
   if(rows.length)need(previous&&previous.id===rows.at(-1)!.id,'Revise the latest estimate version',409);if(previous)tx.observe('estimates',previous)
   tx.guard("(SELECT COUNT(*) FROM g_estimates WHERE json_extract(data,'$.opportunityId')=?)=?",opportunity.id,rows.length)
-  const id=uuid(),value=await priced(env,a,tx,input,opportunity,previous)
+  const id=uuid(),value=await priced(env,a,tx,input,opportunity)
   return tx.record('estimates',{...value,acceptanceNotice,opportunityId:opportunity.id,opportunityRevision:opportunity.revision,clientId:opportunity.value.clientId,leadId:opportunity.value.ownerId,name:text(input.name,'Estimate name'),rootId:previous?.value.rootId??id,previousId:previous?.id??null,number:(previous?.value.number??0)+1,reason:text(input.reason,'Version reason'),preparedBy:a.session.operator.id,preparedAt:Date.now()},undefined,id,action)
  }
  const row=await get(env,'estimates',text(input.id,'Estimate'));need(row.revision===input.revision,'Estimate revision changed',409);tx.observe('estimates',row)

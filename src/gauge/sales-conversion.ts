@@ -16,7 +16,6 @@ export async function conversionCommand(env: Bindings, a: Actor, tx: Transaction
  if (o.engagementId) return get(env, 'engagements', o.engagementId)
  need(opportunity.revision === input.revision, 'Opportunity changed; reload before converting', 409)
  need(o.stage === 'won', 'Only won work converts to an engagement', 409)
- need(o.currency === a.currency, 'Currency differs; no implicit FX')
  const client = await get(env, 'clients', o.clientId), lead = await get(env, 'people', o.ownerId)
  tx.observe('clients', client); tx.observe('people', lead)
  const engagement = await tx.record('engagements', { type: 'client', clientId: client.id, leadId: lead.id, name: o.name, scope: `Won opportunity ${o.name}: ${o.services}`, currency: o.currency, timezone: a.timezone, members: [], opportunityId: opportunity.id }, undefined, undefined, action)

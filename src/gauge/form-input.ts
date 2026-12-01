@@ -59,6 +59,11 @@ export function formInput(form: FormData): Value {
  if(['time:save','timer:start'].includes(String(input.action)))input.billable=form.has('billable')
  if(input.action==='expense:save'){input.clientBillable=form.has('clientBillable');input.reimbursable=form.has('reimbursable')}
  if(input.action==='save:clients')input.poRequired=form.has('poRequired')
+ if(input.action==='save:opportunities'){
+  const [clientId,clientRevision]=String(input.clientId??'').split('@')
+  need(clientId&&clientRevision,'Choose a client')
+  Object.assign(input,{clientId,clientRevision})
+ }
  if(form.has('retainerInput'))Object.assign(input,JSON.parse(String(form.get('retainerInput'))))
  if(form.has('deliveryInput'))Object.assign(input,JSON.parse(String(form.get('deliveryInput'))))
  if(input.action==='delivery:preview'&&input.operation==='baseline') {

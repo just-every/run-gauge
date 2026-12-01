@@ -33,7 +33,7 @@ try {
  const create = async (name, probability, value, demand) => {
   const form = page.locator('form').filter({ has: page.locator('input[name=action][value="save:opportunities"]') })
   await form.getByLabel('Opportunity name', { exact: true }).fill(name)
-  await form.locator('[name=clientId]').selectOption(client.id)
+  await form.getByLabel('Client', { exact: true }).selectOption({ label: 'Cascade Cider (USD)' })
   await form.locator('[name=ownerId]').selectOption(person.id)
   await form.locator('[name=stage]').selectOption('qualified')
   await form.locator('[name=probability]').fill(String(probability))
@@ -139,6 +139,22 @@ try {
  assert(backlog.sources.some(x => x.kind === 'invoices' && x.id === invoice.id) && backlog.sources.some(x => x.kind === 'budgets'))
  await cmd('grant', { operatorId: lead.id, personId: person.id, role: 'lead', enabled: false })
  assert.equal((await request(`/api/gauge/history/opportunities/${first.id}`, lead.cookie)).status, 403)
+ const cadClient = await cmd('save:clients', { name: 'Vancouver Works', billingCurrency: 'CAD' })
+ const cadDeal = { ...deal, clientId: cadClient.id, name: 'Vancouver launch', stage: 'won', probability: 100 }
+ const delivery = { clientId: cadClient.id, leadId: person.id, members: [], scope: 'Agreed campaign', timezone: 'America/New_York' }
+ const usdEngagement = await cmd('save:engagements', { ...delivery, name: 'USD exception', currency: 'USD' })
+ await cmd('save:opportunities', { ...cadDeal, engagementId: usdEngagement.id }, owner, 400)
+ const cadEngagement = await cmd('save:engagements', { ...delivery, name: 'CAD campaign' })
+ const cadLinked = await cmd('save:opportunities', { ...cadDeal, name: 'Linked CAD campaign', engagementId: cadEngagement.id })
+ assert.equal((await state()).data.opportunities.find(r => r.id === cadLinked.id).value.currency, 'CAD')
+ const cadOpportunity = await cmd('save:opportunities', cadDeal)
+ await cmd('save:clients', { ...cadClient, name: 'Vancouver Works', billingCurrency: 'USD' })
+ const cadEdited = await cmd('save:opportunities', { ...cadDeal, ...cadOpportunity, currency: 'CAD' })
+ const cadConverted = await cmd('opportunity:convert', cadEdited)
+ const cadData = (await state()).data
+ const cadBudget = cadData.budgets.find(b => b.value.engagementId === cadConverted.id)
+ assert.deepEqual([cadData.engagements.find(r => r.id === cadConverted.id).value.currency, cadBudget.value.currency, cadBudget.value.amountMinor], ['CAD', 'CAD', cadDeal.amountMinor])
+ await cmd('save:opportunities', { ...cadDeal, name: 'CAD link', engagementId: cadConverted.id }, owner, 400)
  await commercialProposalJourney(h,browser)
  await estimateJourney(h)
  await h.close();await providerCustodyJourney(browser);await connectorHealthJourney(browser);await commercialRestartJourney(browser)

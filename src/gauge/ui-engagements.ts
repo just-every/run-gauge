@@ -7,7 +7,7 @@ import { estimateSection } from './ui-estimates'
 import { acceptanceSummary } from './ui-estimate-attestation'
 import { fieldInputs } from './ui-custom-fields'
 import { type Actor, finance } from './store'
-import type { Kind, Row, Value } from './model'
+import { type Kind, type Row, type Value, sum } from './model'
 import { escape as e, input as i, amount, duration, area, select as s, choices as c, check, checks, form, decision, table, open } from './ui-forms'
 import { hours, money, day, chip, nameOf, yesNo } from './ui-format'
 import { meter } from './ui-meter'
@@ -24,7 +24,15 @@ import { resourceProfileFields } from './ui-resource-profiles'
 import { milestoneDeliverySection } from './ui-milestone-delivery'
 import { activeClients, clientForm, clientMergeForm, clientSearchSection, clientsTable } from './ui-clients'
 
-const termsLine = (b: Row) => `${b.value.mode === 'fixed' ? 'Fixed fee' : 'Hourly'} · ${hours(b.value.effortSeconds)}${b.value.amountMinor === undefined ? '' : ` · ${money(b.value.amountMinor, b.value.currency)}`}`
+function termsLine(b: Row) {
+ const v = b.value
+ const basis = `${v.mode === 'fixed' ? 'Fixed fee' : 'Hourly'} · ${hours(v.effortSeconds)}`
+ if (v.amountMinor === undefined) return basis
+ const fee = money(v.amountMinor, v.currency)
+ if (!v.estimateId || !v.expenseBudgetMinor) return `${basis} · ${fee}`
+ const total = sum([v.amountMinor, v.expenseBudgetMinor])
+ return `${basis} · ${fee} · expense allowance ${money(v.expenseBudgetMinor, v.currency)} · total ${money(total, v.currency)} ${v.currency}`
+}
 
 export function engagementsSection(a: Actor, report: Report, options: Value, today: string) {
  const d = report.data, edit = (kind: Kind) => d[kind].find(r => r.id === options.edit), v = (kind: Kind) => edit(kind)?.value ?? {}

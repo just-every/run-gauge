@@ -7,7 +7,7 @@ import { learningPreview, learningCommand } from './learning'
 import { analystCapture } from './analyst-snapshots'
 import { changeReviewCommand } from './scope-review'
 import { intakeCommand } from './intake'
-import { statusReportCommand, mayPublishStatus } from './client-status-reports'
+import { statusReportCommand, mayPublishStatus, assertMayReplyToStatus } from './client-status-reports'
 import { clientPortalCommand } from './client-portal'
 import { stripeCommand } from './stripe'
 import { milestoneReviewCommand } from './milestone-review'
@@ -86,6 +86,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  need(a.role!=='accountant','Accountants have read-only access',403)
  // An agent grant prepares and withdraws proposals; every other effect needs a person.
  need(a.role!=='agent'||['proposal:prepare','proposal:withdraw'].includes(action),'Agents prepare proposals; a person approves them',403)
+ if(action==='client:reply-status')assertMayReplyToStatus(a)
  if(action==='client:publish-status'){
   need(!a.clientPortal&&a.session.kind==='native'&&(finance(a)||a.role==='lead'),'Native project lead or finance required',403)
   need(mayPublishStatus(a,await get(env,'engagements',text(input.engagementId,'Project'))),'This engagement is not assigned to you',403)

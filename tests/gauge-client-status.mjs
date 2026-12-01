@@ -29,8 +29,8 @@ try {
   engagementId:project.id,mode:'hourly',amountMinor:500000,effortSeconds:14400,roundingSeconds:60,reason:'Signed design budget',
  }))
  await cmd('save:rates',{personId:workerPerson.id,service:'Design',effective:'2026-01-01',costMinor:764321,billMinor:15000})
- const terms = {name:'Design retainer',frequency:'monthly',unit:'value',allowance:90000,services:['Design'],consumes:'billable',
-  proration:'calendar',start:'2026-10-01',end:null,renewal:'automatic',noticeDays:0,
+ const terms = {name:'Design retainer',frequency:'monthly',unit:'value',allowance:93000,services:['Design'],consumes:'billable',
+  proration:'calendar',start:'2026-10-02',end:null,renewal:'automatic',noticeDays:0,
   rules:{carryCap:0,carryPeriods:0,deficit:false,overage:'bill',overageRate:12500}}
  const preview = await cmd('retainer:preview',{engagementId:project.id,operation:'terms',terms,from:'2026-10-01',to:'2026-10-31'})
  await cmd('retainer:approve',{...preview.input,fingerprint:preview.fingerprint,reason:'Approved design allowance'})
@@ -105,6 +105,10 @@ try {
  assert.deepEqual(firstDoc.balances,[])
  await cmd('client:publish-status',{...scope(project),...content},lead.cookie,409)
 
+ await context.clearCookies()
+ await page.goto(h.origin+detailPath(first.id,portalPath))
+ assert.equal(new URL(page.url()).pathname,'/signin')
+ await expect(page.locator('input[name=returnTo]').first()).toHaveValue(detailPath(first.id,portalPath))
  await login(sponsor.cookie)
  await page.setViewportSize({width:390,height:900})
  await page.goto(h.origin+portalPath)
@@ -195,6 +199,8 @@ try {
  await expect(page.getByText(question,{exact:true})).toBeVisible()
  await expect(page.getByText(content.remaining,{exact:true})).toBeVisible()
  assert.doesNotMatch(await page.locator('main').innerText(),/Private source notes|Private staff name|7,643\.21/)
+ const beforeRetainer = await cmd('client:publish-status',{...scope(project),...content,reportDate:'2026-10-01'},lead.cookie)
+ assert.deepEqual((await read(detailPath(beforeRetainer.id))).balances,[],'A prorated period does not cover dates before the agreement starts')
  grant = await share('no','no')
  await page.reload()
  await expect(page.getByRole('heading',{name:'Budget burn at publication'})).toHaveCount(0)
@@ -218,6 +224,21 @@ try {
  await cmd('client:revoke-project',{...grant,reason:'End sponsor access'})
  assert.equal((await request(firstApi,sponsor.cookie)).status,403)
  assert.equal((await post(firstApi,ack,sponsor.cookie)).status,403,'Revoked access refuses even an exact replay')
+ await cmd('grant',{operatorId:sponsor.id,personId:(await person('New finance person')).id,role:'finance',enabled:true})
+ const replay = await post('/api/gauge/command',{
+  ...ack,action:'client:reply-status',milestoneId:null,message:null,engagementId:project.id,id:first.id,
+ },sponsor.cookie)
+ assert.equal(replay.status,403,'A later native grant cannot replay a client response through the staff command endpoint')
+
+ // Reassignment stops the original invitation and scopes publications to their original client.
+ const otherProject = (await h.state()).data.engagements.find(row=>row.id===other.id)
+ const reassigned = await cmd('save:engagements',{...otherProject.value,id:other.id,revision:otherProject.revision,clientId:client.id})
+ assert.equal((await request(detailPath(separate.id,otherPath),otherClient.cookie)).status,403)
+ await invite(other,'weekly-collaborator','collaborator')
+ assert.deepEqual((await read(otherPath,collaborator.cookie)).statusReports,[])
+ assert.equal((await request(detailPath(separate.id,otherPath),collaborator.cookie)).status,404)
+ const newClientReport = await cmd('client:publish-status',{...scope(reassigned),...content},owner)
+ assert.equal((await read(detailPath(newClientReport.id,otherPath),collaborator.cookie)).version,1)
  console.log('PASS CLIENT-002 weekly client status reports: native publication and revision, client milestone question and API replies, immutable versions and scoped finance sharing')
 } finally {
  await browser?.close()

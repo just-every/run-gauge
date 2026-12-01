@@ -47,6 +47,9 @@ export async function clientStatusResponse(request: Request, env: Bindings) {
   need(url.origin === env.AUTH_ORIGIN && (!request.headers.has('host') || request.headers.get('host') === url.host), 'Invalid host', 403)
   need(['GET','POST'].includes(request.method), 'Use GET or POST', 405)
   const session = await operatorAuth(env).getSession(request)
+  if (!session && html && request.method === 'GET') {
+   return new Response(null, {status:303, headers:{...headers, location:'/signin?returnTo='+encodeURIComponent(url.pathname)}})
+  }
   need(session?.kind === 'native', 'Sign in with your invited email', 401)
   const {a, grant} = await invitedProjectActor(env, session, match[2])
   const project = await get(env, 'engagements', match[2])

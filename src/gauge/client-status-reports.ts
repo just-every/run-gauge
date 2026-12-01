@@ -72,7 +72,7 @@ async function statusFinances(env: Bindings, tx: Transaction, project: Row, repo
  const balances: StatusBalance[] = []
  for (const balance of retainerStatements({time, retainers, retainerPeriods, retainerCloses, retainerAdjustments})) {
   const period = periodById.get(balance.periodId)!
-  if (period.periodStart > reportDate || period.periodEnd < reportDate) continue
+  if (period.activeStart > reportDate || period.activeEnd < reportDate) continue
   balances.push({
    name: retainerById.get(balance.retainerId)!.terms.name,
    periodStart: period.periodStart, periodEnd: period.periodEnd,
@@ -127,7 +127,7 @@ async function publishStatus(env: Bindings, a: Actor, tx: Transaction, input: Va
 }
 
 async function replyToStatus(env: Bindings, a: Actor, tx: Transaction, input: Value) {
- need(a.session.kind === 'native' && a.role === 'client' && a.clientPortal, 'Only invited project recipients can reply', 403)
+ assertMayReplyToStatus(a)
  const project = await get(env, 'engagements', text(input.engagementId, 'Project'))
  const report = await statusReport(env, project, text(input.id, 'Status report'))
  need(report.revision === input.revision, 'Report version changed; reopen the publication', 409)
@@ -153,6 +153,10 @@ async function replyToStatus(env: Bindings, a: Actor, tx: Transaction, input: Va
   id, revision, report.id, recipientId, outcome, Date.now(), milestoneId, message)
  tx.audit('client:reply-status', 'clientStatusReplies', id, {engagementId: project.id, reportId: report.id, reportRevision: report.revision, outcome, milestoneId}, {revision})
  return {id, revision}
+}
+
+export function assertMayReplyToStatus(a: Actor): asserts a is Actor & {clientPortal: NonNullable<Actor['clientPortal']>} {
+ need(a.session.kind === 'native' && a.role === 'client' && a.clientPortal, 'Only invited project recipients can reply', 403)
 }
 
 export async function statusReportCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value) {

@@ -586,7 +586,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "cc52fb1c4ba777a2ed5d2eda3407ae6c1d8cd56592b00913b64ab66c3c596c48",
+      "sha256": "aaccce2b2a94409adf613d94d28a6f80b510c3f69541eb1ac60b4cf549de3f12",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1438,7 +1438,7 @@
       "executable": false
     },
     "scripts/installer/verify-backup.mjs": {
-      "sha256": "73fac8b2fc0d40f53024e1fd567f32d75bcb3439fb0ca921dec1c29fdacd33d7",
+      "sha256": "71836080357d171ac3f30ea1ce9f19daf89e2093ca7be488ddcc667416067910",
       "executable": false
     },
     "scripts/integrations/webhook-receiver.mjs": {
@@ -2626,7 +2626,7 @@
       "executable": false
     },
     "src/gauge/ui-rate-cards.ts": {
-      "sha256": "8d97c0f7950c57e06b7e23b13a67fcb066414f287781ae36c6be9c264f068fb3",
+      "sha256": "ac89ee1f9533ed0267af77d835becaa35938c4a4555df42cf31b5f738f6a60b8",
       "executable": false
     },
     "src/gauge/ui-recovery-feasibility.ts": {

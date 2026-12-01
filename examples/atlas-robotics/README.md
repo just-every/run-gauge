@@ -59,6 +59,13 @@ Nordhafen. Check that she cannot see the unrelated engagement, open Rates or
 Billing, approve time, or read the lead/finance certification field. Revoke
 the grant and check that her next data request is refused.
 
+To rehearse billing, grant access again and approve hourly engagement terms in
+EUR. On **Rates**, add a project rate card with an effective date on or before
+the work date. Approve Rosa's submitted time, then prepare and approve a
+[billing packet](../../docs/billing.md) from that time. Open its invoice
+preview and check the EUR amount and Atlas footer. Save a sample expense with
+an attached receipt before exporting the installation.
+
 ## Rehearse maintenance
 
 Use the [backup guide](../../docs/backup-and-restore.md) to verify the archive

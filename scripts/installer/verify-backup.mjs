@@ -44,8 +44,9 @@ async function main(paths) {
    archives.push(await verify(path, paths.length === 2, paths.length === 2 && index === 0))
    console.log(`Archive ${index + 1} passed integrity checks.`)
   } catch (error) {
-   const code = error.code ?? error.message
-   const reason = /^[a-zA-Z0-9_:]+$/.test(code) ? ` (${code})` : ''
+   // RER may append archive-provided table and column names to a code.
+   const code = String(error.code ?? error.message).split(':', 1)[0]
+   const reason = /^[a-zA-Z0-9_]{1,64}$/.test(code) ? ` (${code})` : ''
    console.error(`Archive ${index + 1} failed verification${reason}.`)
    process.exitCode = 1
    return

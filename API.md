@@ -879,13 +879,18 @@ the current `budgetId` and `budgetRevision`,
 exact rule `id` and `revision` and a `reason`.
 
 Recorded time, expense and milestone changes use the project-level BUDGET-002
-usage calculation. A move from below the threshold to at or above it opens
-one case per rule and approved budget revision, with the crossing's sources
-and a 24-hour due time. New approved terms require fresh approval. Crossings
-missed while a rule was paused or awaiting approval are skipped. Review, state,
-record history and audit keep rule and case details owner-only. Archives
-preserve the rule, approval history and cases. A restored rule requires a
-fresh owner approval on that installation.
+usage calculation. Fees use frozen approved values, applicable quote or card
+rates for submitted time, and finance-set entry overrides. Monetary thresholds
+count priced amounts in the approved budget currency. A claim awaiting mileage,
+per-diem or currency pricing can contribute once approval supplies its amount.
+
+A move from below the threshold to at or above it opens one case per rule and
+approved budget revision, with the crossing's sources and a 24-hour due time.
+New approved terms require fresh approval. Crossings missed while a rule was
+paused or awaiting approval are skipped. Review, state, record history and
+audit keep rule and case details owner-only. Archives preserve the rule,
+approval history and cases. A restored rule requires fresh owner approval
+on that installation.
 
 ## Kantata historical evidence (MIGRATE-004, partial)
 

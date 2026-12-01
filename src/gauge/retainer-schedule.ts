@@ -3,6 +3,7 @@ import { type Actor, Transaction, all, get, finance, fence } from './store'
 import { type Value, type Row, type Kind, need, text, date, flag, workDate, sum, Fault } from './model'
 import { retainerPeriods } from './retainer-periods'
 import { retainerFees } from './retainer-fees'
+import { needsOverageReview } from './retainer-overage-review'
 import { retainerOverage } from './retainer-overages'
 import { retainerConsumption } from './retainer-consumption'
 import { agency } from './agency'
@@ -78,6 +79,7 @@ async function runPeriod(env:Bindings,a:Actor,tx:Transaction,schedule:Row,asOf:s
   if(schedule.value.heldPeriodIds.includes(previous.id)){exceptions.push({periodId:previous.id,reason:'Disputed overage held'});continue}
   if(!balance||balance.overageMinor===0)continue
   if(await env.DB.prepare("SELECT 1 FROM g_billing_sources WHERE kind='retainerPeriods' AND source_id=?").bind(previous.id).first())continue
+  if(await needsOverageReview(env,previous,tx)){exceptions.push({periodId:previous.id,reason:'Prepare this overage separately from the retainer review queue'});continue}
   if(schedule.value.autoIssue&&!schedule.value.includeOverages){exceptions.push({periodId:previous.id,reason:'Overage inclusion is outside the automatic issue consent'});continue}
   try{lines.push(await retainerOverage(env,tx,previous))}catch(error){if(!(error instanceof Fault))throw error;exceptions.push({periodId:previous.id,reason:error.message})}
  }

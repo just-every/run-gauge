@@ -570,6 +570,12 @@
       "name": "0091_gauge_app_draft_reads.sql",
       "sha256": "0d61c7658d7d520f084d4678a4d912719ed51bf0dbea701bdd880a1e8fd9dbfc",
       "sql": "-- Preserve existing authority exactly; draft reads require fresh scoped issuance.\nCREATE TABLE g_app_keys_with_draft_reads (\n id TEXT PRIMARY KEY, label TEXT NOT NULL, hash TEXT NOT NULL UNIQUE CHECK(length(hash)=64),\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL, grant_version INTEGER NOT NULL,\n scope TEXT NOT NULL CHECK(scope IN ('projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write')),\n created_by TEXT NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER,\n expires_at INTEGER NOT NULL DEFAULT 0, person_id TEXT, engagement_ids TEXT NOT NULL DEFAULT '[]', credential_version INTEGER NOT NULL DEFAULT 1, last_used_at INTEGER\n);\nINSERT INTO g_app_keys_with_draft_reads\n SELECT id,label,hash,operator_id,operator_version,grant_version,scope,created_by,created_at,revoked_at,expires_at,person_id,engagement_ids,credential_version,last_used_at FROM g_app_keys;\nDROP TABLE g_app_keys;\nALTER TABLE g_app_keys_with_draft_reads RENAME TO g_app_keys;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0092_gauge_retainer_overage_reviews.sql",
+      "sha256": "1e2b6b6b0e49a2acfc3bfabcd72c00da9b40b920d68bd873d92f9de70eb3ef86",
+      "sql": "CREATE TABLE g_retainerOverageReviews (\n id TEXT PRIMARY KEY,\n revision TEXT NOT NULL,\n data TEXT NOT NULL CHECK(json_valid(data)),\n period_id TEXT GENERATED ALWAYS AS (json_extract(data,'$.periodId')) STORED NOT NULL UNIQUE REFERENCES g_retainerPeriods(id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

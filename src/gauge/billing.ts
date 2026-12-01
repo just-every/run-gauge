@@ -1,6 +1,8 @@
 import type { Bindings } from '../auth.server'
 import { type Value, type Kind, need, text, money, sum } from './model'
 import { type Actor, Transaction, finance, access, get, all } from './store'
+import { billingDraft } from './billing-draft'
+import { needsOverageReview, overageForPacketApproval } from './retainer-overage-review'
 import { packetArtifact } from './billing-artifact'
 import { assertUncappedTime } from './budget-caps'
 import { assertAdHocTime } from './retainer-eligibility'
@@ -23,7 +25,16 @@ export async function billingCommand(env: Bindings,a: Actor,tx: Transaction,acti
    const row=await get(env,k as Kind,id),v=row.value;
    let project=engagements.get(v.engagementId)
    if(!project){need(input.consolidate===true||input.consolidate==='on','Select consolidation to combine projects');project=await access(env,a,v.engagementId);need(project.value.type!=='internal'&&project.value.clientId===e.value.clientId&&project.value.currency===e.value.currency,'Consolidated sources must belong to one client and currency');tx.observe('engagements',project);engagements.set(project.id,project)}
-    if(k==='retainerPeriods'){need(v.engagementId===project.id,'Period belongs to another engagement');const line=await retainerOverage(env,tx,row);need(line.currency===e.value.currency,'Overage currency differs; no implicit FX');lines.push({...line,engagementId:project.id,projectName:project.value.name});continue} need(v.engagementId===project.id && v.status==='approved','Only approved work for this engagement is eligible'); tx.observe(k as Kind,row)
+   if(k==='retainerPeriods'){
+    need(v.engagementId===project.id,'Period belongs to another engagement')
+    need(!await needsOverageReview(env,row,tx),'Prepare this overage from the retainer review queue',409)
+    const line=await retainerOverage(env,tx,row)
+    need(line.currency===e.value.currency,'Overage currency differs; no implicit FX')
+    lines.push({...line,engagementId:project.id,projectName:project.value.name})
+    continue
+   }
+   need(v.engagementId===project.id&&v.status==='approved','Only approved work for this engagement is eligible')
+   tx.observe(k as Kind,row)
    if(k==='retainerCharges')need(v.date<=String(input.asOf??v.date),'Retainer fee is not due yet',409)
    if(k==='milestones')need(authorizedDelivery(v),'Record current delivery acceptance and separate finance authorization before billing',409)
    // Legacy milestones were denominated by their engagement before carrying their own currency.
@@ -36,10 +47,7 @@ export async function billingCommand(env: Bindings,a: Actor,tx: Transaction,acti
    lines.push({engagementId:project.id,projectName:project.value.name,phaseKey:v.phaseKey??null,kind:k,sourceId:id,sourceRevision:row.revision,description,amountMinor:amount,currency,durationSeconds:v.durationSeconds ?? null,billRateMinor:v.economics?.billRateMinor??null,roundedBillingSeconds:v.economics?.roundedBillingSeconds??null,roundingSeconds:v.economics?.roundingSeconds??null,roundingPolicy:k==='time'?'ceil duration to increment; round amount half-up to cents':'exact approved minor units',rateUnit:k==='time'?`${currency} cents per hour`:null,rateId:v.economics?.rateId ?? null,budgetId:v.economics?.budgetId ?? v.budgetId ?? null,...(k==='fixedCharges'?{chargeType:v.chargeType,cumulativeBasisPoints:v.cumulativeBasisPoints,grossMinor:v.grossMinor,priorMinor:v.priorMinor}: {})})
   }
   need(lines.some(l=>l.engagementId===e.id),'Select a source from the primary engagement')
-  const total=sum(lines.map(l=>l.amountMinor))
-  const packet=await tx.record('packets',{engagementId:e.id,engagementIds:[...engagements.keys()],clientId:e.value.clientId,title:text(input.title,'Packet title'),status:'draft',currency:e.value.currency,lines,totalMinor:total,createdAt:Date.now(),createdBy:a.session.operator.id})
-  for (const l of lines) tx.sql('INSERT INTO g_billing_sources(kind,source_id,packet_id,source_revision) VALUES(?,?,?,?)',l.kind,l.sourceId,packet.id,l.sourceRevision)
-  return packet
+  return billingDraft(tx,e,[...engagements.keys()],text(input.title,'Packet title'),lines)
  }
  if(action==='packet:adjust') {
   const original=await get(env,'packets',text(input.id,'Original packet'));need(original.revision===input.revision&&original.value.status==='approved','Choose the exact approved packet');tx.observe('packets',original)
@@ -70,7 +78,21 @@ export async function billingCommand(env: Bindings,a: Actor,tx: Transaction,acti
  const e=await access(env,a,row.value.engagementId);tx.observe('engagements',e)
  need(e.value.currency === row.value.currency, 'Packet currency differs from engagement; no implicit FX')
  for (const id of row.value.engagementIds??[e.id]) {const project=await access(env,a,id);need(project.value.clientId===e.value.clientId&&project.value.currency===row.value.currency&&project.value.type!=='internal','Consolidated project client or currency changed',409);tx.observe('engagements',project)}
- for (const l of row.value.lines) { const source=await get(env,l.kind,l.sourceId); if(l.kind==='retainerPeriods'){need(source.value.currency===row.value.currency&&source.revision===l.sourceRevision,'Retainer source changed',409);if(!row.value.correctsPacketId){const current=await retainerOverage(env,tx,source);need(current.retainerFingerprint===l.retainerFingerprint&&current.amountMinor===l.amountMinor,'Retainer consumption changed; cancel and review a fresh draft',409)}tx.observe('retainerPeriods',source);tx.guard('EXISTS(SELECT 1 FROM g_billing_sources WHERE kind=? AND source_id=? AND source_revision=?)',l.kind,l.sourceId,l.sourceRevision);continue} if(l.kind==='milestones'&&!row.value.correctsPacketId)need(authorizedDelivery(source.value),'Current delivered milestone needs acceptance and finance authorization',409); if(l.kind==='time'&&!row.value.correctsPacketId){await assertUncappedTime(env,tx,source);await assertAdHocTime(env,tx,source.value)}if(l.kind==='timeSlices'){const original=await get(env,'time',source.value.sourceId);need(original.revision===source.value.sourceRevision&&original.value.status==='approved','Original capped time revision changed',409);tx.observe('time',original);await assertAdHocTime(env,tx,original.value);} need(source.revision===l.sourceRevision && source.value.status==='approved','Source revision changed',409); const currency=l.kind==='time'?source.value.economics?.currency:l.kind==='milestones'?source.value.currency??e.value.currency:source.value.currency; need(l.currency===row.value.currency && currency===row.value.currency, 'Packet source currencies differ; no implicit FX'); tx.observe(l.kind,source); tx.guard('EXISTS(SELECT 1 FROM g_billing_sources WHERE kind=? AND source_id=? AND source_revision=?)',l.kind,l.sourceId,l.sourceRevision) }
+ for(const l of row.value.lines){
+  const source=await get(env,l.kind,l.sourceId)
+  if(l.kind==='retainerPeriods'){
+   need(source.value.currency===row.value.currency&&source.revision===l.sourceRevision,'Retainer source changed',409)
+   if(!row.value.correctsPacketId){
+    const project=await get(env,'engagements',source.value.engagementId)
+    tx.observe('engagements',project)
+    const current=await overageForPacketApproval(env,tx,source,project,l)
+    need(current.retainerFingerprint===l.retainerFingerprint&&current.amountMinor===l.amountMinor,'Retainer consumption changed; cancel and review a fresh draft',409)
+   }
+   tx.observe('retainerPeriods',source)
+   tx.guard('EXISTS(SELECT 1 FROM g_billing_sources WHERE kind=? AND source_id=? AND source_revision=?)',l.kind,l.sourceId,l.sourceRevision)
+   continue
+  }
+   if(l.kind==='milestones'&&!row.value.correctsPacketId)need(authorizedDelivery(source.value),'Current delivered milestone needs acceptance and finance authorization',409); if(l.kind==='time'&&!row.value.correctsPacketId){await assertUncappedTime(env,tx,source);await assertAdHocTime(env,tx,source.value)}if(l.kind==='timeSlices'){const original=await get(env,'time',source.value.sourceId);need(original.revision===source.value.sourceRevision&&original.value.status==='approved','Original capped time revision changed',409);tx.observe('time',original);await assertAdHocTime(env,tx,original.value);} need(source.revision===l.sourceRevision && source.value.status==='approved','Source revision changed',409); const currency=l.kind==='time'?source.value.economics?.currency:l.kind==='milestones'?source.value.currency??e.value.currency:source.value.currency; need(l.currency===row.value.currency && currency===row.value.currency, 'Packet source currencies differ; no implicit FX'); tx.observe(l.kind,source); tx.guard('EXISTS(SELECT 1 FROM g_billing_sources WHERE kind=? AND source_id=? AND source_revision=?)',l.kind,l.sourceId,l.sourceRevision) }
  need(sum(row.value.lines.map((l:Value)=>l.amountMinor))===row.value.totalMinor, 'Packet total differs from its source lines')
  if(row.value.correctsPacketId){const original=await get(env,'packets',row.value.correctsPacketId);need(original.value.currency===row.value.currency,'Adjustment currency differs from original packet; no implicit FX');tx.observe('packets',original)}
  const artifact=packetArtifact(row.value)

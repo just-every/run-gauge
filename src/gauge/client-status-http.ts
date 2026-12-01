@@ -50,6 +50,7 @@ export async function clientStatusResponse(request: Request, env: Bindings) {
   need(session?.kind === 'native', 'Sign in with your invited email', 401)
   const {a, grant} = await invitedProjectActor(env, session, match[2])
   const project = await get(env, 'engagements', match[2])
+  need(project.value.clientId === grant.client_id, 'Project access changed', 403)
   const report = await statusReport(env, project, match[3])
   if (request.method === 'POST') {
    need(request.headers.get('origin') === env.AUTH_ORIGIN && request.headers.get('sec-fetch-site') !== 'cross-site', 'Invalid origin', 403)

@@ -9,7 +9,7 @@ import { day, hours, money, period, when } from './ui-format'
 import { area, escape as e, form, input, select } from './ui-forms'
 
 const hidden = (name: string, value: unknown) => `<input type="hidden" name="${name}" value="${e(value)}">`
-const statusLabel = (row: StatusSummary) => `Week ending ${day(row.report_date)} · Version ${row.version}`
+const statusLabel = (row: StatusSummary) => `Week ending ${day(row.reportDate)} · Version ${row.version}`
 const staffPath = (projectId: string, reportId?: string, revise = false) => {
  const params = new URLSearchParams({edit: projectId})
  if (reportId) params.set('statusReport', reportId)
@@ -20,7 +20,7 @@ const narrative = (label: string, value: string) => `<h3>${e(label)}</h3><p clas
 
 type ClientStatus = ReturnType<typeof statusProjection>
 function statusBody(report: ClientStatus, timezone: string) {
- return `<p>Published ${e(when(report.published_at, timezone))}</p>
+ return `<p>Published ${e(when(report.publishedAt, timezone))}</p>
   ${narrative('Delivered work', report.delivered)}
   ${narrative('Remaining work', report.remaining)}
   <h3>Forecast dates</h3>
@@ -39,8 +39,8 @@ function statusBody(report: ClientStatus, timezone: string) {
 function replyList(replies: StatusReply[], forecasts: Pick<StatusForecast, 'milestoneId' | 'name'>[], timezone: string, title: string) {
  return `<section class="g-card"><h2>${title}</h2>${replies.map(reply => {
   const label = reply.outcome === 'acknowledged' ? 'Acknowledged' : reply.outcome === 'comment' ? 'Comment'
-   : `Question about ${forecasts.find(f => f.milestoneId === reply.milestone_id)?.name ?? 'milestone'}`
-  return `<article><h3>${e(label)}</h3><p>${e(when(reply.replied_at, timezone))}</p>
+   : `Question about ${forecasts.find(f => f.milestoneId === reply.milestoneId)?.name ?? 'milestone'}`
+  return `<article><h3>${e(label)}</h3><p>${e(when(reply.repliedAt, timezone))}</p>
    ${reply.message ? `<p class="g-status-narrative">${e(reply.message)}</p>` : ''}</article>`
  }).join('') || '<p>No responses yet.</p>'}</section>`
 }
@@ -93,10 +93,10 @@ function statusEditor(project: Row, milestones: Row[], timezone: string, previou
 }
 
 export async function staffStatusSection(env: Bindings, a: Actor, project: Row, milestones: Row[], selectedId?: string, revise?: boolean) {
- if (!mayPublishStatus(a, project) || !project.value.clientId) return ''
+ if (!mayPublishStatus(a, project)) return ''
  const rows = await statusSummaries(env, project)
  const selected = selectedId ? rows.find(row => row.id === selectedId) : rows[0]
- const canRevise = selected && rows.find(row => row.report_date === selected.report_date)?.id === selected.id
+ const canRevise = selected && rows.find(row => row.reportDate === selected.reportDate)?.id === selected.id
  const report = selected ? await statusReport(env, project, selected.id) : undefined
  const replies = report ? await statusReplies(env, report.id) : []
  need((await get(env, 'engagements', project.id)).revision === project.revision, 'Project changed; reload', 409)

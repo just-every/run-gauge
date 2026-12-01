@@ -1267,6 +1267,16 @@ ct approved the project invitation policy with riders on 26 October 2026. The pr
 
 Project invitations capture the releasing owner’s authority version. Deactivation or an authority change permanently stops that version, even if the former owner is later reactivated. A current owner explicitly renews it. Invitations created before this version binding remain stopped until renewal; migration preserves their separate monetary choices.
 
+## Weekly client status reports (CLIENT-002)
+
+On an engagement, the assigned native lead or finance opens **Weekly status reports** and publishes a week ending. Each publication keeps the delivered work, remaining work, project and milestone forecast dates, risks and next decisions. **Revise this week** starts from the latest version for that date. Publishing gives the revision its own link and keeps earlier versions and their responses readable.
+
+Use `client:publish-status` on `POST /api/gauge/command` with a request key, `engagementId`, `engagementRevision`, `reportDate` (YYYY-MM-DD), `delivered`, `remaining`, `risks` and `decisions`. Supply an optional `forecastDate` and up to 30 `forecasts` entries with `milestoneId`, `milestoneRevision` and `forecastDate`. To revise a publication, supply the latest report's `id` and `revision`. The week ending stays the same.
+
+The invited client opens a version from the project's **Weekly status reports** list. `GET /api/gauge/client-projects/{engagementId}` lists summaries under `statusReports`. A recipient reads a specific version at `GET /api/gauge/client-projects/{engagementId}/status-reports/{id}` and replies at the same path with POST. Supply a request `key`, the report `revision` and an `outcome` of `acknowledged`, `comment` or `question`. Comments and questions require `message`. Questions require a `milestoneId` from that version. Acknowledgement is once per recipient per version. Recipients see their own responses and the assigned lead and finance can read all responses on the engagement.
+
+The report captures whole-project approved hourly work value and effort when published, along with the remaining balances of retainer periods that cover the week ending. Current finance settings apply to every version. Sponsors need `shareBurn` for the burn section and `shareValue` for the retainer balances, including hour-based balances. Both start off on new invitations. Reports include only commercial aggregates and client-facing text and dates. Invitation revocation takes effect on the next request, including reply retries.
+
 ## Client intake and follow-through
 
 On an engagement, the assigned lead or native finance opens **Request client inputs**,

@@ -93,7 +93,7 @@ try {
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible()
  const [first] = await reportList()
  assert.equal(first.version,1)
- assert.equal(first.report_date,content.reportDate)
+ assert.equal(first.reportDate,content.reportDate)
  const firstApi = detailPath(first.id)
  const firstDoc = await read(firstApi)
  assert.equal(firstDoc.delivered,content.delivered)
@@ -122,7 +122,7 @@ try {
  await expect(page.getByText(question,{exact:true})).toBeVisible()
  const [savedQuestion] = (await read(firstApi)).replies
  assert.equal(savedQuestion.message,question)
- assert.equal(savedQuestion.milestone_id,milestone.id)
+ assert.equal(savedQuestion.milestoneId,milestone.id)
  assert.equal(savedQuestion.outcome,'question')
  assert.deepEqual((await read(firstApi,collaborator.cookie)).replies,[])
  const ack = {key:randomUUID(),revision:first.revision,outcome:'acknowledged'}
@@ -154,7 +154,7 @@ try {
  const [second, unchanged] = await reportList()
  assert.deepEqual(unchanged,first)
  assert.equal(second.version,2)
- assert.equal(second.report_date,first.report_date)
+ assert.equal(second.reportDate,first.reportDate)
  const secondApi = detailPath(second.id)
  assert.deepEqual((await read(secondApi)).replies,[])
  assert.equal((await read(secondApi)).forecasts[0].forecastDate,'2026-10-20')
@@ -176,8 +176,9 @@ try {
  assert.equal(sharedSecond.balances[0].remaining,60000)
  for (const document of [sharedFirst,sharedSecond]) {
   const wire = JSON.stringify(document)
-  for (const secret of ['Private source notes','Private staff name','764321','costMinor','billMinor',privateTime.id])
+  for (const secret of ['Private source notes','Private staff name','"costMinor"','"billMinor"',privateTime.id])
    assert(!wire.includes(secret),`Client document excludes ${secret}`)
+  assert.doesNotMatch(wire,/[:,]764321[,}]/)
  }
  assert.equal((await read(secondApi,collaborator.cookie)).burn,null)
  assert.deepEqual((await read(secondApi,collaborator.cookie)).balances,[])

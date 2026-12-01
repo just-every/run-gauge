@@ -80,7 +80,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `REPORT-004` | partial | `src/gauge/custom-fields.ts`; `src/gauge/custom-report.ts`; `src/gauge/saved-report-export.ts`; `src/gauge/ui-custom-fields.ts`; `tests/gauge-saved-reports.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-report-lineage.mjs` |
 | `REPORT-005` | done | `src/gauge/report-lineage.ts`; `src/gauge/report-export.ts`; `src/gauge/ui-report-evidence.ts`; `tests/gauge-report-lineage.mjs`; `src/gauge/report-lineage-demand.ts`; `src/gauge/ui-demand.ts`; `tests/gauge-demand-forecast.mjs` |
 | `CLIENT-001` | done | `tests/gauge-milestone-delivery.mjs`; `tests/gauge-delivery.mjs`; `.github/workflows/verify.yml` |
-| `CLIENT-002` | missing |  |
+| `CLIENT-002` | done | `tests/gauge-client-status.mjs` |
 | `CLIENT-003` | missing |  |
 | `CLIENT-004` | missing |  |
 | `CONNECT-001` | missing |  |

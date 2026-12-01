@@ -4,7 +4,7 @@ import { date, decode, need, text, uuid, type Kind, type RecordRow, type Row, ty
 import { retainerStatements } from './retainer-statements'
 import { access, finance, get, type Actor, type Transaction } from './store'
 
-export type StatusSummary = { id: string; revision: string; report_date: string; version: number; published_at: number }
+export type StatusSummary = { id: string; revision: string; reportDate: string; version: number; publishedAt: number }
 type StoredStatus = StatusSummary & { data: string }
 export type StatusForecast = { milestoneId: string; milestoneRevision: string; name: string; forecastDate: string }
 type StatusBalance = {
@@ -17,7 +17,7 @@ type StatusContent = {
 }
 export type StatusReport = StatusSummary & { content: StatusContent }
 export type StatusReply = {
- id: string; outcome: 'acknowledged' | 'comment' | 'question'; replied_at: number; milestone_id: string | null; message: string | null;
+ id: string; outcome: 'acknowledged' | 'comment' | 'question'; repliedAt: number; milestoneId: string | null; message: string | null;
 }
 type StatusProject = { id: string; value: Value }
 export const mayPublishStatus = (a: Actor, project: StatusProject) =>
@@ -27,7 +27,7 @@ export function statusReportPath(projectId: string, reportId: string, prefix = '
  return `${prefix}/client-projects/${encodeURIComponent(projectId)}/status-reports/${encodeURIComponent(reportId)}`
 }
 
-const summaryFields = 'id,revision,report_date,version,published_at'
+const summaryFields = 'id,revision,report_date AS reportDate,version,published_at AS publishedAt'
 const statusScope = 'engagement_id=? AND client_id=?'
 
 export async function statusSummaries(env: Bindings, project: StatusProject) {
@@ -44,7 +44,7 @@ export async function statusReport(env: Bindings, project: StatusProject, id: st
 }
 
 export async function statusReplies(env: Bindings, reportId: string, recipientId?: string) {
- return (await env.DB.prepare(`SELECT id,outcome,replied_at,milestone_id,message FROM g_client_status_replies WHERE report_id=?${recipientId ? ' AND recipient_id=?' : ''} ORDER BY replied_at,id`)
+ return (await env.DB.prepare(`SELECT id,outcome,replied_at AS repliedAt,milestone_id AS milestoneId,message FROM g_client_status_replies WHERE report_id=?${recipientId ? ' AND recipient_id=?' : ''} ORDER BY replied_at,id`)
   .bind(reportId, ...(recipientId ? [recipientId] : [])).all<StatusReply>()).results
 }
 
@@ -89,7 +89,7 @@ async function publishStatus(env: Bindings, a: Actor, tx: Transaction, input: Va
  tx.observe('engagements', project)
  const previous = input.id ? await statusReport(env, project, text(input.id, 'Status report')) : null
  need(!previous || previous.revision === input.revision, 'Report version changed; reload', 409)
- const reportDate = previous?.report_date ?? date(input.reportDate)
+ const reportDate = previous?.reportDate ?? date(input.reportDate)
  need(!previous || input.reportDate === undefined || date(input.reportDate) === reportDate, 'A revision keeps the original week ending')
  const latest = await env.DB.prepare(`SELECT id FROM g_client_status_reports WHERE ${statusScope} AND report_date=? ORDER BY version DESC LIMIT 1`)
   .bind(project.id, project.value.clientId, reportDate).first<{id: string}>()

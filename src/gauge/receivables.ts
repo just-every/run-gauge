@@ -1,10 +1,37 @@
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
-import { csv, date, decode, need, sum, workDate, type RecordRow } from './model'
+import { csv, date, decode, need, sum, workDate, type RecordRow, type Row } from './model'
 import { finance, fence, type Actor } from './store'
+import { invoiceStanding } from './invoice-standing'
 
 const bucketNames = ['current', '1–30', '31–60', '61–90', '91+'] as const
 const overdueBucket = (days: number) => bucketNames[days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4]
+
+export function receivableInvoices(invoices: Row[], receipts: Row[], corrections: Row[], disputes: Row[], asOf: string) {
+ const byInvoice = new Map<string, Row[]>()
+ for (const r of receipts) {
+  if (r.value.date > asOf) continue
+  const group = byInvoice.get(r.value.invoiceId) ?? []
+  group.push(r)
+  byInvoice.set(r.value.invoiceId, group)
+ }
+ const standingDisputes = new Map<string, Row>()
+ for (const r of disputes) {
+  if (r.value.openedDate <= asOf && (r.value.status === 'open' || r.value.resolvedDate > asOf)) standingDisputes.set(r.value.invoiceId, r)
+ }
+ return invoiceStanding({ invoices, invoiceCorrections: corrections }, asOf).map(standing => {
+  const r = standing.invoice, v = r.value
+  const payments = (byInvoice.get(r.id) ?? []).map(p => ({ id: p.id, revision: p.revision, date: p.value.date as string, reference: p.value.reference as string, amountMinor: p.value.amountMinor as number, receiptId: (p.value.receiptId ?? null) as string | null }))
+  const mine = standing.corrections.map(c => ({ id: c.id, revision: c.revision, type: c.value.type as string, number: (c.value.number ?? null) as string | null, date: c.value.date as string, reason: c.value.reason as string, amountMinor: c.value.amountMinor as number }))
+  const creditedMinor = standing.creditedMinor, voidedMinor = (standing.voided?.value.amountMinor ?? 0) as number
+  const paidMinor = sum(payments.map(p => p.amountMinor)), openMinor = sum([v.totalMinor, -paidMinor, -creditedMinor, -voidedMinor])
+  const held = standingDisputes.get(r.id)
+  const dispute = held ? { id: held.id, revision: held.revision, openedDate: held.value.openedDate as string, reason: held.value.reason as string, amountMinor: held.value.amountMinor as number } : null
+  const disputedMinor = dispute ? Math.min(dispute.amountMinor, Math.max(0, openMinor)) : 0
+  const daysOverdue = Math.max(0, Math.round((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${v.dueDate}T00:00:00Z`)) / 86400000))
+  return { id: r.id, revision: r.revision, clientId: v.clientId as string, client: (v.clientSnapshot.value.legalName || v.clientSnapshot.value.name) as string, engagementId: v.engagementId as string, number: v.number as string, issueDate: v.issueDate as string, dueDate: v.dueDate as string, currency: v.currency as string, invoicedMinor: v.totalMinor as number, paidMinor, creditedMinor, voidedMinor, openMinor, disputedMinor, dispute, daysOverdue, agingBucket: overdueBucket(daysOverdue), payments, corrections: mine, reissueOf: (v.reissueOf ?? null) as string | null }
+ })
+}
 
 /** INVOICE-006: one database snapshot of issued documents and their dated
  * allocations. A statement is internal preparation, never proof of sending.
@@ -22,19 +49,7 @@ export async function receivablesRead(env: Bindings, a: Actor, asOfInput: string
   env.DB.prepare("SELECT d.id,d.revision,d.data FROM g_invoiceDisputes d JOIN g_invoices i ON i.id=d.invoice_id WHERE json_extract(d.data,'$.openedDate')<=? AND (? IS NULL OR i.client_id=?) ORDER BY json_extract(d.data,'$.openedDate'),d.id").bind(asOf, clientId, clientId),
  ])
  const receipts = result[1].results.map(decode), corrections = result[2].results.map(decode), clientReceipts = result[3].results.map(decode), disputes = result[4].results.map(decode)
- const byInvoice = new Map<string, typeof receipts>()
- for (const r of receipts) { const group = byInvoice.get(r.value.invoiceId) ?? []; group.push(r); byInvoice.set(r.value.invoiceId, group) }
- const invoices = result[0].results.map(decode).map(r => {
-  const v = r.value, payments = (byInvoice.get(r.id) ?? []).map(p => ({ id: p.id, revision: p.revision, date: p.value.date as string, reference: p.value.reference as string, amountMinor: p.value.amountMinor as number, receiptId: (p.value.receiptId ?? null) as string | null }))
-  const mine = corrections.filter(c => c.value.invoiceId === r.id).map(c => ({ id: c.id, revision: c.revision, type: c.value.type as string, number: (c.value.number ?? null) as string | null, date: c.value.date as string, reason: c.value.reason as string, amountMinor: c.value.amountMinor as number }))
-  const creditedMinor = sum(mine.filter(c => c.type !== 'void').map(c => c.amountMinor)), voidedMinor = sum(mine.filter(c => c.type === 'void').map(c => c.amountMinor))
-  const paidMinor = sum(payments.map(p => p.amountMinor)), openMinor = sum([v.totalMinor, -paidMinor, -creditedMinor, -voidedMinor])
-  // A dispute stands from its opened date until its resolution date (exclusive); it never exceeds what is still open.
-  const standing = disputes.filter(x => x.value.invoiceId === r.id && (x.value.status === 'open' || x.value.resolvedDate > asOf)).map(x => ({ id: x.id, revision: x.revision, openedDate: x.value.openedDate as string, reason: x.value.reason as string, amountMinor: x.value.amountMinor as number }))
-  const dispute = standing.at(-1) ?? null, disputedMinor = dispute ? Math.min(dispute.amountMinor, Math.max(0, openMinor)) : 0
-  const daysOverdue = Math.max(0, Math.round((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${v.dueDate}T00:00:00Z`)) / 86400000))
-  return { id: r.id, revision: r.revision, clientId: v.clientId as string, client: (v.clientSnapshot.value.legalName || v.clientSnapshot.value.name) as string, engagementId: v.engagementId as string, number: v.number as string, issueDate: v.issueDate as string, dueDate: v.dueDate as string, currency: v.currency as string, invoicedMinor: v.totalMinor as number, paidMinor, creditedMinor, voidedMinor, openMinor, disputedMinor, dispute, daysOverdue, agingBucket: overdueBucket(daysOverdue), payments, corrections: mine, reissueOf: (v.reissueOf ?? null) as string | null }
- })
+ const invoices = receivableInvoices(result[0].results.map(decode), receipts, corrections, disputes, asOf)
  const number = new Map(invoices.map(i => [i.id, i.number]))
  const received = clientReceipts.map(r => {
   const allocations = receipts.filter(p => p.value.receiptId === r.id).map(p => ({ id: p.id, invoiceId: p.value.invoiceId as string, invoiceNumber: (number.get(p.value.invoiceId) ?? null) as string | null, date: p.value.date as string, amountMinor: p.value.amountMinor as number }))
@@ -50,7 +65,7 @@ export async function receivablesRead(env: Bindings, a: Actor, asOfInput: string
   clients: [...new Set([...invoices.map(r => r.clientId), ...received.map(r => r.clientId)])].sort().map(id => ({ clientId: id, totals: aggregate(invoices.filter(r => r.clientId === id), received.filter(r => r.clientId === id)) })),
   basis: 'Native invoices, manual receipt allocations, dated Stripe settlement and reversal entries, and issued credit notes and voids through the inclusive as-of date (invoiced = paid + credited + voided + open; a reissue is its own invoice). A client receipt is money received under one unique reference: received = allocated to invoices + unapplied, an unapplied balance is not subtracted from any invoice open amount, and a client net position is open less unapplied. A dispute flags up to the open amount from its date until its resolution and changes no amount, aging bucket or cash expectation. Due today is current; aging uses whole calendar days after the frozen due date; currencies remain separate and unconverted.',
   verification: 'Manual receipts are finance-recorded. Stripe entries have canonical processor readback; bank reconciliation is separate. Internal statement preparation; no delivery implied.',
-  unavailable: ['Accounting and independent bank reconciliation', 'Dispute holds in the cash forecast and collection cadence'],
+  unavailable: ['Accounting and independent bank reconciliation', 'Automated collection cadence and delivery'],
  }
  await fence(env, a)
  return { ...report, fingerprint: sha256(canonicalJson(report)) }

@@ -586,7 +586,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "2fc08c87d64d0ba9e864056d4b111be16815026c3a224c785dfe618c647ac154",
+      "sha256": "f7bfd4eddb58ad1608040d46d3c1e6115af14024c9320b6d66fd61c6daa12e61",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -963,6 +963,10 @@
     },
     "migrations/core/0091_gauge_app_draft_reads.sql": {
       "sha256": "0d61c7658d7d520f084d4678a4d912719ed51bf0dbea701bdd880a1e8fd9dbfc",
+      "executable": false
+    },
+    "migrations/core/0092_gauge_invoice_reminders.sql": {
+      "sha256": "07e0b991752bc783f09d1e7794adc367650d91fdda6ad16629856448012731e4",
       "executable": false
     },
     "MOVE-IN.md": {
@@ -1394,7 +1398,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "641b1cb7cf5f636e965aec7638ca0726796f7145f4aa2adabb101661aaadefbb",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1694,7 +1698,7 @@
       "executable": false
     },
     "src/gauge/commands.ts": {
-      "sha256": "d7a755c33bebdc17a448ba1c9078462b1a0c94157588ef07a18413479ac958c1",
+      "sha256": "d1d6c9cf6b8e037058385d7489edc6baddc811bea72ba5ada0f68840ca5d956c",
       "executable": false
     },
     "src/gauge/commercial-client.ts": {
@@ -1858,7 +1862,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "82cefa49894fda15a58d2c36f6c4017c80601a1cc9ed9f0bf503511600f22da6",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -1917,8 +1921,12 @@
       "sha256": "1724eb0a6b8d12e19af20a1043a77134cca0b415dc74d0b0d4d760147b167f24",
       "executable": false
     },
+    "src/gauge/invoice-reminders.ts": {
+      "sha256": "4710b21ddfc86d91bbf23f00566ed615a509c3f608f555d1fdba6d9fe764eb91",
+      "executable": false
+    },
     "src/gauge/invoice-standing.ts": {
-      "sha256": "7ecd2c337e930ed8b762ea13af6735e5e4c7ef83b2e237057ddb04632a8b8b66",
+      "sha256": "3806a42c7499cbfb131985c0babd11e0b16b9a4103ce501da0992c68dfeab5dc",
       "executable": false
     },
     "src/gauge/invoices.ts": {
@@ -1966,7 +1974,7 @@
       "executable": false
     },
     "src/gauge/model.ts": {
-      "sha256": "3302383aa9f446a835f474b10711933721a410fc3f4f9665e980a36034ad585e",
+      "sha256": "2f02b04fc11df6cbb58ecb7d961bba99aebaae045a0acda8356b833056925558",
       "executable": false
     },
     "src/gauge/operational-cases.ts": {
@@ -2086,7 +2094,7 @@
       "executable": false
     },
     "src/gauge/receivables.ts": {
-      "sha256": "dd696687840c0d02afdde08c144106e5510e11241791facb52658a2205e4e79b",
+      "sha256": "9a11f5ca9ea57e932e7f725155077d7f6b4b5127bbe1894d6063457dd2fcf2b4",
       "executable": false
     },
     "src/gauge/recovery-feasibility.ts": {
@@ -2170,7 +2178,7 @@
       "executable": false
     },
     "src/gauge/reports.ts": {
-      "sha256": "31d7c846d7004977af592c00cc14cdb52cb12ecd456f899aac653717dd5439a7",
+      "sha256": "736ffd5ce017154a589217aa781870a23e64e2786f7c5c35d8d1e43078047d91",
       "executable": false
     },
     "src/gauge/resource-candidates.ts": {
@@ -2666,7 +2674,7 @@
       "executable": false
     },
     "src/gauge/ui-review.ts": {
-      "sha256": "656b65eb1b627d5d1ba1b3f92ae531de2090fc41aed38ab24e219654dedc5ff6",
+      "sha256": "1693e76e979e9c8b48b95382978868aec0048259e2200e55f0704732f2c088ca",
       "executable": false
     },
     "src/gauge/ui-rocketlane.ts": {
@@ -4767,6 +4775,10 @@
     },
     "tests/gauge-invoice-delivery.mjs": {
       "sha256": "13b38383d6b6ee7bce3b01f78dd68a4b6d71ec41c0758302079234fa4c016635",
+      "executable": false
+    },
+    "tests/gauge-invoice-reminders.mjs": {
+      "sha256": "d8bbef7ef17851eb259f4a937e149dfd5c482bc8822bdda4ca11ce705f097509",
       "executable": false
     },
     "tests/gauge-invoices.mjs": {

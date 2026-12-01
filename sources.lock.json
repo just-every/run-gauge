@@ -4840,11 +4840,11 @@
       "executable": false
     },
     "tests/fixtures/float-deletion-journey.mjs": {
-      "sha256": "ad62eb38904b99143e705343464b6d01cc3f0f286db61da8fca9ba4c364d2b8e",
+      "sha256": "4c2bd6d6616cf3018747a07d4335a4214f64ac42440846d9b5e863c893d14931",
       "executable": false
     },
     "tests/fixtures/float-native-journey.mjs": {
-      "sha256": "7d6aa2019dc123fbb7318c3b6a37f96dcd9d363611e027adf876bb54ab3fdfe1",
+      "sha256": "746ed677692e1002f5c52875049476b70dad2d27f66997cd8a4d2fcf189781a4",
       "executable": false
     },
     "tests/fixtures/float.mjs": {

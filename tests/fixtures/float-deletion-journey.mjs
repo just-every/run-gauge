@@ -33,7 +33,8 @@ export async function floatDeletionJourney({h,adoption,page,capture,person}) {
  assert.equal(job.value.status,'continuing')
  const cleanup=h.dispose;await h.close()
  const restarted=await harness({currency:'USD',timezone:'America/New_York',persistenceDirectory:h.directory})
- Object.assign(h,restarted,{dispose:async()=>{await restarted.close();await cleanup()}})
+ Object.defineProperties(h,Object.getOwnPropertyDescriptors(restarted))
+ h.dispose=async()=>{await restarted.close();await cleanup()}
  assert.deepEqual((await h.state()).data.floatAdoptions.find(r=>r.id===job.id),job,'Deletion journal survives a real Worker restart')
  await h.cmd('floatAdopt:deletion-advance',{id:job.id,revision:job.revision,reason:'Apply reviewed linked source deletions'})
  job=(await h.state()).data.floatAdoptions.find(r=>r.id===job.id)

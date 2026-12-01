@@ -31,7 +31,8 @@ export async function floatNativeJourney({h,preview,job,staff,page,capture}) {
  const cleanup=h.dispose
  await h.close()
  const restarted=await harness({currency:'USD',timezone:'America/New_York',persistenceDirectory:h.directory})
- Object.assign(h,restarted,{dispose:async()=>{await restarted.close();await cleanup()}})
+ Object.defineProperties(h,Object.getOwnPropertyDescriptors(restarted))
+ h.dispose=async()=>{await restarted.close();await cleanup()}
  adoption=(await h.state()).data.floatAdoptions.find(r=>r.id===first.id)
  assert.deepEqual(adoption,first,'An actual Worker restart preserves the pending native journal and exact effects')
  while(adoption.value.status==='adopting'){await h.cmd('floatAdopt:advance',{id:adoption.id,revision:adoption.revision,reason:'Reviewed remaining source dates'});adoption=(await h.state()).data.floatAdoptions.find(r=>r.id===adoption.id)}

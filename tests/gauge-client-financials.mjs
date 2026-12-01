@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join,resolve} from 'node:path'
 import {chromium} from '@playwright/test'
+import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
+import {getPlatformProxy} from 'wrangler'
+import {portabilityPolicy} from '../scripts/installer/portability-policy.mjs'
 import {harness, recordMilestoneAcceptance} from './gauge-harness.mjs'
 
 const h=await harness({currency:'USD',timezone:'America/New_York',now:'2026-12-12T16:00:00Z'})
@@ -166,6 +173,7 @@ try {
  await financeContext.close()
  const [voidResolved]=await financials(birch,sponsorB.cookie)
  assert.deepEqual([voidResolved.openMinor,voidResolved.latestClientDispute.outcome],[0,'withdrawn'])
+ await verifyFinancialsRestore(h.db)
 
  await cmd('invoice:revoke-access',{...releaseA,reason:'Withdraw invoice release'},owner)
  assert.deepEqual(await financials(alder,sponsorA.cookie),[])
@@ -184,8 +192,48 @@ try {
  assert.equal((await request(renewedItem.pdfHref,sponsorA.cookie)).status,403)
  assert.equal((await submit({...body,accessId:renewed.id,accessRevision:renewed.revision})).status,403)
  assert.equal((await request(itemsB[0].pdfHref,sponsorB.cookie)).status,200,'The other sponsor keeps independent access')
- console.log('PASS CLIENT-003 sponsor financials: released invoice balances and downloads, dispute retry and private finance resolution, and cross-client and revocation denials')
+ console.log('PASS CLIENT-003 sponsor financials: released balances and downloads, dispute retries and private outcomes after credit or void, cross-client and revocation denials, and authority-free restore')
 } finally {
  await browser?.close()
  await h.dispose()
+}
+
+async function verifyFinancialsRestore(db) {
+ const source=await createPortability({db,policy:portabilityPolicy}),exportId=await source.exports.create()
+ while((await source.exports.advance(exportId,{maxParts:16})).phase==='building'){}
+ const records=[]
+ for await(const record of readArchive(await source.exports.download(exportId)))records.push(record)
+ await source.exports.abort(exportId)
+ const authorities=['oa_sessions','g_client_portal_authority','g_invoice_access_authority']
+ for(const table of authorities){
+  assert((await db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first()).count>0,`${table} is live before export`)
+  assert(!records[0].tables.some(entry=>entry.name===table),`${table} stays out of the archive`)
+ }
+ const destination=await mkdtemp(join(tmpdir(),'gauge-financials-restore-'))
+ let proxy
+ try{
+  const configPath=resolve('wrangler.jsonc')
+  execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--persist-to',destination,'--config',configPath],{stdio:'pipe',maxBuffer:8*1024*1024,env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}})
+  proxy=await getPlatformProxy({configPath,persist:{path:join(destination,'v3')},remoteBindings:false})
+  const restored=await createPortability({db:proxy.env.DB,policy:portabilityPolicy}),importId=await restored.imports.create(records[0])
+  const parts=records.filter(record=>record.kind==='part')
+  for(const part of parts)await restored.imports.uploadPart(importId,part.index,part)
+  await restored.imports.finalize(importId,records.at(-1))
+  for(const table of authorities)assert.equal((await proxy.env.DB.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first()).count,0)
+
+  const tables=['g_invoices','g_invoiceCorrections','g_clientReceipts','g_payments','g_invoiceAccess','g_invoiceViews','g_invoiceDisputes','g_history','g_audit','g_receipts']
+  for(const table of tables){
+   const expected=parts.flatMap(part=>part.items).filter(item=>item.table===table).map(item=>item.row)
+   assert(expected.length>0,`${table} was exported`)
+   const keys=Object.keys(expected[0]).sort()
+   const ordered=rows=>rows.map(row=>JSON.stringify(keys.map(key=>row[key]))).sort()
+   for(const database of [db,proxy.env.DB]){
+    const {results}=await database.prepare(`SELECT * FROM ${table}`).all()
+    assert.deepEqual(ordered(results),ordered(expected),`${table} round-trips every exported field`)
+   }
+  }
+ }finally{
+  await proxy?.dispose()
+  await rm(destination,{recursive:true,force:true})
+ }
 }

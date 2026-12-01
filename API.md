@@ -1280,7 +1280,8 @@ current date. An invoice can have one open dispute, and the amount must be
 positive and within the outstanding balance when committed. A retry with the
 same key returns its acknowledgement while access is current. Billing shows
 the client submission to finance through its existing dispute review controls.
-The dispute leaves the invoice balance unchanged.
+The dispute leaves the invoice balance unchanged. Finance can still resolve an
+open dispute on the retained original after voiding it.
 
 Each invoice summary includes `latestClientDispute` for the signed-in sponsor’s
 own submission. It is `null` if they have submitted no dispute for that invoice.

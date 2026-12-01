@@ -14,7 +14,7 @@ function openOf(d: Report['data'], invoice: Row) {
  if (live.some(c => c.value.type === 'void')) return 0
  return invoice.value.totalMinor - sum(d.payments.filter(p => p.value.invoiceId === invoice.id).map(p => p.value.amountMinor)) - sum(live.map(c => c.value.amountMinor))
 }
-const outcomeLabels: Record<string, string> = { rejected: 'Rejected: the client owes it', withdrawn: 'Withdrawn by the client', credited: 'Credited (name the credit note)' }
+const outcomeLabels: Record<string, string> = { rejected: 'Rejected', withdrawn: 'Withdrawn by the client', credited: 'Credited (name the credit note)' }
 
 /** INVOICE-006: money received from a client under one reference, allocated across that client's invoices. */
 function receiptsBlock(d: Report['data'], today: string) {

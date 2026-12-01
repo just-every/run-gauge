@@ -6,6 +6,65 @@ import { assertRetainerSourceEditable } from './retainer-source-lock'
 import { enforceTimeReview, timeReviewer, reviewSettings, activeDelegation } from './time-review'
 import { assertTimeUnlocked, observedPolicy } from './time-policy'
 import { type Actor, Transaction, finance, access, get, all } from './store'
+import { assertPeriodWritable } from './period-locks'
+import { confirmedWallTime } from './form-input'
+
+export const timerRunning = (v: Value) => v.start != null && v.end === null && v.status === 'draft'
+
+function entryInstant(input: Value, field: 'start' | 'end', timezone: string, old?: Row) {
+ const wallTime = input[`${field}WallTime`]
+ if (wallTime === undefined) return instant(input[field])
+ // A note edit must keep the exact saved instant, including its offset and milliseconds.
+ const previous = old?.value.timezone === timezone ? old.value[field] ?? undefined : undefined
+ return confirmedWallTime(wallTime,input[`${field}Offset`],timezone,previous,field)
+}
+
+function recoveredIntervals(v: Value, end: number, split: boolean) {
+ const intervals: Value[] = []
+ let start = v.start as number
+ do {
+  const day = workDate(start,v.timezone)
+  let boundary = end
+  if (split && workDate(end - 1,v.timezone) !== day) {
+   // Find the first instant on the next local work day. Elapsed days need not be 24 hours.
+   let low = start, high = end
+   while (high - low > 1) {
+    const mid = low + Math.floor((high - low) / 2)
+    if (workDate(mid,v.timezone) === day) low = mid
+    else high = mid
+   }
+   boundary = high
+  }
+  const durationSeconds = Math.round((boundary - start) / 1000)
+  need(durationSeconds > 0,'Each draft interval needs at least one second. Choose Keep one interval if the midnight split is too short')
+  intervals.push({...v,start,end:boundary,workDate:day,durationSeconds})
+  start = boundary
+ } while (start < end)
+ need(!split || intervals.length > 1,'Choose Keep one interval if the confirmed time does not cross midnight')
+ return intervals
+}
+
+async function recoverTimer(env: Bindings, tx: Transaction, row: Row, input: Value) {
+ const v = row.value
+ need(timerRunning(v),'Timer already stopped',409)
+ need(['keep','split','discard'].includes(input.mode),'Choose how to recover the timer')
+ await assertRetainerSourceEditable(env,tx,row)
+ if (input.mode === 'discard') {
+  await assertPeriodWritable(env,tx,'time',v)
+  tx.observe('time',row)
+  tx.sql('DELETE FROM g_time WHERE id=?',row.id)
+  tx.audit('timer:recover','time',row.id,{mode:'discard',engagementId:v.engagementId,personId:v.personId},{previousRevision:row.revision})
+  return {id:row.id,revision:null}
+ }
+ const end = input.stopWallTime === undefined ? instant(input.end) : confirmedWallTime(input.stopWallTime,input.stopOffset,v.timezone)
+ need(end > v.start,'Stop time must be after the timer started')
+ need(end <= Date.now(),'Stop time cannot be in the future')
+ const [first,...rest] = recoveredIntervals(v,end,input.mode === 'split')
+ if (rest.length) await assertTimeUnlocked(env,tx,rest.map(entry=>entry.workDate))
+ const saved = await tx.record('time',first,row,undefined,'timer:recover')
+ for (const interval of rest) await tx.record('time',interval,undefined,undefined,'timer:recover')
+ return saved
+}
 export async function snapshotRates(env: Bindings,tx: Transaction,row: Row) {
  const engagement = await get(env,'engagements',row.value.engagementId); tx.observe('engagements',engagement)
  // Internal approvals freeze declared labor cost without inventing client terms.
@@ -16,12 +75,13 @@ export async function snapshotRates(env: Bindings,tx: Transaction,row: Row) {
  const phase=await phaseFor(env,tx,engagement.id,row.value.phaseKey)
  return freeze(env,tx,row,engagement,{mode:phase?.mode??budgets[0].value.mode,roundingSeconds:budgets[0].value.roundingSeconds,budgetId:budgets[0].id})
 }
-export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value): Promise<Row | null> {
- if (!['time:save','timer:start','timer:stop','time:submit','time:return','time:approve','time:correct'].includes(action)) return null
+export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value): Promise<Row | {id:string;revision:null} | null> {
+ if (!['time:save','timer:start','timer:stop','timer:recover','time:submit','time:return','time:approve','time:correct'].includes(action)) return null
  if (action === 'time:save' || action === 'timer:start') {
   const old = input.id ? await get(env,'time',input.id) : undefined
   if (old) { need(finance(a) || a.personId === old.value.personId, 'Only your own entry', 403); const original = await access(env,a,old.value.engagementId); tx.observe('engagements',original); need(old.value.personId === input.personId && old.value.engagementId === input.engagementId,'Cannot move an existing entry'); need(old.revision === input.revision,'Entry changed; reload',409); need(['draft','returned'].includes(old.value.status),'Submitted or approved entries require return/correction',409) }
   if(a.appKey&&old)need(old.value.status==='draft','App credentials edit draft time only',403)
+  if(old)need(!timerRunning(old.value),'Stop or recover the running timer first',409)
   if(old)await assertRetainerSourceEditable(env,tx,old)
   if(old)await assertTimeUnlocked(env,tx,[old.value.workDate])
   const policy=await observedPolicy(env,tx),settings=reviewSettings(policy)
@@ -30,9 +90,11 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
   need(e.value.type !== 'internal' || !billable,'Internal time cannot be billable')
   const task = await get(env,'tasks',text(input.taskId,'Task')); need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task); need(task.value.billable!==false||!billable,'This task is nonbillable')
-  const dateOnly=old?.value.source?.clockInstants==='not-supplied'; const start = dateOnly ? null : action === 'timer:start' ? Date.now() : instant(input.start), end = dateOnly ? null : action === 'timer:start' ? null : instant(input.end)
-  need(end === null || end > start!,'End must follow start'); need(end === null || end <= Date.now()+60000,'Time cannot end in the future')
   const timezone = zone(input.timezone)
+  const dateOnly=old?.value.source?.clockInstants==='not-supplied'
+  const start = dateOnly ? null : action === 'timer:start' ? Date.now() : entryInstant(input,'start',timezone,old)
+  const end = dateOnly || action === 'timer:start' ? null : entryInstant(input,'end',timezone,old)
+  need(end === null || end > start!,'End must follow start'); need(end === null || end <= Date.now()+60000,'Time cannot end in the future')
   await assertTimeUnlocked(env,tx,[dateOnly?date(input.workDate):workDate(start!,timezone)])
   const phase=await phaseFor(env,tx,e.id,task.value.phaseKey)
   if(phase)need(String(input.service).toLowerCase()===phase.service.toLowerCase(),'Use the approved phase service for this task')
@@ -43,7 +105,14 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
  const v = {...row.value}; const manage = ['time:approve','time:return','time:correct'].includes(action)
  const e = manage&&action!=='time:correct' ? await timeReviewer(env,a,tx,row) : await access(env,a,v.engagementId,manage); tx.observe('engagements',e)
  if (!manage) need(finance(a) || a.personId === v.personId,'Only your own entry',403)
- if (action === 'timer:stop') { need(v.start !== null && v.end === null,'Timer already stopped',409); v.end=Date.now(); v.durationSeconds=Math.round((v.end-v.start)/1000); need(v.end>v.start,'Timer has no elapsed duration') }
+ if (action === 'timer:recover') return recoverTimer(env,tx,row,input)
+ if (action === 'timer:stop') {
+  need(timerRunning(v),'Timer already stopped',409)
+  v.end=Date.now()
+  need(workDate(v.end,v.timezone)===v.workDate,'Review the overnight timer and confirm the actual stop time',409)
+  v.durationSeconds=Math.round((v.end-v.start)/1000)
+  need(v.end>v.start,'Timer has no elapsed duration')
+ }
  if (action === 'time:submit') { need(v.durationSeconds > 0 && ['draft','returned'].includes(v.status),'Stop the timer and save a draft first'); const policy=await observedPolicy(env,tx);await enforceTimeReview(env,a,tx,row,policy);v.status='submitted';v.submittedAt=Date.now();v.reviewApprovals=[];v.reviewPolicyRevision=policy?.revision??null }
  if (action === 'time:return') { need(v.status === 'submitted','Only submitted time can be returned'); v.status='returned'; v.reviewNote=text(input.reason,'Return reason');v.reviewApprovals=[] }
  if (action === 'time:approve') { need(v.status === 'submitted','Approve the exact submitted revision'); const policy=await observedPolicy(env,tx),settings=await enforceTimeReview(env,a,tx,row,policy)

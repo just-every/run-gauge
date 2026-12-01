@@ -2,7 +2,7 @@ import { harvestTimeNote } from './ui-harvest-history'
 // Time and approvals: the manual time (or correction) form, the persistent timer,
 // and recorded work with each row's decisions on its exact revision.
 import { type Actor, finance } from './store'
-import type { Value } from './model'
+import type { Row, Value } from './model'
 import { escape as e, input as i, area, select as s, check, form, decision, table, open } from './ui-forms'
 import { localValue } from './form-input'
 import { hours, day, chip, nameOf } from './ui-format'
@@ -11,18 +11,58 @@ import { workDate } from './model'
 import { timePolicySection, timeReviewSection } from './ui-time-policy'
 import { timesheetSection } from './ui-timesheets'
 import type { Report } from './ui-describe'
+import { timerRunning } from './time'
+
+const recoveryModes = [
+ { id:'keep',revision:'',value:{name:'Keep one interval'} },
+ { id:'split',revision:'',value:{name:'Split at work-timezone midnight'} },
+]
+
+function runningTimer(a: Actor, report: Report, row: Row) {
+ const d = report.data, v = row.value
+ const overnight = workDate(Date.now(),v.timezone) !== v.workDate
+ const started = localValue(v.start,v.timezone,true).replace('T',' ')
+ const fields = `${s('mode','How to record the time',recoveryModes,undefined,'Choose an option')}
+  <label class="g-field"><span>Actual stop date and time</span><input name="stopWallTime" type="datetime-local" step="1" required></label>
+  ${i('stopOffset','UTC offset for a repeated clock hour (optional)','', 'text',false)}`
+ return `<section class="g-card" data-timer-recovery="${e(a.session.operator.id)}:${e(row.id)}:${e(row.revision)}">
+  <h2>${overnight ? 'Review overnight timer' : 'Running timer'}</h2>
+  <p>${e(nameOf(d.people,v.personId))} · ${e(nameOf(d.engagements,v.engagementId))} · ${e(nameOf(d.tasks,v.taskId))}</p>
+  <p>Started <time datetime="${new Date(v.start).toISOString()}">${e(started)}</time> (${e(v.timezone)}).</p>
+  ${overnight ? '' : decision('timer:stop','Stop timer now',row)}
+  <p>If you stopped while offline or forgot the timer, enter when work actually ended in ${e(v.timezone)}.</p>
+  ${form('timer:recover','Confirm actual time',fields,row,'Confirm and save draft time','g-bare')}
+  <p role="status" data-timer-status hidden></p>
+  <details class="g-reveal" data-timer-discard><summary>Discard this timer</summary><p>Discarding ends the timer and removes the interval.</p>
+   ${decision('timer:recover','Confirm discard',row,false,'secondary','<input type="hidden" name="mode" value="discard">')}
+  </details>
+ </section>`
+}
+
+function entryTimes(t: Value, zone: string, editing: boolean) {
+ if (t.source?.clockInstants === 'not-supplied') return i('workDate', 'Work date', t.workDate, 'date') + i('durationSeconds', 'Actual duration (seconds)', t.durationSeconds, 'number')
+ if (!editing) return i('startLocal', 'Start', '', 'datetime-local') + i('endLocal', 'End', '', 'datetime-local')
+ return `<label class="g-field"><span>Start</span><input name="startWallTime" type="datetime-local" step="1" value="${e(localValue(t.start,zone,true))}" required></label>
+  <label class="g-field"><span>End</span><input name="endWallTime" type="datetime-local" step="1" value="${e(localValue(t.end,zone,true))}" required></label>
+  <details class="g-reveal g-field--wide"><summary>UTC offsets for a repeated clock hour</summary>
+   ${i('startOffset','Start UTC offset (optional)','','text',false)}
+   ${i('endOffset','End UTC offset (optional)','','text',false)}
+  </details>`
+}
 
 export function timeSection(a: Actor, report: Report, options: Value) {
  const d = report.data, row = d.time.find(r => r.id === options.edit), t = row?.value ?? {}
- const own = finance(a) || t.personId === a.personId, editable = !row || (own && ['draft', 'returned'].includes(t.status))
+ const own = finance(a) || t.personId === a.personId, editable = !row || (own && !timerRunning(t) && ['draft', 'returned'].includes(t.status))
  const people = finance(a) ? d.people : d.people.filter(p => p.id === a.personId)
+ const running = d.time.filter(r => timerRunning(r.value) && (finance(a) || r.value.personId === a.personId))
  let body = '<div class="g-titlebar"><h1>Time and approvals</h1></div><p class="g-lede">Record actual duration in an explicit work timezone. Approval fixes rates, rounding and the exact revision. Correct an approved entry with a reason before editing it.</p>'
  const zone = t.timezone ?? report.agency.timezone
  // Start and End are wall-clock times in the Work timezone below; the server adds its UTC offset.
- const interval = t.source?.clockInstants === 'not-supplied' ? i('workDate', 'Work date', t.workDate, 'date') + i('durationSeconds', 'Actual duration (seconds)', t.durationSeconds, 'number') : i('startLocal', 'Start', localValue(t.start, zone), 'datetime-local') + i('endLocal', 'End', localValue(t.end, zone), 'datetime-local')
  const forms = []
- if (editable) forms.push(form('time:save', row ? 'Correct time entry' : 'Manual time', s('engagementId', 'Engagement', d.engagements, t.engagementId) + s('personId', 'Person', people, t.personId ?? a.personId) + s('taskId', 'Task', d.tasks, t.taskId) + i('service', 'Service', t.service ?? 'Delivery') + interval + i('timezone', 'Work timezone', zone) + area('notes', 'Work notes', t.notes) + check('billable', 'Billable', t.billable ?? reviewSettings(d.timePolicies[0]).serviceBillability[t.service??'Delivery'] ?? true), row, 'Save', 'g-card--form'))
- forms.push(form('timer:start', 'Start persistent timer', s('engagementId', 'Engagement', d.engagements) + s('personId', 'Person', people, a.personId) + s('taskId', 'Task', d.tasks) + i('service', 'Service', 'Delivery') + i('timezone', 'Work timezone', report.agency.timezone) + area('notes', 'Work notes') + check('billable', 'Billable', reviewSettings(d.timePolicies[0]).serviceBillability.Delivery??true), undefined, 'Save', 'g-card--form'))
+ if (editable) forms.push(form('time:save', row ? 'Correct time entry' : 'Manual time', s('engagementId', 'Engagement', d.engagements, t.engagementId) + s('personId', 'Person', people, t.personId ?? a.personId) + s('taskId', 'Task', d.tasks, t.taskId) + i('service', 'Service', t.service ?? 'Delivery') + entryTimes(t,zone,!!row) + i('timezone', 'Work timezone', zone) + area('notes', 'Work notes', t.notes) + check('billable', 'Billable', t.billable ?? reviewSettings(d.timePolicies[0]).serviceBillability[t.service??'Delivery'] ?? true), row, 'Save', 'g-card--form'))
+ const available = people.filter(person => !running.some(r => r.value.personId === person.id))
+ if (!running.length || available.length) forms.push(form('timer:start', 'Start persistent timer', s('engagementId', 'Engagement', d.engagements) + s('personId', 'Person', available, a.personId) + s('taskId', 'Task', d.tasks) + i('service', 'Service', 'Delivery') + i('timezone', 'Work timezone', report.agency.timezone) + area('notes', 'Work notes') + check('billable', 'Billable', reviewSettings(d.timePolicies[0]).serviceBillability.Delivery??true), undefined, 'Save', 'g-card--form'))
+ if (running.length) body += running.map(r => runningTimer(a,report,r)).join('') + '<script defer src="/gauge-timer-recovery.js"></script>'
  body += timeReviewSection(report) + timesheetSection(a,report,options) + forms.join('')
  // Entries waiting for a decision come first, as on Review.
  const recorded = [...d.time.filter(r => r.value.status === 'submitted'), ...d.time.filter(r => r.value.status !== 'submitted')]
@@ -35,7 +75,6 @@ export function timeSection(a: Actor, report: Report, options: Value) {
   { label: 'Status', wrap: true, size: 'status', line: 2, cell: r => `${chip(r.value.status)}${r.value.source?.billingStatus === 'unknown' ? '<span class="g-sub">Billing held · source invoice status unknown</span>' : ''}${r.value.reviewNote ? `<span class="g-sub">${e(r.value.reviewNote)}</span>` : ''}` },
  ], r => {
   const self = finance(a) || r.value.personId === a.personId, lead = finance(a) || (a.role === 'lead' && d.engagements.some(x => x.id === r.value.engagementId && x.value.leadId === a.personId)) || d.timeDelegations.some(x=>activeDelegation(x,d.engagements.find(e=>e.id===r.value.engagementId)!,a,workDate(Date.now(),a.timezone),r.value.workDate)); let buttons = ''
-  if (self && r.value.start !== null && r.value.end === null) buttons += decision('timer:stop', 'Stop timer', r)
   if (self && r.value.durationSeconds && ['draft', 'returned'].includes(r.value.status)) buttons += decision('time:submit', 'Submit exact revision', r)
   if (lead && r.value.status === 'submitted') buttons += decision('time:approve', 'Approve exact revision', r) + decision('time:return', 'Return for correction', r, true)
   if (lead && r.value.status === 'approved') buttons += decision('time:correct', 'Reopen with audited correction', r, true, 'quiet')

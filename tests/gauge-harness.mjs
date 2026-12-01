@@ -33,19 +33,27 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
   modules.push({type:'ESModule',path:join(server,'gauge-test-clock.mjs'),contents:await readFile(new URL('./gauge-test-clock.mjs',import.meta.url),'utf8')})
   modules.push({type:'ESModule',path:join(server,'gauge-test-clock-install.mjs'),contents:`
    const NativeDate=Date
+   let now=${timestamp}
+   export const setNow=value=>{now=value}
    globalThis.Date=class extends NativeDate {
-    constructor(...args){super(...(args.length?args:[${timestamp}]))}
-    static now(){return ${timestamp}}
+    constructor(...args){super(...(args.length?args:[now]))}
+    static now(){return now}
    }
   `})
   modules.unshift({type:'ESModule',path:join(server,'gauge-test-entry.mjs'),contents:`
-   import './gauge-test-clock-install.mjs'
+   import {setNow} from './gauge-test-clock-install.mjs'
    import worker from './${config.main}'
    import {clockDatabase} from './gauge-test-clock.mjs'
-   const bindings=env=>({...env,DB:clockDatabase(env.DB,${timestamp})})
+   const bindings=env=>({...env,DB:clockDatabase(env.DB,Date.now())})
    export default {
     ...worker,
-    fetch:(request,env,ctx)=>worker.fetch(request,bindings(env),ctx),
+    async fetch(request,env,ctx){
+     if(request.method==='POST'&&new URL(request.url).pathname==='/__gauge-test-clock'){
+      setNow(await request.json())
+      return new Response(null,{status:204})
+     }
+     return worker.fetch(request,bindings(env),ctx)
+    },
     scheduled:(event,env,ctx)=>worker.scheduled(event,bindings(env),ctx),
    }
   `})
@@ -61,6 +69,12 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  const encoded=async options=>{if(!(options.body instanceof FormData))return options;const form=new Request(origin,{method:'POST',body:options.body});return {...options,body:await form.arrayBuffer(),headers:{...options.headers,'content-type':form.headers.get('content-type')}}}
  const request=async(path,cookie='',options={})=>{const sent=await encoded(options);return mf.dispatchFetch(origin+path,{redirect:'manual',...sent,headers:{...(cookie?{cookie}:{}),...sent.headers}})}
  const post=(path,input,cookie='')=>request(path,cookie,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(input)})
+ const setNow=async value=>{
+  assert(timestamp!==undefined,'Set an explicit initial test clock before advancing it')
+  const next=Date.parse(value);assert(Number.isFinite(next),'Test clock must be an explicit instant')
+  assert.equal((await post('/__gauge-test-clock',next)).status,204)
+  timestamp=next
+ }
  let closed;const close=()=>closed??=mf.dispose()
  try{await mf.ready
  const cookieOf=response=>response.headers.getSetCookie().map(l=>l.split(';')[0]).join('; ')
@@ -74,7 +88,7 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  const cmd=async(action,input={},cookie=owner,expected=200)=>{const response=await post('/api/gauge/command',{key:randomUUID(),action,...input},cookie),body=await response.json();assert.equal(response.status,expected,`${action}: ${JSON.stringify(body)}`);return body}
  const state=async(cookie=owner)=>{const r=await request('/api/gauge/state?from=2026-10-01&to=2026-10-31',cookie);assert.equal(r.status,200);return r.json()}
  const database=databaseBinding?await mf.getD1Database('DB'):undefined
- return {logs,mails,providerRequests,providerEdge,scheduled:(time)=>request('/cdn-cgi/local/scheduled'+(time==null?'':'?time='+encodeURIComponent(time))),...(databaseBinding?{db:timestamp===undefined?database:clockDatabase(database,timestamp)}:{}),directory,origin,owner,vars,request,post,cmd,state,invite,close,dispose:async()=>{await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true})}}
+ return {logs,mails,providerRequests,providerEdge,scheduled:(time)=>request('/cdn-cgi/local/scheduled'+(time==null?'':'?time='+encodeURIComponent(time))),get db(){return !database||timestamp===undefined?database:clockDatabase(database,timestamp)},directory,origin,owner,vars,request,post,cmd,state,invite,setNow,close,dispose:async()=>{await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true})}}
  }catch(error){await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true});throw error}
 }
 

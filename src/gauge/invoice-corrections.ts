@@ -86,6 +86,7 @@ export async function invoiceCorrectionCommand(env: Bindings, a: Actor, tx: Tran
   return tx.record('invoiceCorrections', { ...correction.value, status: 'issued', number: await reserveNumber(env, tx, 'g_credit_sequence', 'CN'), approvedBy: a.session.operator.id, approvedAt: Date.now() }, correction, undefined, action)
  }
  const invoice = await get(env, 'invoices', text(input.id, 'Invoice'))
+ need(!invoice.value.harvestOpening,'Harvest openings retain their source documents and do not support native invoice corrections',409)
  need(invoice.revision === input.revision, 'Invoice revision changed; reload before correcting it', 409)
  tx.observe('invoices', invoice)
  const v = invoice.value, on = date(input.date), reason = text(input.reason, 'Reason')

@@ -6,6 +6,36 @@ import { date, integer, need, sum, text, type Value } from './model'
 
 export const harvestFinanceKinds = ['expenses','estimates','invoices','payments','retainers'] as const
 const metrics = ['expenseMinor','estimateMinor','invoiceMinor','invoicePaidMinor','paidMinor','outstandingMinor','openingMinor','allowanceMinor','usedMinor','closingMinor','carryInMinor','carryOutMinor']
+export const harvestPeriodMetrics = {
+ invoiceCount: 'Invoice count', invoiceMinor: 'Invoice total',
+ paymentCount: 'Payment count', paymentMinor: 'Payment total',
+} as const
+
+export function harvestInvoicePeriod(invoices:Value[], payments:Value[], from:string, cutoverDate:string) {
+ const inPeriod=(r:Value)=>r.date>=from&&r.date<cutoverDate
+ const periodInvoices=invoices.filter(inPeriod),periodPayments=payments.filter(inPeriod)
+ const totals={
+  invoiceCount:periodInvoices.length,invoiceMinor:sum(periodInvoices.map(r=>r.amountMinor)),
+  paymentCount:periodPayments.length,paymentMinor:sum(periodPayments.map(r=>r.amountMinor)),
+ }
+ const byInvoice=new Map<string,Value[]>()
+ for(const payment of payments){
+  const rows=byInvoice.get(payment.invoiceId)??[]
+  rows.push(payment)
+  byInvoice.set(payment.invoiceId,rows)
+ }
+ const openings=invoices.filter(r=>r.date<cutoverDate&&r.amountMinor>0).flatMap(invoice=>{
+  const receipts=byInvoice.get(invoice.id)??[]
+  const paidMinor=sum(receipts.filter(r=>r.date<cutoverDate).map(r=>r.amountMinor))
+  const openingMinor=sum([invoice.amountMinor,-paidMinor])
+  const problems=[]
+  if(openingMinor<0||paidMinor<0||receipts.some(r=>r.date<invoice.date))problems.push('Dated source payments do not reconcile to this invoice.')
+  if(receipts.some(r=>r.date>=cutoverDate))problems.push('Harvest has payment activity on or after cutover.')
+  if(openingMinor===0&&!problems.length)return []
+  return [{invoice,openingMinor,paidMinor,problems}]
+ })
+ return {totals,openings}
+}
 export function harvestFinance(m:Value, content:string|undefined, clients:Map<string,string>, projects:Map<string,string>, projectClients:Map<string,string>, id:(kind:string,source:string)=>string, add:(file:string,index:number,kind:string,source:string,payload:Value,effects:TargetEffect[])=>void) {
  const findings:Value[]=[], records:Record<string,Value[]>={}, controls:Record<string,Value>={}, counts:Record<string,number>={}
  const report=(kind:string,reason:string,sourceId?:string)=>findings.push({kind,reason,...(sourceId?{sourceId}:{})})
@@ -39,7 +69,13 @@ export function harvestFinance(m:Value, content:string|undefined, clients:Map<st
      v.familyId=text(v.familyId,'Stable retainer family ID',200)
     }else{
      v.amountMinor=signed(v.amountMinor,'Source amount')
-     if(kind==='invoices'){v.paidMinor=signed(v.paidMinor,'Invoice paid amount');v.outstandingMinor=signed(v.outstandingMinor,'Invoice outstanding amount');if(sum([v.amountMinor,-v.paidMinor])!==v.outstandingMinor)report(kind,'Invoice amount, paid and outstanding do not reconcile',v.id)}
+     if(kind==='invoices'){
+      v.paidMinor=signed(v.paidMinor,'Invoice paid amount');v.outstandingMinor=signed(v.outstandingMinor,'Invoice outstanding amount')
+      if(v.reference!=null&&v.reference!=='')v.reference=text(v.reference,'Harvest invoice reference',200)
+      if(v.dueDate!=null&&v.dueDate!=='')v.dueDate=date(v.dueDate)
+      if(v.dueDate&&v.dueDate<v.date)report(kind,'Original due date precedes the invoice date',v.id)
+      if(sum([v.amountMinor,-v.paidMinor])!==v.outstandingMinor)report(kind,'Invoice amount, paid and outstanding do not reconcile',v.id)
+     }
     }
    }
    const review=m.sourceCoverage?.[kind]

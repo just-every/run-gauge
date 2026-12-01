@@ -44,7 +44,7 @@ export async function periodPreview(env:Bindings,a:Actor,input:Value,tx?:Transac
   const recorded=sum(time.filter(t=>t.value.personId===person.id&&t.value.durationSeconds>0).map(t=>t.value.durationSeconds))
   if(expected>recorded)blocking.push({kind:'people',id:person.id,reason:'Missing time against the recorded calendar',expectedSeconds:expected,recordedSeconds:recorded})
  }
- const invoices=data.invoices.filter(i=>inWindow(i.value.issueDate,window.from,window.to)),standings=liveInvoices(data,window.to)
+ const invoices=data.invoices.filter(i=>!i.value.harvestOpening&&inWindow(i.value.issueDate,window.from,window.to)),standings=liveInvoices(data,window.to)
  for(const invoice of invoices){const standing=standings.find(s=>s.invoice.id===invoice.id),net=standing?.netMinor??0,credits=data.invoiceCorrections.filter(c=>c.value.invoiceId===invoice.id&&c.value.status==='issued'&&c.value.date<=window.to).map(c=>({id:c.id,revision:c.revision})),basis=sha256(canonicalJson({invoice,credits,net})),match=data.periodMatches.find(m=>m.value.invoiceId===invoice.id&&m.value.month===window.month&&m.value.basis===basis&&m.value.amountMinor===net&&m.value.currency===invoice.value.currency)
   if(!match)blocking.push({kind:'invoices',id:invoice.id,reason:'Unmatched invoice or changed reconciliation basis',amountMinor:net,currency:invoice.value.currency,basis})
  }

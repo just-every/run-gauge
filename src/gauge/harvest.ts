@@ -16,6 +16,7 @@ export function parseCsv(source: string): Record<string,string>[] {
  return rows.map((r,i)=>{need(r.length===header.length,`CSV row ${i+2} has the wrong column count`);return Object.fromEntries(header.map((h,j)=>[h,r[j]]))})
 }
 export interface HarvestInput { manifest: Value; files: Record<string,string>; workbook?: {base64:string}; archives?: {name:string;mediaType:string;base64:string}[] }
+export const harvestTargetId=(namespace:string,kind:string,id:string)=>`hv_${sha256(`${namespace}:${kind}:${id}`).slice(0,32)}`
 export function harvest(input:HarvestInput,expectedCurrency:string) {
  const m=input.manifest;need(m && typeof m==='object','Manifest required');need(typeof m.currency==='string'&&/^[A-Z]{3}$/.test(m.currency),'Declare the Harvest package currency as a three-letter ISO currency code');const currency=m.currency;need(Intl.supportedValuesOf('currency').includes(currency),'Declare a supported Harvest ISO currency')
  need(m.currencyPolicy===undefined||m.currencyPolicy==='keep-source-currency','Declare currencyPolicy as keep-source-currency; conversion is never an import option')
@@ -23,7 +24,7 @@ export function harvest(input:HarvestInput,expectedCurrency:string) {
  need(m.units==='decimal-hours'&&m.coverage==='all-time','Declare decimal-hours and all-time coverage');zone(m.timezone);text(m.namespace,'Stable source account namespace')
  const bundle:SourceBundle={records:[],artifacts:[],diagnostics:[]},effects=new Map<string,TargetEffect[]>(),totals:Record<string,{count:number;seconds:number;amountMinor:number}>={}
  const timeControls: Record<string, HarvestTimeControl> = {}, historicalRates = new Map<string, ReturnType<typeof normalizeHarvestRates>>()
- const namespace=`harvest:${m.namespace}`,id=(k:string,s:string)=>`hv_${sha256(`${namespace}:${k}:${s}`).slice(0,32)}`
+ const namespace=`harvest:${m.namespace}`,id=(k:string,s:string)=>harvestTargetId(namespace,k,s)
  const records:Record<string,Record<string,string>[]>={}
  need(!input.workbook || !Object.hasOwn(input.files,'time.csv'),'Supply time.csv or time.xlsx, never both')
  const workbook=input.workbook?harvestWorkbook(input.workbook.base64,m.timeWorksheet,m.columns?.time?.date??'Date'):undefined

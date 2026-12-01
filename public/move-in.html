@@ -117,6 +117,12 @@ credentials, requires fresh private settings, and refuses corrupt archives or an
 occupied destination. There is no released Gauge dataset requiring an upgrade yet;
 new migrations remain forward-only after the first release.
 
+## Harvest invoice cutover
+
+Once the Harvest import is complete, open **Harvest invoice cutover** on **Imports**. Select the import and the first day after the full comparison month in the agency timezone. Enter the invoice and payment counts and signed USD totals from the independently reconciled shadow ledger. Count invoices by original invoice date and payments by receipt date. Gauge shows both sets of figures and holds adoption if a total differs or the capture does not cover the entire month.
+
+The owner can adopt each eligible open invoice. In the original finance capture, map the client, project and original due date, and map the invoice number as `reference` when it differs from the stable source ID. A recorded source payment or refund on or after the cutover date holds that invoice for reconciliation. Billing shows the original invoice reference and due date, links to the retained source and carries just the exact balance that was open when Gauge took over. Record subsequent payments in Gauge against the adopted invoice. Each Harvest account has one cutover date and each original invoice can be adopted once.
+
 ## What this kit does not map
 
 - Native invoice issuance, payment settlement, estimate acceptance or retainer billing from source finance. Structured historical finance and PDFs remain evidence.

@@ -39,7 +39,7 @@ export function cashForecast(data: Record<string, Row[]>, forecast: Forecast) {
   const e = data.engagements.find(r => r.id === f.engagementId)!, client = clients.get(e.value.clientId), set = client?.value.paymentTermsDays ?? null, terms: number = set ?? 30
   const daysLate = client?.value.daysLate ?? null, percent = client?.value.collectionPercent ?? 100
   const incomplete = [...f.incomplete], sources = { ...f.sources, clients: client ? [client.id] : [], milestones: [...(f.sources.milestones ?? [])], invoices: [] as string[], payments: [] as string[], invoiceCorrections: [] as string[], fixedCharges: [] as string[],timeSlices:(data.timeSlices??[]).filter(s=>s.value.engagementId===e.id).map(s=>s.id),capWriteDowns:(data.capWriteDowns??[]).filter(s=>s.value.engagementId===e.id).map(s=>s.id),retainerSchedules:[] as string[],retainerCharges:[] as string[] }
-  const billing=projectBillingData(data,e.id,asOf),actualInvoices=billing.invoices.filter(i=>i.value.issueDate<=asOf),receipts=billing.payments.filter(p=>p.value.date<=asOf),live=new Map(liveInvoices(billing,asOf).map(s=>[s.invoice.id,s]))
+  const billing=projectBillingData(data,e.id,asOf,undefined,true),actualInvoices=billing.invoices.filter(i=>i.value.issueDate<=asOf),receipts=billing.payments.filter(p=>p.value.date<=asOf),live=new Map(liveInvoices(billing,asOf).map(s=>[s.invoice.id,s]))
   const issuedMilestones = new Set<string>(), billedByMonth = new Map<string, number>()
   for (const invoice of actualInvoices.filter(i => !i.value.reissueOf)) for (const line of invoice.value.lines) {
    if(line.kind==='timeSlices'){const slice=(data.timeSlices??[]).find(s=>s.id===line.sourceId);const sourceDate=line.sourceDate??slice?.value.date;if(sourceDate){const month=sourceDate.slice(0,7);billedByMonth.set(month,sum([billedByMonth.get(month)??0,line.amountMinor]))}continue}
@@ -150,7 +150,7 @@ export function cashForecast(data: Record<string, Row[]>, forecast: Forecast) {
  for (const f of forecast.engagements) for (const m of f.months) { const row = at(f.currency, m.month); row.revenueMinor += m.committedFeesMinor; row.tentativeMinor += m.tentativeFeesMinor }
  for (const p of forecast.pipeline) for (const m of p.months) at(p.currency, m.month).pipelineMinor += m.weightedMinor
  for (const e of engagements) for (const x of e.items) {
-  at(e.currency, x.invoiceMonth).invoicesMinor += x.amountMinor
+  if(!x.invoiceSnapshot?.value.harvestOpening)at(e.currency, x.invoiceMonth).invoicesMinor += x.amountMinor
   const cash = at(e.currency, x.cashMonth); cash.openMinor += x.openMinor; cash.expectedMinor += x.expectedMinor; if (x.pastDue) cash.pastDueMinor += x.openMinor
   const late = at(e.currency, x.historicalMonth ?? x.cashMonth); late.historicalOpenMinor += x.openMinor; late.historicalExpectedMinor += x.expectedMinor
   for (const row of [cash, late]) if (!row.engagements.includes(e.engagementId)) row.engagements.push(e.engagementId)
@@ -164,7 +164,8 @@ export function cashForecast(data: Record<string, Row[]>, forecast: Forecast) {
  const issuedItems = engagements.flatMap(e => e.items.filter(i => i.issued).map(i => ({ currency: e.currency, ...i })))
  const issuedTotals = [...new Set(issuedItems.map(i => i.currency))].sort().map(currency => {
   const items = issuedItems.filter(i => i.currency === currency)
-  return { currency, invoicedMinor: sum(items.map(i => i.amountMinor)), creditedMinor: sum(items.map(i => i.creditedMinor ?? 0)), paidMinor: sum(items.map(i => i.paidMinor)), disputedMinor: sum(items.map(i => i.disputedMinor ?? 0)), openMinor: sum(items.map(i => i.openMinor + (i.disputedMinor ?? 0))) }
+  const openingBalanceMinor=sum(items.filter(i=>i.invoiceSnapshot?.value.harvestOpening).map(i=>i.amountMinor))
+  return { currency, invoicedMinor: sum(items.filter(i=>!i.invoiceSnapshot?.value.harvestOpening).map(i => i.amountMinor)), ...(openingBalanceMinor?{openingBalanceMinor}:{}), creditedMinor: sum(items.map(i => i.creditedMinor ?? 0)), paidMinor: sum(items.map(i => i.paidMinor)), disputedMinor: sum(items.map(i => i.disputedMinor ?? 0)), openMinor: sum(items.map(i => i.openMinor + (i.disputedMinor ?? 0))) }
  })
  const paymentTotals = issuedTotals.filter(t => issuedItems.some(i => i.currency === t.currency && i.paymentSnapshots.length)).map(t => ({ currency: t.currency, amountMinor: t.paidMinor }))
  const processor=(data.processorPayments??[]).filter(p=>new Date(p.value.lastReadAt??p.value.recordedAt??0).toISOString().slice(0,10)<=asOf)

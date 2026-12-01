@@ -44,7 +44,7 @@ import { specialistHandoffCommand } from './specialist-handoff'
 import { timeCommand } from './time'
 import { expenseCommand } from './expenses'
 import { billingCommand } from './billing'
-import { importCommand } from './imports'
+import { harvestCutoverAdopt, importCommand } from './imports'
 import { proposalCommand } from './proposals'
 import { opportunityCommand } from './pipeline'
 import { resourceCommand } from './resources'
@@ -118,7 +118,8 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='retainer:preview')return retainerPreview(env,a,input)
  if(action==='delivery:preview')return deliveryPreview(env,a,input)
  if(action==='staffing:preview')return schedulePreview(env,a,input)
- if(action.startsWith('import:')){const result=await importCommand(env,a,action,input);await seal(env,true);return result}
+ if(action.startsWith('import:')&&action!==harvestCutoverAdopt){const result=await importCommand(env,a,action,input);await seal(env,true);return result}
+ if(action===harvestCutoverAdopt)need(a.role==='owner'&&a.session.kind==='native','Only the native owner can adopt a Harvest opening balance',403)
  const followupProof=action==='providerJob:apply-followup'?await verifyProviderFollowup(env,a,input):null
  const digestInput=followupProof?{...input,signature:'verified-workflow-proof'}:input
  const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action})),previous=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
@@ -129,6 +130,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='opportunity:convert')tx.customWrite={scope:'engagements',values:input.customFields}
  const alertInputs=await observeBudgetAlerts(env,tx,action)
  let result:Value|null=action.startsWith('privacy:')?await privacyCommand(env,a,tx,action,input):followupProof?await applyProviderFollowup(env,a,tx,input,followupProof):await retainerCommand(env,a,tx,action,input)
+ if(action===harvestCutoverAdopt)result=await importCommand(env,a,action,input,tx)
  if(!result)result=await vendorCommand(env,a,tx,action,input)
  if(!result)result=await analystCapture(env,a,tx,action,input)
  if(!result)result=await learningCommand(env,a,tx,action,input)

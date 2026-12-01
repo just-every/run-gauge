@@ -44,6 +44,22 @@ try {
  const read=async(row,cookie=owner)=>{const response=await request('/api/gauge/saved/'+row.id,cookie);assert.equal(response.status,200,await response.clone().text());return response.json()}
  const path=(row,snapshot,format)=>`/api/gauge/saved/${row.id}.${format}?`+new URLSearchParams({revision:snapshot.definition.revision,fingerprint:snapshot.fingerprint})
  const profitSnapshot=await read(profit,finance.cookie),utilSnapshot=await read(utilization,leadUser.cookie)
+ const profitFeed=await cmd('reportfeed:grant',{id:profit.id,revision:profit.revision,label:'Finance dashboard'})
+ const feedPath=row=>`/api/gauge/v1/saved-reports/${row.id}/feed`
+ const feedRequest=(row,credential,options={})=>request(feedPath(row),'',{...options,headers:{authorization:'Bearer '+credential}})
+ const feedResponse=await feedRequest(profit,profitFeed.token)
+ assert.equal(feedResponse.status,200)
+ assert.equal(feedResponse.headers.get('gauge-api-version'),'1')
+ assert.equal(feedResponse.headers.get('cache-control'),'no-store')
+ const feed=await feedResponse.json()
+ assert.deepEqual(feed.table,profitSnapshot.table,'Feed rows and cohort totals are the displayed report table')
+ assert.equal(feed.fingerprint,profitSnapshot.fingerprint)
+ assert(!Object.hasOwn(feed,'result'),'Feed excludes internal report sources')
+ assert.equal((await feedRequest(utilization,profitFeed.token)).status,403,'Credential cannot read another saved report')
+ assert.equal((await feedRequest(profit,profitFeed.token,{method:'POST'})).status,405,'Feed is read-only')
+ await cmd('reportfeed:revoke',{id:profitFeed.id,revision:profitFeed.revision})
+ assert.equal((await feedRequest(profit,profitFeed.token)).status,401,'Revocation blocks the next request')
+
  const usd=profitSnapshot.table.rows.find(r=>r[1]==='USD'),unknown=profitSnapshot.table.rows.find(r=>r[1]==='CAD')
  assert.deepEqual(usd,['=SUM(1,2)','USD',27000,45000,18000,5,20000],'Two USD projects: 3 hours × frozen rates; exact currency and custom sums')
  assert.deepEqual(unknown,['=SUM(1,2)','CAD',null,null,null,null,null],'Unpriced CAD sources remain unknown, never merged into USD')

@@ -20,6 +20,7 @@ import { commercialClientResponse } from './commercial-client'
 import { filters as customFilters } from './custom-values'
 import { savedArtifact } from './saved-report-export'
 import { savedRead } from './custom-fields'
+import { savedFeedCommand, savedFeedRead } from './saved-report-feeds'
 import { receivablesRead, receivablesCsv } from './receivables'
 import { handoffDownload } from './specialist-handoff'
 import { Buffer } from 'node:buffer'
@@ -60,6 +61,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
  const mutation=path==='/api/gauge/command'||path==='/app/action'
  const historyRoute=path.match(/^\/api\/gauge\/history\/([^/%]+)\/([^/%]+)$/)
  const savedRoute=path.match(/^\/api\/gauge\/saved\/([^/%.]+)(?:\.(csv|xlsx|pdf))?$/)
+ const feedRoute=path.match(/^\/api\/gauge\/v1\/saved-reports\/([^/%.]+)\/feed$/)
  const resourceRoute=path.match(/^\/api\/gauge\/resources\/([^/%]+)$/)
  const vendorFileRoute=path.match(/^\/api\/gauge\/vendor-files\/([^/%]+)$/)
  const download=path.match(/^\/api\/gauge\/(files|packets|archives|imports|handoffs|closes)\/([^/%]+)$/)
@@ -72,6 +74,11 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   // CONNECT-020: a scoped key can read aggregate state and revoke only itself.
   const bearer=request.headers.get('authorization')
+  if(feedRoute){
+   const responseHeaders={...headers,'gauge-api-version':'1'}
+   if(request.method!=='GET')return Response.json({error:'Method not allowed'},{status:405,headers:{...responseHeaders,allow:'GET'}})
+   return Response.json(await savedFeedRead(env,feedRoute[1],bearer),{headers:responseHeaders})
+  }
   if(path==='/api/gauge/keys/revoke'){
    if(request.method!=='POST')return new Response(null,{status:405,headers:{...headers,allow:'POST'}})
    const token=bearer?.match(/^Bearer (\S{1,200})$/)?.[1];need(token,'Send Authorization: Bearer <key>',401)
@@ -102,7 +109,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    let input:any
    if(request.headers.get('content-type')?.includes('application/json'))input=await parsed.json()
    else { const form=await parsed.formData();if(path==='/app/action')refused={a,action:String(form.get('action')??'')};input=formInput(form);if(input.package)input.package=JSON.parse(input.package);else if(input.manifest){const files:Record<string,string>={},archives:any[]=[];let workbook:undefined|{base64:string};for(const file of form.getAll('files'))if(file instanceof File&&file.size){if(file.name==='time.xlsx'){need(!workbook,'Supply only one time.xlsx');need(file.size<=2*1024*1024,'Workbook is limited to 2 MiB');workbook={base64:Buffer.from(await file.arrayBuffer()).toString('base64')}}else if(file.type==='application/pdf')archives.push({name:file.name,mediaType:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')});else{need(file.name.endsWith('.csv')||['forecast.json','forecast-metadata.json','finance.json'].includes(file.name),'Use CSV, time.xlsx, forecast.json, forecast-metadata.json, finance.json or PDF source files');need(!Object.hasOwn(files,file.name),'Duplicate source filename');files[file.name]=await file.text()}}input.package={manifest:JSON.parse(input.manifest),files,archives,...(workbook?{workbook}:{})}} }
-   const action=String(input.action??'');need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403);let result:any; if(action==='invite'){need(a.role==='owner','Only the owner invites operators',403);result=await operatorAuth(env).invite(request,{email:input.email,displayName:input.displayName,role:'member'})}else if(action==='providerJob:preview-webhook')result=await previewWebhook(env,a,input);else if(action.startsWith('appkey:'))result=await appKeyCommand(env,a,action,input);else if(action.startsWith('apikey:'))result=await apiKeyCommand(env,a,action,input);else result=publicResult(await command(env,a,action,input))
+   const action=String(input.action??'');need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403);let result:any; if(action==='invite'){need(a.role==='owner','Only the owner invites operators',403);result=await operatorAuth(env).invite(request,{email:input.email,displayName:input.displayName,role:'member'})}else if(action==='providerJob:preview-webhook')result=await previewWebhook(env,a,input);else if(action.startsWith('reportfeed:'))result=await savedFeedCommand(env,a,action,input);else if(action.startsWith('appkey:'))result=await appKeyCommand(env,a,action,input);else if(action.startsWith('apikey:'))result=await apiKeyCommand(env,a,action,input);else result=publicResult(await command(env,a,action,input))
    if(path.startsWith('/api/'))return Response.json(result,{headers})
    if(action==='providerJob:preview-webhook')return new Response(await appPage(env,a,'access',{webhookPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='milestone:release-review'){const row=await get(env,'milestones',result.id),review=row.value.delivery.clientReviews.at(-1);return clientDeliveryPage(`<section class="g-card"><h2>Share this review key once</h2><p>Share the link and key only with ${escapeHtml(review.contact)}. Gauge sends no notification.</p><p><a href="/app/client-milestones/${escapeHtml(row.id)}/${escapeHtml(review.id)}">Open client delivery review</a></p>${result.token?`<label class="g-field"><span>Review key (shown once)</span><input readonly value="${escapeHtml(result.token)}"></label>`:'<p>The key was already shown. Revoke this release and create another if it was lost.</p>'}<p><a href="/app/engagements?edit=${escapeHtml(row.value.engagementId)}">Return to delivery</a></p></section>`)}

@@ -76,8 +76,10 @@ import { clientCommand } from './clients'
 import { leaveCommand } from './leave-approvals'
 import { agencyProfileCommand } from './agency-profile'
 import { fxCommand, consolidate } from './fx-rates'
+import { browserTimerScope } from './browser-timer'
 export async function command(env:Bindings,a:Actor,action:string,input:Value,draftRetry=0):Promise<any> {
  await fence(env,a)
+ if(a.appKey)need(a.appKey.scope===browserTimerScope?action==='timer:start':a.appKey.scope.split(' ').includes('time:write')&&action==='time:save','Command is outside this app credential',403)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
  need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond'),'Project recipients may only submit requested intake',403)
  need(!a.clientMilestone||action==='milestone:respond','Client review authorizes only an exact delivery response',403)

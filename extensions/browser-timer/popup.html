@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Gauge Timer</title>
+ <link rel="stylesheet" href="popup.css">
+ <script type="module" src="popup.mjs"></script>
+</head>
+<body>
+ <main>
+  <h1>Gauge Timer</h1>
+  <p id="status" role="status"></p>
+  <form id="connection" hidden>
+   <label>Gauge address <input name="address" type="url" placeholder="https://gauge.example.com" required></label>
+   <label>Browser timer credential <input name="credential" type="password" autocomplete="off" required></label>
+   <button>Connect to Gauge</button>
+  </form>
+  <form id="timer" hidden>
+   <p id="issue"></p>
+   <label>Project <select name="project" required disabled></select></label>
+   <label>Task <select name="task" required disabled></select></label>
+   <button disabled>Start timer</button>
+  </form>
+  <a id="time-page" target="_blank" rel="noreferrer" hidden>Open Time in Gauge</a>
+  <button id="disconnect" type="button" class="secondary" hidden>Disconnect this browser</button>
+ </main>
+</body>
+</html>

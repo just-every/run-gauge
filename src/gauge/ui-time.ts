@@ -11,12 +11,20 @@ import { workDate } from './model'
 import { timePolicySection, timeReviewSection } from './ui-time-policy'
 import { timesheetSection } from './ui-timesheets'
 import type { Report } from './ui-describe'
+import { issueLink } from '../../extensions/browser-timer/issue.mjs'
+import { browserTimerDownload } from './browser-timer'
+
+function issueNote(source: Value | null | undefined) {
+ const issue = source?.kind === 'browser-timer' ? issueLink(source.issueUrl) : null
+ return issue ? `<a class="g-link g-sub" href="${e(issue.url)}" rel="noreferrer">Linked issue · ${e(issue.host)}</a>` : ''
+}
 
 export function timeSection(a: Actor, report: Report, options: Value) {
  const d = report.data, row = d.time.find(r => r.id === options.edit), t = row?.value ?? {}
  const own = finance(a) || t.personId === a.personId, editable = !row || (own && ['draft', 'returned'].includes(t.status))
  const people = finance(a) ? d.people : d.people.filter(p => p.id === a.personId)
  let body = '<div class="g-titlebar"><h1>Time and approvals</h1></div><p class="g-lede">Record actual duration in an explicit work timezone. Approval fixes rates, rounding and the exact revision. Correct an approved entry with a reason before editing it.</p>'
+ if (a.role === 'staff') body += `<p><a href="${browserTimerDownload}">Download the Chrome and Edge timer extension</a>. Unzip it, enable Developer mode in your browser’s extension manager and choose Load unpacked. Connect it with a browser timer credential from your Gauge owner, then open the popup on a permitted issue.</p>`
  const zone = t.timezone ?? report.agency.timezone
  // Start and End are wall-clock times in the Work timezone below; the server adds its UTC offset.
  const interval = t.source?.clockInstants === 'not-supplied' ? i('workDate', 'Work date', t.workDate, 'date') + duration('durationHours', 'Actual duration (hours)', t.durationSeconds) : i('startLocal', 'Start', localValue(t.start, zone), 'datetime-local') + i('endLocal', 'End', localValue(t.end, zone), 'datetime-local')
@@ -30,7 +38,7 @@ export function timeSection(a: Actor, report: Report, options: Value) {
   { label: 'Work date', size: 'date', line: 2, cell: r => open('time', r, day(r.value.workDate)) },
   { label: 'Person', size: 'name', line: 1, cell: r => e(nameOf(d.people, r.value.personId)) },
   { label: 'Engagement', line: 1, cell: r => e(nameOf(d.engagements, r.value.engagementId)) },
-  { label: 'Task', wrap: true, line: 3, cell: r => `${e(nameOf(d.tasks, r.value.taskId))}${r.value.notes ? `<span class="g-sub">${e(r.value.notes)}</span>` : ''}${harvestTimeNote(r.value.source)}` },
+  { label: 'Task', wrap: true, line: 3, cell: r => `${e(nameOf(d.tasks, r.value.taskId))}${r.value.notes ? `<span class="g-sub">${e(r.value.notes)}</span>` : ''}${harvestTimeNote(r.value.source)}${issueNote(r.value.source)}` },
   { label: 'Duration', num: true, size: 'num', line: 2, cell: r => `${r.value.durationSeconds === null ? 'Timer running' : hours(r.value.durationSeconds)}${r.value.billable ? '' : ' <span class="g-tag">not billable</span>'}` },
   { label: 'Status', wrap: true, size: 'status', line: 2, cell: r => `${chip(r.value.status)}${r.value.reviewNote ? `<span class="g-sub">${e(r.value.reviewNote)}</span>` : ''}` },
  ], r => {

@@ -109,7 +109,8 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   await assertTimeUnlocked(env,tx,[dateOnly?date(input.workDate):workDate(start!,timezone)])
   if(phase)need(String(service).toLowerCase()===phase.service.toLowerCase(),'Use the approved phase service for this task')
   const timeSource=browser?{kind:'browser-timer',issueUrl:input.issueUrl}:old?.value.source??source??null
-  return tx.record('time',{...(phase?{phaseKey:phase.key}:{}),engagementId:e.id,personId:person.id,taskId:task.id,service:text(service,'Service'),notes:String(input.notes ?? '').slice(0,4000),billable,start,end,durationSeconds:dateOnly ? integer(input.durationSeconds,'Actual duration seconds',1,86400) : end === null ? null : Math.round((end-start!)/1000),timezone,workDate:dateOnly ? date(input.workDate) : workDate(start!,timezone),status:'draft',source:timeSource},old)
+  const returned=old?.value.status==='returned'
+  return tx.record('time',{...(phase?{phaseKey:phase.key}:{}),engagementId:e.id,personId:person.id,taskId:task.id,service:text(service,'Service'),notes:String(input.notes ?? '').slice(0,4000),billable,start,end,durationSeconds:dateOnly ? integer(input.durationSeconds,'Actual duration seconds',1,86400) : end === null ? null : Math.round((end-start!)/1000),timezone,workDate:dateOnly ? date(input.workDate) : workDate(start!,timezone),status:returned?'returned':'draft',...(returned?{reviewNote:old.value.reviewNote}:{}),source:timeSource},old)
  }
  const row = await get(env,'time',text(input.id,'Entry')); need(row.revision === input.revision,'Entry changed; reload',409)
  await assertTimeUnlocked(env,tx,[row.value.workDate])

@@ -103,7 +103,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `CONNECT-018` | missing |  |
 | `CONNECT-019` | partial | `tests/gauge-provider-custody.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-commercial-proposals.mjs` |
 | `CONNECT-020` | partial | `tests/gauge-app-api.mjs`; `tests/gauge-utilization.mjs`; `tests/gauge-provider-custody.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-utilization.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-portability.mjs`; `tests/gauge.mjs`; `API.md` |
-| `FOLLOWUP-001` | partial | `src/gauge/reports.ts`; `src/gauge/time.ts`; `tests/gauge.mjs` |
+| `FOLLOWUP-001` | partial | `src/gauge/timesheet-reminders.ts`; `src/gauge/ui-time-policy.ts`; `tests/gauge-timesheets.mjs` |
 | `FOLLOWUP-002` | partial | `src/gauge/operational-cases.ts`; `src/gauge/ui-operational-cases.ts`; `tests/gauge-commercial-proposals.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-recovery-outcomes.mjs` |
 | `FOLLOWUP-003` | partial | `tests/gauge-budget-risk.mjs`; `tests/gauge-base-portability.mjs` |
 | `FOLLOWUP-004` | partial | `tests/gauge-retainer-rules.mjs`; `tests/gauge-commercial-proposals.mjs`; `tests/gauge-provider-custody.mjs`; `tests/gauge-base-portability.mjs` |

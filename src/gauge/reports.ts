@@ -4,6 +4,8 @@ import { resourceData } from './resource-manager'
 import type { Bindings } from '../auth.server'
 import { timeBillingHeld, type Row, type Kind, type Value, need, date, sum, kinds } from './model'
 import { activeDelegation, reviewQueue } from './time-review'
+import { activeTimeReviewers, timesheetReminders } from './timesheet-reminders'
+import { calendarDay } from './work-calendar'
 import { workDate } from './model'
 import { pipeline } from './pipeline'
 import { buildLineage } from './report-lineage'
@@ -138,21 +140,16 @@ export function capacity(data: Pick<Awaited<ReturnType<typeof visible>>,'people'
  date(from);date(to);need(to>=from && Date.parse(to)-Date.parse(from)<=366*86400000,'Choose a capacity window of up to one year')
  return data.people.map(person=>{
   let available=0,committed=0,tentative=0,knownCommitted=0; const conflicts:any[]=[],days=[]; let missingCalendarDays=0
+  const calendars=data.calendars.filter(r=>r.value.personId===person.id),leave=data.leave.filter(r=>r.value.personId===person.id)
   for (let ms=Date.parse(from);ms<=Date.parse(to);ms+=86400000) {
-   const day=new Date(ms).toISOString().slice(0,10),weekday=String(new Date(ms).getUTCDay())
-   const c=data.calendars.find(r=>r.value.personId===person.id && r.value.from<=day && r.value.to>=day)
-   const workingDay=c?(c.value.weekdaySeconds ? c.value.weekdaySeconds[weekday] > 0 : c.value.weekdays.split(',').includes(weekday)):null
-   const holiday=!!c?.value.holidays?.includes(day)
-   const base=c?(c.value.weekdaySeconds ? c.value.weekdaySeconds[weekday] : workingDay?c.value.dailySeconds:0):null
-   const holidaySeconds=holiday?(base??0):0
-   const leave=data.leave.filter(r=>(!r.value.status || r.value.status==='approved') && r.value.personId===person.id && r.value.from<=day && r.value.to>=day)
-   const leaveSeconds=leave.reduce((n,r)=>n+r.value.dailySeconds,0),free=base===null?null:Math.max(0,base-holidaySeconds-leaveSeconds)
+   const day=new Date(ms).toISOString().slice(0,10)
+   const {calendar,workingDay,holiday,base,holidaySeconds,leaveSeconds,leaveSources,availableSeconds:free}=calendarDay(day,calendars,leave)
    const allocations=data.staffing.filter(r=>r.value.personId===person.id && r.value.from<=day && r.value.to>=day)
    const confirmed=allocations.filter(r=>r.value.commitment==='committed'),pending=allocations.filter(r=>r.value.commitment==='tentative')
    const confirmedSeconds=sum(confirmed.map(r=>r.value.dailySeconds)),pendingSeconds=sum(pending.map(r=>r.value.dailySeconds))
    committed+=confirmedSeconds;tentative+=pendingSeconds
    if(free===null)missingCalendarDays++;else{available+=free;knownCommitted+=confirmedSeconds;if(confirmedSeconds>free)conflicts.push({date:day,seconds:confirmedSeconds-free,sources:confirmed.map(r=>r.id)})}
-   days.push({date:day,calendarId:c?.id??null,timezone:c?.value.timezone??person.value.timezone,workingDay,holiday,holidaySeconds,baseSeconds:base,leaveSeconds,leaveSources:leave.map(r=>r.id),availableSeconds:free,committedSeconds:confirmedSeconds,tentativeSeconds:pendingSeconds,remainingSeconds:free===null?null:free-confirmedSeconds,committedSources:confirmed.map(r=>r.id),tentativeSources:pending.map(r=>r.id)})
+   days.push({date:day,calendarId:calendar?.id??null,timezone:calendar?.value.timezone??person.value.timezone,workingDay,holiday,holidaySeconds,baseSeconds:base,leaveSeconds,leaveSources,availableSeconds:free,committedSeconds:confirmedSeconds,tentativeSeconds:pendingSeconds,remainingSeconds:free===null?null:free-confirmedSeconds,committedSources:confirmed.map(r=>r.id),tentativeSources:pending.map(r=>r.id)})
   }
   return {personId:person.id,name:person.value.name,contractor:!!person.value.contractor,availableSeconds:missingCalendarDays?null:available,knownAvailableSeconds:available,committedSeconds:committed,tentativeSeconds:tentative,remainingSeconds:missingCalendarDays?null:available-committed,knownRemainingSeconds:available-knownCommitted,missingCalendarDays,days,conflicts}
  })
@@ -203,8 +200,9 @@ export async function reports(env: Bindings,a: Actor,from: string,to: string,fav
  const correctionData=['agent','resource-manager'].includes(a.role)?{retainerCloses:[],retainerAdjustments:[]}:{retainerCloses:await all(env,'retainerCloses'),retainerAdjustments:await all(env,'retainerAdjustments')}
  const retainerBalances=a.role==='agent'?[]:retainerStatements(data,allTime,a.role==='staff'?a.personId??undefined:undefined,{...retainerEligibility,...correctionData,time:allTime}).map(b=>a.role==='lead'&&b.unit==='value'?{...correctionBalance(a,b,new Set(data.time.map(t=>t.id))),restrictedEconomics:true}:correctionBalance(a,b,new Set(data.time.map(t=>t.id))))
  const timeReview=reviewQueue(data,a.timezone,allTime)
- const reviewerIds=a.role==='lead'?(await env.DB.prepare("SELECT DISTINCT g.person_id FROM g_grants g JOIN oa_operators o ON o.id=g.operator_id WHERE g.enabled=1 AND g.role IN ('lead','finance') AND o.status='active'").all<{person_id:string}>()).results.map(r=>r.person_id):[]
- const timeReviewers=(await all(env,'people')).filter(p=>reviewerIds.includes(p.id)).map(p=>({...p,value:{name:p.value.name}}))
+ const reviewers=a.role==='lead'||finance(a)&&data.time.some(r=>r.value.status==='submitted')?await activeTimeReviewers(env):[]
+ const timeReviewers=a.role==='lead'?(await all(env,'people')).filter(p=>reviewers.some(r=>r.personId===p.id)).map(p=>({...p,value:{name:p.value.name}})):[]
+ const reminders=await timesheetReminders(env,a,data,allTime,reviewers,Date.parse(asOf))
  const forecast=finance(a)?financeForecast(data,forecastDay,retainerBalances):null
  // RESOURCE-005 capacity runs from the day after the forecast day for a year, whatever window the state read shows.
  const forecastCapacity=forecast?capacity(data,new Date(Date.parse(forecastDay)+86400000).toISOString().slice(0,10),new Date(Date.parse(forecastDay)+366*86400000).toISOString().slice(0,10)):[]
@@ -215,5 +213,5 @@ export async function reports(env: Bindings,a: Actor,from: string,to: string,fav
  const retainerScheduleHealth=finance(a)?data.retainerSchedules.map(s=>{const grant=scheduleAuthorities.find(g=>g.schedule_id===s.id),live=grant&&grant.revision===s.revision&&grant.operator_id===s.value.configuredBy&&grant.status==='active'&&(grant.role==='owner'||grant.grant_role==='finance'&&grant.enabled===1&&grant.version===s.value.grantVersion);return {id:s.id,ownerId:s.value.configuredBy,status:!s.value.enabled?'disabled':!grant?'authority-disconnected':live?'authorized':'authority-expired'}}):[]
  const cash=forecast?cashForecast(data,forecast):null
  const report={retainerScheduleHealth,customOptions:portfolioOptions,customPerformance:customPerformanceReport,phaseMargins,capBalances:finance(a)?capBalances(data):[],revenueDashboard:finance(a)?revenueDashboard(data,forecastDay):null,portfolio:forecast?portfolio(data,forecast,retainerBalances,from,to,portfolioOptions,a.currency):null,timeReviewers,timeReview,retainerBalances,agency:{currency:a.currency,timezone:a.timezone},data,capacity:cap,resourceDemand:finance(a)||['lead','resource-manager'].includes(a.role)?resourceDemand(data,from,to):[],utilization:utilization(data,cap,from,to),performance:targetPerformance(data,cap,from,to,finance(a)),economics:econ,margin:forecast?projectMargin(data,forecast):null,cash,cashConverted:cash?convertedCash(data.fxRates??[],cash,a.currency):null,pipeline:finance(a)||a.role==='lead'?pipeline(data,finance(a)?forecastDay:null):[],exceptions,correctionReviews:finance(a)?correctionReviews(data.packets):[],forecast,demandForecast:forecast?demandForecast(data,forecastDay,a.currency,forecast,forecastCapacity):null,from,to,asOf}
- await fence(env,a);return {...report,fingerprint:reportFingerprint(report),lineage:buildLineage(report)}
+ await fence(env,a);return {...report,timesheetReminders:reminders,fingerprint:reportFingerprint(report),lineage:buildLineage(report)}
 }

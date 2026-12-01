@@ -8,7 +8,7 @@ import { localValue } from './form-input'
 import { hours, day, chip, nameOf } from './ui-format'
 import { activeDelegation, reviewSettings } from './time-review'
 import { workDate } from './model'
-import { timePolicySection, timeReviewSection } from './ui-time-policy'
+import { timePolicySection, timeReviewSection, timesheetReminderSection } from './ui-time-policy'
 import { timesheetSection } from './ui-timesheets'
 import type { Report } from './ui-describe'
 import { timerRunning } from './time'
@@ -73,7 +73,7 @@ export async function timeSection(env: Bindings, a: Actor, report: Report, optio
  const available = people.filter(person => !running.some(r => r.value.personId === person.id))
  if (!running.length || available.length) forms.push(form('timer:start', 'Start persistent timer', s('engagementId', 'Engagement', d.engagements) + s('personId', 'Person', available, a.personId) + s('taskId', 'Task', d.tasks) + i('service', 'Service', 'Delivery') + i('timezone', 'Work timezone', report.agency.timezone) + area('notes', 'Work notes') + check('billable', 'Billable', reviewSettings(d.timePolicies[0]).serviceBillability.Delivery??true), undefined, 'Save', 'g-card--form'))
  if (running.length) body += running.map(r => runningTimer(a,report,r)).join('') + '<script defer src="/gauge-timer-recovery.js"></script>'
- body += timeReviewSection(report) + timesheetSection(a,report,options,await calendarInbox(env,a)) + forms.join('')
+ body += timesheetReminderSection(report) + timeReviewSection(report) + timesheetSection(a,report,options,await calendarInbox(env,a)) + forms.join('')
  // Entries waiting for a decision come first, as on Review.
  const recorded = [...d.time.filter(r => r.value.status === 'submitted'), ...d.time.filter(r => r.value.status !== 'submitted')]
  body += table('Recorded work', recorded, [

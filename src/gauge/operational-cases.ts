@@ -60,7 +60,7 @@ export async function assignRetainerBlocker(env:Bindings,a:Actor,tx:Transaction,
  const existing=(await all(env,'operationalCases')).find(r=>r.value.source.kind==='retainerPeriods'&&r.value.source.id===period.id&&r.value.status!=='closed')
  need((existing?.revision??'')===(input.caseRevision??''),'Retainer blocker changed; reload',409)
  if(!existing)tx.guard("NOT EXISTS(SELECT 1 FROM g_operationalCases WHERE json_extract(data,'$.source.kind')='retainerPeriods' AND json_extract(data,'$.source.id')=? AND json_extract(data,'$.status')<>'closed')",period.id)
- const ownerId=await caseAssignee(env,tx,input.ownerId)
+ const ownerId=await caseAssignee(env,tx,text(input.ownerId,'Responsible person'))
  const nextAction=text(input.nextAction,'Next action'),dueAt=instant(input.dueAt),reason=text(input.reason,'Case decision reason')
  const row=await tx.record('operationalCases',{
   ...(existing?.value??{type:'billing-exception',title:'Retainer overage · '+period.value.periodStart,asOf:workDate(Date.now(),a.timezone),replyState:'awaiting',openedAt:Date.now(),openedBy:a.session.operator.id}),

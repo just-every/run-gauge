@@ -642,6 +642,12 @@
       "name": "0103_gauge_retainer_overage_reviews.sql",
       "sha256": "1e2b6b6b0e49a2acfc3bfabcd72c00da9b40b920d68bd873d92f9de70eb3ef86",
       "sql": "CREATE TABLE g_retainerOverageReviews (\n id TEXT PRIMARY KEY,\n revision TEXT NOT NULL,\n data TEXT NOT NULL CHECK(json_valid(data)),\n period_id TEXT GENERATED ALWAYS AS (json_extract(data,'$.periodId')) STORED NOT NULL UNIQUE REFERENCES g_retainerPeriods(id)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0104_gauge_timesheet_reminders.sql",
+      "sha256": "7b2d715a9f5f6417bae397454992341204283b32d9d54e34861256aea5062a2f",
+      "sql": "CREATE TABLE g_timesheet_nudges (\n person_id TEXT NOT NULL REFERENCES g_people(id) ON DELETE CASCADE,\n week_start TEXT NOT NULL,\n first_reminded_at INTEGER NOT NULL,\n PRIMARY KEY (person_id, week_start)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

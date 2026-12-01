@@ -4,7 +4,7 @@ import { type Actor, Transaction, all, get, finance } from './store'
 
 export const reviewDefaults = {dueWeekday:1,dueTime:'17:00',minimumNotes:0,maxEntrySeconds:86400,maxDaySeconds:86400,reviewLevels:1,separation:false,serviceBillability:{} as Record<string,boolean>}
 export const reviewSettings = (policy?: Row) => ({...reviewDefaults,...policy?.value.review})
-export function activeDelegation(row:Row,engagement:Row,a:Actor,day:string,entryDate?:string) {
+export function activeDelegation(row:Row,engagement:Row,a:Pick<Actor,'personId'|'role'>,day:string,entryDate?:string) {
  const v=row.value
  return !v.revokedAt && v.engagementId===engagement.id && v.leadId===engagement.value.leadId && v.delegateId===a.personId && ['lead','finance'].includes(a.role) && v.from<=day && v.to>=day && (!entryDate || (v.from<=entryDate&&v.to>=entryDate))
 }
@@ -47,10 +47,16 @@ export function policyFlags(row:Row,settings:ReturnType<typeof reviewSettings>,t
  if(total>settings.maxDaySeconds)flags.push('Day exceeds maximum hours')
  return flags
 }
-export function dueLocal(row:Row,settings:ReturnType<typeof reviewSettings>) {
- const day=Date.parse(row.value.workDate),weekday=new Date(day).getUTCDay()
- const nextMonday=day+((7-weekday)%7+1)*86400000
+export function timesheetWeek(workDay:string) {
+ const day=Date.parse(workDay),weekday=new Date(day).getUTCDay()
+ return new Date(day-((weekday+6)%7)*86400000).toISOString().slice(0,10)
+}
+export function dueLocal(workDay:string,settings:ReturnType<typeof reviewSettings>) {
+ const nextMonday=Date.parse(timesheetWeek(workDay))+7*86400000
  return `${new Date(nextMonday+((settings.dueWeekday+6)%7)*86400000).toISOString().slice(0,10)}T${settings.dueTime}`
+}
+export function localMinute(at:number,timezone:string) {
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(at).replace(' ','T')
 }
 const observedDays = new WeakMap<Transaction,Set<string>>()
 export async function enforceTimeReview(env:Bindings,a:Actor,tx:Transaction,row:Row,policy:Row|undefined) {
@@ -64,8 +70,12 @@ export async function enforceTimeReview(env:Bindings,a:Actor,tx:Transaction,row:
  const flags=policyFlags(row,settings,time);need(!flags.length,flags.join('; '))
  return settings
 }
-export function reviewQueue(data:{time:Row[];timePolicies:Row[]},timezone:string,allTime:Row[]=data.time) {
+export function reviewQueue(data:{time:Row[];timePolicies:Row[];people:Row[]},timezone:string,allTime:Row[]=data.time) {
  const settings=reviewSettings(data.timePolicies[0]),today=workDate(Date.now(),timezone)
- const now=new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(Date.now()).replace(' ','T')
- return data.time.filter(r=>r.value.status!=='approved').map(r=>({id:r.id,source:`time:${r.id}`,flags:policyFlags(r,settings,allTime),dueLocal:dueLocal(r,settings),overdue:now>dueLocal(r,settings),ageDays:r.value.status==='submitted'&&r.value.submittedAt?Math.max(0,Math.floor((Date.parse(today)-Date.parse(workDate(r.value.submittedAt,timezone)))/86400000)):null,completedLevels:r.value.reviewApprovals?.length??0,reviewLevels:settings.reviewLevels}))
+ const zones=new Map(data.people.map(p=>[p.id,p.value.timezone])),local=new Map<string,string>(),at=Date.now()
+ return data.time.filter(r=>r.value.status!=='approved').map(r=>{
+  const workerZone=zones.get(r.value.personId)??timezone,due=dueLocal(r.value.workDate,settings)
+  if(!local.has(workerZone))local.set(workerZone,localMinute(at,workerZone))
+  return {id:r.id,source:`time:${r.id}`,flags:policyFlags(r,settings,allTime),dueLocal:due,timezone:workerZone,overdue:local.get(workerZone)!>due,ageDays:r.value.status==='submitted'&&r.value.submittedAt?Math.max(0,Math.floor((Date.parse(today)-Date.parse(workDate(r.value.submittedAt,timezone)))/86400000)):null,completedLevels:r.value.reviewApprovals?.length??0,reviewLevels:settings.reviewLevels}
+ })
 }

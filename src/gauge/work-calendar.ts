@@ -32,3 +32,16 @@ export function protectCalendar(previous:Value,next:Value,timezone:string) {
  const seconds=(v:Value,day:string)=>{if(day<v.from||day>v.to)return null;const w=new Date(day).getUTCDay();return v.holidays?.includes(day)?0:v.weekdaySeconds?v.weekdaySeconds[w]:v.weekdays.split(',').includes(String(w))?v.dailySeconds:0}
  for(let day=previous.from<next.from?previous.from:next.from;day<=(previous.to>next.to?previous.to:next.to)&&day<=today;day=shift(day,1))need(seconds(previous,day)===seconds(next,day)&&previous.timezone===next.timezone,'Historical capacity is protected; start a new calendar after this period',409)
 }
+
+// The caller supplies calendars and leave for one person.
+export function calendarDay(day:string,calendars:Row[],leave:Row[]) {
+ const weekday=String(new Date(day).getUTCDay())
+ const calendar=calendars.find(r=>r.value.from<=day&&r.value.to>=day)
+ const workingDay=calendar?(calendar.value.weekdaySeconds?calendar.value.weekdaySeconds[weekday]>0:calendar.value.weekdays.split(',').includes(weekday)):null
+ const holiday=!!calendar?.value.holidays?.includes(day)
+ const base=calendar?(calendar.value.weekdaySeconds?calendar.value.weekdaySeconds[weekday]:workingDay?calendar.value.dailySeconds:0):null
+ const holidaySeconds=holiday?(base??0):0
+ const absences=leave.filter(r=>(!r.value.status||r.value.status==='approved')&&r.value.from<=day&&r.value.to>=day)
+ const leaveSeconds=absences.reduce((n,r)=>n+r.value.dailySeconds,0)
+ return {calendar,workingDay,holiday,base,holidaySeconds,leaveSeconds,leaveSources:absences.map(r=>r.id),availableSeconds:base===null?null:Math.max(0,base-holidaySeconds-leaveSeconds)}
+}

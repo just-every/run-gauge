@@ -42,7 +42,9 @@ export function recoveryCaseDecision(row: Row, report: Report, proof: Value | un
    if (v == null) return 'Unknown'
    if (typeof v === 'string') return v
    if (m.currency) return money(v,m.currency)
-   return m.metric === 'delivery' ? `${v} ${Math.abs(v)===1 ? 'day' : 'days'}` : hours(v)
+   if (m.metric === 'delivery') return `${v} ${Math.abs(v)===1 ? 'day' : 'days'}`
+   // The hours formatter rounds to hundredths of an hour.
+   return v % 36 === 0 ? hours(v) : `${hours(v)} (${v.toLocaleString('en-US')} s)`
   }
   return `<li>${e(project)}${detail ? ` · ${e(detail)}` : ''} · ${e(m.label)}. Target ${e(format(m.expected))}, observed ${e(format(m.observed))}, variance ${e(format(m.variance))}.</li>`
  }

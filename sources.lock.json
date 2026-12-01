@@ -2622,7 +2622,7 @@
       "executable": false
     },
     "src/gauge/ui-recovery-outcomes.ts": {
-      "sha256": "21e939957b13a0708b3288bd785ec735ed27d7f05a0bacce0e0d06fa70af0317",
+      "sha256": "f27018c6a7f41108317c65b96d985fba6363467640a65dce2cdddf3cfabe8f44",
       "executable": false
     },
     "src/gauge/ui-recovery.ts": {
@@ -4866,7 +4866,7 @@
       "executable": false
     },
     "tests/gauge-recovery-outcomes.mjs": {
-      "sha256": "48f3c108a0af6d7ff7a8e14a85958f1db12f0df249c18a8c7205a7846ab9ddf7",
+      "sha256": "ae554acdc8d2ff8a89e228c9f6d93070ae9111f139f49a4e046ad4487181ff52",
       "executable": false
     },
     "tests/gauge-report-lineage.mjs": {

@@ -216,13 +216,12 @@ async function recoveryClosureJourney(h,browser) {
  assert.match((await cmd('case:close-recovery',closure(adoptedProof),owner,409)).error,/records changed/)
  await updateBooking(replacement.id)
 
- const leave=await cmd('leave:request',{personId:replacement.id,from:day(2),to:day(2),dailySeconds:25200,note:'Personal time'})
+ const leave=await cmd('leave:request',{personId:replacement.id,from:day(2),to:day(2),dailySeconds:21601,note:'Personal time'})
  const approvedLeave=await cmd('leave:decide',{...leave,outcome:'approved'})
  const overloaded=await preview()
  assert.equal(overloaded.eligible,false)
- assert(overloaded.misses.some(m=>m.metric==='capacity'&&m.personId===replacement.id&&m.expected===3600&&m.observed===7200&&m.variance===3600))
+ assert(overloaded.misses.some(m=>m.metric==='capacity'&&m.personId===replacement.id&&m.expected===7199&&m.observed===7200&&m.variance===1))
  await cmd('case:close-recovery',closure(overloaded),owner,409)
- await cmd('leave:decide',{...approvedLeave,outcome:'cancelled'})
 
  const changeCollection=async collectionPercent=>{
   const row=(await h.state()).data.clients.find(r=>r.id===client.id)
@@ -254,9 +253,11 @@ async function recoveryClosureJourney(h,browser) {
   assert.match(await decision.innerText(),/Closure is held/)
   assert.match(await decision.innerText(),/Project finish.*variance 1 day/)
   assert.match(await decision.innerText(),/Expected cash.*variance/)
+  assert.match(await decision.innerText(),/Agency-wide load.*variance.*\(1 s\)/)
   assert.equal(await decision.getByRole('button',{name:'Close recovery case'}).count(),0)
 
   await changeCollection(50)
+  await cmd('leave:decide',{...approvedLeave,outcome:'cancelled'})
   await approve(await cmd('delivery:preview',{engagementId:projects[0].id,previousId:latePlan.id,operation:'baseline',plan:originalPlan.value.schedule}))
   await review()
   assert.match(await decision.innerText(),/Current native records meet the adopted targets/)

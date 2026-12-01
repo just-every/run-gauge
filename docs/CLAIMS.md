@@ -82,7 +82,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `CLIENT-001` | done | `tests/gauge-milestone-delivery.mjs`; `tests/gauge-delivery.mjs`; `.github/workflows/verify.yml` |
 | `CLIENT-002` | missing |  |
 | `CLIENT-003` | missing |  |
-| `CLIENT-004` | missing |  |
+| `CLIENT-004` | partial | `tests/gauge-milestone-delivery.mjs`; `tests/gauge-delivery.mjs` |
 | `CONNECT-001` | missing |  |
 | `CONNECT-002` | missing |  |
 | `CONNECT-003` | missing |  |

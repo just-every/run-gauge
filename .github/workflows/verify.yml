@@ -13,14 +13,18 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  verify:
-    name: verify
+  checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     env:
       CI: 'true'
+      GAUGE_TEST_SHARD: ${{ matrix.shard }}/5
       WRANGLER_SEND_METRICS: 'false'
-      GAUGE_DELIVERY_SHOTS: ./test-results/client-portal
+      GAUGE_DELIVERY_SHOTS: ${{ matrix.shard == 5 && './test-results/client-portal' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; action runtime Node 24
         with:
@@ -32,10 +36,13 @@ jobs:
       - name: Check edition source lock freshness
         # Technical foundation exports use composition.lock.json or reference-export.json.
         # Edition-owned seeds must commit both edition.json and sources.lock.json.
-        if: ${{ hashFiles('edition.json', 'sources.lock.json') != '' }}
+        if: ${{ matrix.shard == 1 && hashFiles('edition.json', 'sources.lock.json') != '' }}
         run: node scripts/edition-authoring/cli.mjs check
       - run: npm install --global pnpm@10.12.4
       - run: pnpm install --frozen-lockfile
+      - name: Check test budget
+        if: matrix.shard == 1
+        run: node scripts/gauge-tests.mjs --check-budget
       - run: pnpm run deps
       - name: Install Chromium
         run: |
@@ -47,11 +54,29 @@ jobs:
             node scripts/ci/chromium-probe.mjs
           }
       - run: pnpm run verify
+        if: matrix.shard == 1
+      - name: Run Gauge journeys
+        if: matrix.shard != 1
+        run: |
+          pnpm run build
+          pnpm run test:gauge
       - name: Retain client portal browser proof
-        if: ${{ always() }}
+        if: ${{ always() && matrix.shard == 5 }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: client-portal-${{ github.sha }}
           path: ./test-results/client-portal
           if-no-files-found: error
           retention-days: 30
+
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    needs: checks
+    if: ${{ always() }}
+    timeout-minutes: 1
+    steps:
+      - name: Require every shard
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: test "$RESULT" = success

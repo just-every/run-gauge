@@ -1,9 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 
-// The complete public-door wall is unchanged. CI divides it into independently
-// required jobs; local invocation without a shard retains the full suite.
+// Verify runs the full suite across disjoint groups.
 const suites = [
  ["node", "tests/gauge-mail-off.mjs"],
  ["node", "tests/gauge-late-fees.mjs"],
@@ -172,5 +171,40 @@ if(process.env.GAUGE_TEST_SHARD){
  if(!m||Number(m[2])!==groups.length||Number(m[1])>groups.length)throw Error(`GAUGE_TEST_SHARD must be 1/${groups.length} through ${groups.length}/${groups.length}`)
  const group=groups[Number(m[1])-1];selected=suites.filter(s=>group.includes(basename(s.at(-1))))
 }
-if(process.argv.includes('--list'))process.stdout.write(JSON.stringify(selected)+'\n')
+if (process.argv.includes('--count') || process.argv.includes('--check-budget')) {
+ const { default: ts } = await import('typescript')
+ // A standalone journey counts once. Files with named cases use direct
+ // flow(), test() or it() calls to declare each case.
+ const files = ['tests/runtime.mjs', ...suites.map(suite => suite.at(-1))]
+ let count = 0
+ for (const file of files) {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
+  let cases = 0
+  function visit(node) {
+   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+       /^(?:flow|test|it)$/.test(node.expression.text)) {
+    cases++
+   }
+   ts.forEachChild(node, visit)
+  }
+  visit(source)
+  count += cases || 1
+ }
+
+ if (process.argv.includes('--check-budget')) {
+  const { current, cap } = JSON.parse(readFileSync(new URL('../test-budget.json', import.meta.url), 'utf8'))
+  if (!Number.isInteger(cap) || cap < 1) {
+   throw Error('test-budget.json must record a positive integer cap')
+  }
+  if (count > cap) {
+   throw Error(`Gauge has ${count} tests, above its budget of ${cap}`)
+  }
+  if (count !== current) {
+   throw Error(`Gauge has ${count} tests, but test-budget.json records ${current}`)
+  }
+  console.log(`Gauge test budget: ${count}/${cap}`)
+ } else {
+  console.log(count)
+ }
+} else if(process.argv.includes('--list'))process.stdout.write(JSON.stringify(selected)+'\n')
 else for(const suite of selected){const result=spawnSync(process.execPath,suite.slice(1),{stdio:'inherit'});if(result.error)throw result.error;if(result.status!==0)process.exit(result.status??1)}

@@ -434,7 +434,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "11030cd6e688d5dd60aab3ad43975fe8db3f622face5dea73b28352295c3e917",
+      "sha256": "4761dfcaa79b58e258df3bfad43ff6b62983bdef6c014a3cd9f8dfb9e6bb9eaf",
       "executable": false
     },
     ".gitignore": {
@@ -1394,7 +1394,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "8a52a65fa68f80937cf98ef6a6f3c0d91877e5bd72cef6e70bc9ce9f9fcf77b9",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -4533,6 +4533,10 @@
       "sha256": "0b3a018214e4c06e44f18a711a21a02a10827fc30f9d913d74e1ae463a1014f7",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "78d782b45c3e348a0d20579b8d5deb9d6ab0c38e8cf304aa176b02ebbbb37670",
+      "executable": false
+    },
     "tests/artifacts/stripe-sandbox.json": {
       "sha256": "e129bc97a22f9fde4177a6608d1c246dc3f306dcee50091de4b311ad83eb8563",
       "executable": false
@@ -4966,7 +4970,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "59737cc93a855277a7c8aabb754c1bcc2e56c0f9b12369e8e16ab999f018be36",
+      "sha256": "5a352c76c91e852691d5957d1282569fb56f1642b2210b5808dc2779ed83d57e",
       "executable": false
     },
     "tsconfig.json": {
@@ -4974,7 +4978,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "c72d5304d7ed11c4da0923892ccddce2239800cbac2bc081f0ae926719c80f21",
+      "sha256": "fa8b1b794fa1186280e5e05e96e1c7928e60da7dbdb568348386728058bbf367",
       "executable": false
     },
     "vite.config.ts": {

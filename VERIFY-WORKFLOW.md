@@ -31,8 +31,17 @@ and [setup-node v7.1.0 release](https://github.com/actions/setup-node/releases/t
 Their pinned `action.yml` files declare `runs.using: node24`.
 
 Gauge's Verify runs once for a branch push, with manual dispatch available.
-It uses one job named `verify` to check the source lock, build and typecheck,
-run the runtime and Gauge journeys, and check the hosted build. The workflow
-retains the client portal browser proof. For focused local runs, `test:gauge`
-can select one of five disjoint groups with `GAUGE_TEST_SHARD=1/5` through
-`5/5`. Without the variable it runs all groups.
+Five parallel jobs run disjoint groups of Gauge journeys. The first group
+also checks the source lock, typechecks, runs the Worker runtime smoke test,
+and checks the hosted build. Each of the other jobs builds and runs only
+its group. The workflow retains the client portal browser proof, and the
+`verify` check requires every group to pass. For focused local runs,
+`test:gauge` can select a group with `GAUGE_TEST_SHARD=1/5` through `5/5`.
+Without the variable it runs all groups.
+
+The budget covers the Worker runtime smoke test and the full `test:gauge`
+inventory. `node scripts/gauge-tests.mjs --count` counts each standalone
+journey once. In files with named cases, declare each case with a direct
+`flow()`, `test()` or `it()` call so the counter can find it. Update
+`current` in `test-budget.json` when the count changes. Verify checks the
+recorded count and the cap before running the suite.

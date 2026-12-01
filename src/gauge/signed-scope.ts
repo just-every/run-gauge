@@ -1,3 +1,4 @@
+import { estimateStaffing } from './estimate-staffing'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import type { Bindings } from '../auth.server'
 import { type Row, need } from './model'
@@ -39,12 +40,12 @@ export function scopePlan(estimate: Row, proposal: Row, decision: Row, resolutio
   scope: quote('/scope', d.scope),
   deliverables: d.deliverables.map((item, index) => quote(`/deliverables/${index}`, item)),
   exclusions: d.exclusions.map((item, index) => quote(`/exclusions/${index}`, item)),
-  staffing, feeMinor: resolution === 'retainer' ? sow.retainer!.feeMinor : sow.milestone.amountMinor,
+  staffing, staffingDrafts: estimateStaffing(estimate.value), feeMinor: resolution === 'retainer' ? sow.retainer!.feeMinor : sow.milestone.amountMinor,
   effortSeconds: d.effortSeconds,
   expensesMinor: d.expenseMinor,
   billing: resolution === 'retainer'
    ? { trigger: 'period-start' as const, ...sow.retainer! }
-   : { trigger: 'approved-delivery' as const, ...sow.milestone },
+   : { trigger: 'approved-delivery' as const, deliveryDue: d.to, ...sow.milestone },
   billingCitations: clauses.map(c => ({ ...quote('/statementOfWork/' + c.key, c.quote), selected: c.key === resolution })),
  }
  return { ...plan, digest: sha256(canonicalJson(plan)) }
@@ -55,25 +56,43 @@ export async function scopeReviews(env: Bindings, plan: ReturnType<typeof scopeP
   r.value.proposalId === plan.proposalId && r.value.proposalRevision === plan.proposalRevision)
 }
 
+export async function scopeReviewContext(env: Bindings, tx: Transaction, proposal: Row) {
+ const source = 'FROM g_commercial_proposal_authority WHERE proposal_id=? AND revision=?'
+ const row = await env.DB.prepare('SELECT scope_context ' + source).bind(proposal.id, proposal.revision).first<{scope_context: string}>()
+ need(row?.scope_context, 'The owner must restore access to the signed proposal before fresh review', 409)
+ tx.guard('EXISTS(SELECT 1 ' + source + ' AND scope_context=?)', proposal.id, proposal.revision, row.scope_context)
+ return row.scope_context
+}
+
+function reviewerAuthority(review: Row) {
+ const { operatorId, operatorVersion, actorRole, grantVersion, personId, reviewContext, proposalId, proposalRevision } = review.value
+ const live = `EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.version=? AND o.status='active' AND ${actorRole === 'owner'
+  ? "o.role='owner'"
+  : "o.role='member' AND EXISTS(SELECT 1 FROM g_grants g WHERE g.operator_id=o.id AND g.enabled=1 AND g.role=? AND g.version=? AND g.person_id IS ?)"}${personId ? " AND EXISTS(SELECT 1 FROM g_people p WHERE p.id=? AND COALESCE(json_extract(p.data,'$.privacyErased'),0)=0)" : ''})
+  AND EXISTS(SELECT 1 FROM g_commercial_proposal_authority WHERE proposal_id=? AND revision=? AND scope_context=?)`
+ const params = [operatorId, operatorVersion, ...(actorRole === 'owner' ? [] : [actorRole, grantVersion, personId]), ...(personId ? [personId] : []), proposalId, proposalRevision, reviewContext ?? null]
+ return { live, params }
+}
+
+export async function liveScopeReview(env: Bindings, review: Row, tx?: Transaction) {
+ const {live, params} = reviewerAuthority(review)
+ tx?.guard(live, ...params)
+ return !!(await env.DB.prepare(`SELECT ${live} AS ok`).bind(...params).first<{ok:number}>())?.ok
+}
+
 export async function approvedScopePlan(env: Bindings, tx: Transaction, estimate: Row, proposal: Row, decision: Row) {
  const milestone = scopePlan(estimate, proposal, decision, 'milestone')
  const reviews = await scopeReviews(env, milestone)
  const lead = reviews.find(r => r.value.reviewRole === 'lead')
  const finance = reviews.find(r => r.value.reviewRole === 'finance')
  need(lead && finance && lead.value.personId === estimate.value.leadId &&
-  lead.value.operatorId !== finance.value.operatorId && lead.value.digest === finance.value.digest,
+  lead.value.operatorId !== finance.value.operatorId && lead.value.personId !== finance.value.personId &&
+  lead.value.digest === finance.value.digest,
   'The assigned lead and finance must approve the same signed scope plan before creation', 409)
  const plan = lead.value.resolution === 'retainer' ? scopePlan(estimate, proposal, decision, 'retainer') : milestone
  need(plan.digest === lead.value.digest, 'Signed scope sources changed; review the exact plan again', 409)
  for (const review of [lead, finance]) {
-  const { operatorId, operatorVersion, actorRole, grantVersion, personId } = review.value
-  const live = `EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.version=? AND o.status='active' AND ${actorRole === 'owner'
-   ? "o.role='owner'"
-   : "o.role='member' AND EXISTS(SELECT 1 FROM g_grants g WHERE g.operator_id=o.id AND g.enabled=1 AND g.role=? AND g.version=? AND g.person_id IS ?)"}${personId ? " AND EXISTS(SELECT 1 FROM g_people p WHERE p.id=? AND COALESCE(json_extract(p.data,'$.privacyErased'),0)=0)" : ''})`
-  const params = [operatorId, operatorVersion, ...(actorRole === 'owner' ? [] : [actorRole, grantVersion, personId]), ...(personId ? [personId] : [])]
-  need((await env.DB.prepare(`SELECT ${live} AS ok`).bind(...params).first<{ok:number}>())?.ok,
-   'Reviewer access changed; obtain fresh signed scope approval', 409)
-  tx.guard(live, ...params)
+  need(await liveScopeReview(env, review, tx), 'Reviewer access or proposal release changed; obtain fresh signed scope approval', 409)
   tx.observe('commercialEvents', review)
  }
  return { ...plan, reviews: [lead, finance].map(r => ({ id: r.id, revision: r.revision, role: r.value.reviewRole, reason: r.value.reason })) }

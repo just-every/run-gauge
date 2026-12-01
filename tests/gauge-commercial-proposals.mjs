@@ -190,7 +190,7 @@ export async function commercialProposalJourney(h,browser){
   await cmd('commercial:signature-readback',await record(signature.id),staff.cookie,403)
   await signedScopePlanJourney(h,page,context,cookies,{
    estimate:signatureEstimate,opportunity:signatureOpportunity,proposal:await record(signature.id),signedSha256:hash(signedPdf),
-   existingEngagement:converted,lead:deliveryLead,leadGrant,otherLead,staff,financial,scope:input.scope,
+   existingEngagement:converted,lead:deliveryLead,leadGrant,otherLead,staff,financial,financePersonId:otherPerson.id,scope:input.scope,
   })
   const staleSignatureSync=await cmd('providerSync:start',{connectionId:inkwell.id})
   await cmd('commercial:revoke',{...await record(signature.id),reason:'End signed document access'})
@@ -210,7 +210,7 @@ export async function commercialProposalJourney(h,browser){
 
 async function signedScopePlanJourney(h,page,context,cookies,fixture) {
  const {cmd,owner,post,request,state}=h
- const {estimate,opportunity,proposal,signedSha256,existingEngagement,lead,leadGrant,otherLead,staff,financial,scope}=fixture
+ const {estimate,opportunity,proposal,signedSha256,existingEngagement,lead,leadGrant,otherLead,staff,financial,financePersonId,scope}=fixture
  const path=`/app/engagements?estimate=${estimate.id}`,review=page.locator('#signed-scope-plan')
  const selectActor=async cookie=>{
   await context.clearCookies()
@@ -244,7 +244,7 @@ async function signedScopePlanJourney(h,page,context,cookies,fixture) {
  assert(!(await review.innerText()).includes('Estimated cost'))
  const planInputs=await payload('retainer')
  const leadView=(await state(lead.cookie)).data
- assert(leadView.commercialProposals.some(r=>r.id===proposal.id&&!r.value.nativeOriginal),'Assigned lead sees terms without owner-only PDF bytes')
+ assert(leadView.commercialProposals.some(r=>r.id===proposal.id&&!r.value.nativeOriginal&&!r.value.document.recipient),'Assigned lead sees signed terms without owner-only PDF bytes or recipient details')
  assert(!(await state(otherLead.cookie)).data.commercialProposals.some(r=>r.id===proposal.id),'Another lead cannot see the signed scope')
  assert.equal((await request(`/api/gauge/history/commercialProposals/${proposal.id}`,otherLead.cookie)).status,403)
  const {action,key,...inputs}=planInputs
@@ -252,6 +252,9 @@ async function signedScopePlanJourney(h,page,context,cookies,fixture) {
  await cmd(action,retainer,otherLead.cookie,403)
  await cmd(action,retainer,staff.cookie,403)
  await cmd(action,{...retainer,digest:'changed'},lead.cookie,409)
+ await cmd('grant',{operatorId:financial.id,personId:leadGrant.personId,role:'finance',enabled:true})
+ await cmd(action,retainer,financial.cookie,403)
+ await cmd('grant',{operatorId:financial.id,personId:financePersonId,role:'finance',enabled:true})
  await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
  const currentOpp=(await state()).data.opportunities.find(r=>r.id===opportunity.id)
  await cmd('save:opportunities',{...currentOpp.value,...opportunity,stage:'won',probability:100,engagementId:existingEngagement.id},owner,409)
@@ -271,6 +274,9 @@ async function signedScopePlanJourney(h,page,context,cookies,fixture) {
  const conversion=await convert.evaluate(form=>Object.fromEntries(new FormData(form)))
  await cmd('grant',{...leadGrant,enabled:false})
  await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
+ await selectActor(financial.cookie)
+ assert.match(await review.innerText(),/Requires fresh approval/)
+ assert.equal(await convert.count(),0,'The browser stops offering conversion when a grant changes')
  await cmd('grant',{...leadGrant,enabled:true})
  await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
  await selectActor(lead.cookie)
@@ -282,6 +288,7 @@ async function signedScopePlanJourney(h,page,context,cookies,fixture) {
  const [created,duplicate]=await Promise.all(replay.map(r=>r.json()))
  assert.deepEqual(created,duplicate)
  assert.equal((await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie)).id,created.id)
+ await cmd('estimate:convert',{...estimate,scopeDigest:'other-interpretation'},financial.cookie,409)
 
  const {data}=await state()
  const saved=data.estimateConversions.filter(r=>r.value.estimateId===estimate.id)
@@ -299,6 +306,9 @@ async function signedScopePlanJourney(h,page,context,cookies,fixture) {
  const budget=data.budgets.find(r=>r.id===saved[0].value.budgetId)
  assert.deepEqual([budget.value.status,budget.value.amountMinor,budget.value.phases[0].feeBudgetMinor,budget.value.signedScopeDigest],
   ['draft',120000,120000,plan.digest])
+ const budgetRef={id:budget.id,revision:budget.revision}
+ const rejected=await cmd('budget:approve',budgetRef,financial.cookie,409)
+ assert.match(rejected.error,/retainer planning budget/i)
  const requests=data.resourceRequests.filter(r=>r.value.engagementId===created.id)
  assert.deepEqual(requests.map(r=>[r.value.role,r.value.dailySeconds,r.value.status]),[['Designer',7200,'open']])
  assert.equal(data.engagements.find(r=>r.id===created.id).value.scope,scope)

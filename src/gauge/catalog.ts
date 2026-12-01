@@ -114,7 +114,7 @@ export async function catalog(env: Bindings, a: Actor, tx: Transaction, action: 
  }
  if(k==='budgets'){v.phases=normalizePhases(input.phases??latestBudget(await all(env,'budgets'),v.engagementId)?.value.phases,v);need(!v.notToExceed||v.phases.every((p:Value)=>p.mode==='hourly'),'Not-to-exceed engagement caps require hourly phases')}
  if(k==='milestones'||k==='staffing'){const phase=await phaseFor(env,tx,v.engagementId,input.phaseKey??previous?.value.phaseKey,k==='milestones'?'fixed':undefined,input.service);if(phase)v.phaseKey=phase.key}
- if (k === 'milestones') { Object.assign(v,estimateLineage(previous?.value)); if(previous?.value.delivery)v.delivery={...previous.value.delivery,currentDeliveryId:null}; v.name = text(input.name,'Milestone'); v.due = date(input.due); v.amountMinor = money(input.amountMinor); v.status = 'draft'; need(!previous || previous.value.status === 'draft','Approved milestone needs a new milestone') }
+ if (k === 'milestones') { Object.assign(v,estimateLineage(previous?.value)); if(previous?.value.delivery)v.delivery={...previous.value.delivery,currentDeliveryId:null}; if(previous?.value.paymentDue)v.paymentDue=previous.value.paymentDue; v.name = text(input.name,'Milestone'); v.due = date(input.due); v.amountMinor = money(input.amountMinor); v.status = 'draft'; need(!previous || previous.value.status === 'draft','Approved milestone needs a new milestone') }
  if(k==='milestones'&&previous&&v.due!==previous.value.due){
   const plans=await all(env,'deliveryPlans'),latest=plans.filter(p=>p.value.engagementId===v.engagementId).at(-1)
   if(latest){tx.observe('deliveryPlans',latest);tx.guard('(SELECT COUNT(*) FROM g_deliveryPlans)=?',plans.length)}
@@ -157,7 +157,10 @@ export async function approveTerms(env: Bindings,a: Actor,tx: Transaction, k: 'b
  // Older milestones inherit their engagement's currency; saved historical rows are left intact.
  need((row.value.currency ?? (k === 'milestones' ? e.value.currency : undefined)) === e.value.currency, 'Terms currency differs from engagement; no implicit FX', 409)
  need(input.currency === undefined || input.currency === e.value.currency, 'Currency differs from engagement; no implicit FX')
- if(k==='budgets')await assertBudgetTerms(env,tx,e,row.value)
+ if(k==='budgets'){
+  need(row.value.signedScopeResolution!=='retainer','This is a retainer planning budget. Set up the native retainer to activate billing.',409)
+  await assertBudgetTerms(env,tx,e,row.value)
+ }
  const approval: Value = { status: 'approved', approvedBy: a.session.operator.id, approvedAt: Date.now() }
  if (k === 'milestones') {
   const budgets = (await all(env,'budgets')).filter(b => b.value.engagementId === e.id && b.value.status === 'approved').sort((x,y) => y.value.approvedAt-x.value.approvedAt)

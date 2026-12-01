@@ -1,5 +1,5 @@
 import { acceptedCommercial, verifiedScopeSignature } from './commercial-proposals'
-import { scopePlan, scopeReviews, scopeReviewType } from './signed-scope'
+import { scopePlan, scopeReviewContext, scopeReviews, scopeReviewType } from './signed-scope'
 import type { Bindings } from '../auth.server'
 import { type Value, type Row, need, text, integer, money, date, zone, flag } from './model'
 import { type Actor, Transaction, finance, access, get, all } from './store'
@@ -101,6 +101,7 @@ async function reviewSignedScope(env: Bindings, a: Actor, tx: Transaction, input
  const opportunity = await get(env, 'opportunities', estimate.value.opportunityId)
  need(financeReviewer || (a.personId === estimate.value.leadId && a.personId === opportunity.value.ownerId),
   'Only the assigned lead reviews this signed scope', 403)
+ need(!financeReviewer || a.personId !== estimate.value.leadId, 'Finance review must come from a different person than the assigned lead', 403)
  need(estimate.revision === input.revision && opportunity.revision === estimate.value.opportunityRevision && !opportunity.value.engagementId,
   'Estimate or opportunity changed; review the current version', 409)
  tx.observe('estimates', estimate)
@@ -111,6 +112,7 @@ async function reviewSignedScope(env: Bindings, a: Actor, tx: Transaction, input
  const accepted = await acceptedCommercial(env, tx, estimate)
  need(accepted?.proposal.value.document.statementOfWork, 'Accept the current proposal with its signed statement of work first', 409)
  await verifiedScopeSignature(env, tx, accepted.proposal, accepted.decision)
+ const reviewContext = await scopeReviewContext(env, tx, accepted.proposal)
  need(estimate.value.feasibility.every((f: Value) => f.complete && !f.late), 'Resolve staffing capacity and dates in a fresh estimate before review', 409)
  const resolution = input.resolution
  need(resolution === 'milestone' || resolution === 'retainer', 'Choose a billing interpretation')
@@ -126,7 +128,7 @@ async function reviewSignedScope(env: Bindings, a: Actor, tx: Transaction, input
   type: scopeReviewType, reviewRole, resolution, digest: plan.digest, proposalId: plan.proposalId,
   proposalRevision: plan.proposalRevision, estimateId: estimate.id, opportunityId: opportunity.id,
   operatorId: a.session.operator.id, operatorVersion: a.session.operator.version,
-  actorRole: a.role, grantVersion: a.grantVersion, personId: a.personId,
+  actorRole: a.role, grantVersion: a.grantVersion, personId: a.personId, reviewContext,
   reason: text(input.reason, 'Review reason'), at: Date.now(),
  }, previous)
 }

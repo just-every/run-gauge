@@ -1,3 +1,4 @@
+import { estimateStaffing } from './estimate-staffing'
 import { acceptedCommercial, hasSignedScope, verifiedScopeSignature } from './commercial-proposals'
 import { approvedScopePlan } from './signed-scope'
 import type { Bindings } from '../auth.server'
@@ -77,7 +78,12 @@ export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action
  }
  if(action!=='estimate:convert')return null
  const existing=(await all(env,'estimateConversions')).find(c=>c.value.opportunityId===opportunity.id)
- if(existing){need(existing.value.estimateId===row.id,'An earlier estimate already converted; use a change order',409);return get(env,'engagements',existing.value.engagementId)}
+ if(existing){
+  need(existing.value.estimateId===row.id,'An earlier estimate already converted; use a change order',409)
+  need(!existing.value.signedScopePlan||input.scopeDigest===existing.value.signedScopePlan.digest,
+   'This estimate already converted with a different signed scope plan',409)
+  return get(env,'engagements',existing.value.engagementId)
+ }
  need(row.id===rows.at(-1)?.id,'A newer version needs fresh acceptance before conversion',409)
  need(!opportunity.value.engagementId,'This opportunity already converted through another carrier',409);need(opportunity.revision===row.value.opportunityRevision,'Opportunity changed; prepare a new estimate',409)
  const clientAcceptance=await acceptedCommercial(env,tx,row),approval=clientAcceptance?.decision??approvals.find(r=>activeAttestation(r.value))
@@ -88,25 +94,28 @@ export async function estimateCommand(env:Bindings,a:Actor,tx:Transaction,action
  need(approval,'Record current client acceptance or a structured offline owner attestation of this exact estimate first',409)
  if(!clientAcceptance)tx.observe('estimateApprovals',approval)
  const conversionNotice=clientAcceptance?.notice??acceptanceNotice
- const currentInputs=await inputs(env,tx);need(sha256(canonicalJson(currentInputs))===row.value.inputsFingerprint,'Staffing or rate assumptions changed; prepare a fresh accepted version',409)
  const scope=signedProposal?await approvedScopePlan(env,tx,row,signedProposal.proposal,signedProposal.decision):null
  if(scope)need(input.scopeDigest===scope.digest,'Review the approved signed scope plan before creating drafts',409)
  const signature=signedProposal?await verifiedScopeSignature(env,tx,signedProposal.proposal,signedProposal.decision):null
  const signedScopePlan=scope?{...scope,signature}:null
+ const currentInputs=await inputs(env,tx);need(sha256(canonicalJson(currentInputs))===row.value.inputsFingerprint,'Staffing or rate assumptions changed; prepare a fresh accepted version',409)
  const v=row.value,feeMinor=scope?.feeMinor??v.feeMinor,lead=await get(env,'people',v.leadId);tx.observe('people',lead)
  const members=[...new Set(v.lines.map((l:Value)=>l.personId).filter(Boolean))],priorWrite=tx.customWrite;tx.customWrite={scope:'engagements',values:input.customFields}
- const carrier={estimateId:row.id,estimateRevision:row.revision,approvalId:approval.id,acceptanceNotice:conversionNotice,...(clientAcceptance?{commercialProposalId:clientAcceptance.proposal.id,commercialFingerprint:clientAcceptance.proposal.value.fingerprint}:{} ),...(scope?{signedScopeDigest:scope.digest}:{})}
+ const carrier={estimateId:row.id,estimateRevision:row.revision,approvalId:approval.id,acceptanceNotice:conversionNotice,...(clientAcceptance?{commercialProposalId:clientAcceptance.proposal.id,commercialFingerprint:clientAcceptance.proposal.value.fingerprint}:{} ),...(scope?{signedScopeDigest:scope.digest,signedScopeResolution:scope.resolution}:{})}
  const engagement=await tx.record('engagements',{...carrier,type:'client',clientId:v.clientId,leadId:v.leadId,name:v.name,scope:scope?.scope.quote??`Estimate ${v.name} version ${v.number}; ${conversionNotice}`,currency:v.currency,timezone:a.timezone,members,opportunityId:opportunity.id})
  const budget=await tx.record('budgets',{...carrier,engagementId:engagement.id,currency:v.currency,mode:v.phases.some((p:Value)=>p.mode==='fixed')?'fixed':'hourly',amountMinor:feeMinor,expenseBudgetMinor:v.expenseMinor,effortSeconds:v.effortSeconds,roundingSeconds:60,phases:v.phases.map(({from,to,...p}:Value)=>scope?{...p,feeBudgetMinor:feeMinor}:p),status:'draft',reason:scope?'Reviewed signed scope; separately approve native terms':`${clientAcceptance?'Client-accepted':'Owner-attested'} estimate ${v.number}; separately approve native terms`,createdAt:Date.now()})
  const tasks=[],milestones=[];for(const line of v.lines.filter((l:Value)=>l.kind!=='expense')){const phase=v.phases.find((p:Value)=>p.key===line.phaseKey);tx.customWrite={scope:'tasks',values:input.taskCustomFields?.[line.key]??input.taskCustomFieldsDefault};tasks.push(await tx.record('tasks',{engagementId:engagement.id,phaseKey:phase.key,name:line.name,assigneeId:line.personId,parentId:null,priority:'normal',from:phase.from,to:phase.to,estimateSeconds:line.effortSeconds,remainingSeconds:line.effortSeconds,status:'todo',billable:true,checklist:[],repeatEveryDays:0,repeatUntil:null,estimateId:row.id,estimateLineKey:line.key}))}
  tx.customWrite=priorWrite
- const requests:Row[]=[],demandGroups=new Map<string,Value>();for(const line of v.lines.filter((l:Value)=>l.kind!=='expense')){const key=line.phaseKey+'|'+line.role,group=demandGroups.get(key)??{phaseKey:line.phaseKey,role:line.role,seconds:0,lineKeys:[]};group.seconds=sum([group.seconds,line.effortSeconds]);group.lineKeys.push(line.key);demandGroups.set(key,group)}
- let placedSeconds=0;for(const group of demandGroups.values()){const phase=v.phases.find((p:Value)=>p.key===group.phaseKey),days=(Date.parse(phase.to)-Date.parse(phase.from))/86400000+1,dailySeconds=Math.min(86400,Math.floor(group.seconds/days));if(dailySeconds){requests.push(await tx.record('resourceRequests',{engagementId:engagement.id,phaseKey:phase.key,role:group.role,skill:phase.service,minProficiency:1,from:phase.from,to:phase.to,dailySeconds,service:phase.service,billable:true,team:'',location:'',employmentType:'',status:'open',opportunityId:opportunity.id,estimateId:row.id,estimateLineKeys:group.lineKeys}));placedSeconds+=dailySeconds*days}}
+ const staffing=scope?.staffingDrafts??estimateStaffing(v)
+ const requests:Row[]=[]
+ for(const request of staffing.requests)requests.push(await tx.record('resourceRequests',{
+  ...request,engagementId:engagement.id,opportunityId:opportunity.id,estimateId:row.id,
+ }))
  const draftMilestones=scope
-  ? scope.billing.trigger==='approved-delivery' ? [{phaseKey:v.phases[0].key,name:scope.billing.name,due:scope.billing.due,amountMinor:scope.billing.amountMinor}] : []
+  ? scope.billing.trigger==='approved-delivery' ? [{phaseKey:v.phases[0].key,name:scope.billing.name,due:scope.billing.deliveryDue,paymentDue:scope.billing.due,amountMinor:scope.billing.amountMinor}] : []
   : v.milestones
  for(const milestone of draftMilestones)milestones.push(await tx.record('milestones',{...milestone,...carrier,engagementId:engagement.id,currency:v.currency,status:'draft'}))
- await tx.record('opportunities',{...opportunity.value,stage:'won',probability:100,amountMinor:feeMinor,demandSeconds:v.effortSeconds,engagementId:engagement.id,conversion:{engagementId:engagement.id,budgetId:budget.id,resourceRequestIds:requests.map(r=>r.id),unplacedSeconds:v.effortSeconds-placedSeconds,estimateId:row.id,approvalId:approval.id},updatedAt:Date.now(),updatedBy:a.session.operator.id},opportunity,undefined,action)
- await tx.record('estimateConversions',{...carrier,acceptanceNotice:conversionNotice,estimateId:row.id,estimateRevision:row.revision,approvalId:approval.id,opportunityId:opportunity.id,engagementId:engagement.id,budgetId:budget.id,taskIds:tasks.map(t=>t.id),resourceRequestIds:requests.map(r=>r.id),unplacedSeconds:v.effortSeconds-placedSeconds,milestoneIds:milestones.map(m=>m.id),...(signedScopePlan?{signedScopePlan}:{}),convertedBy:a.session.operator.id,convertedAt:Date.now()})
+ await tx.record('opportunities',{...opportunity.value,stage:'won',probability:100,amountMinor:feeMinor,demandSeconds:v.effortSeconds,engagementId:engagement.id,conversion:{engagementId:engagement.id,budgetId:budget.id,resourceRequestIds:requests.map(r=>r.id),unplacedSeconds:staffing.unplacedSeconds,estimateId:row.id,approvalId:approval.id},updatedAt:Date.now(),updatedBy:a.session.operator.id},opportunity,undefined,action)
+ await tx.record('estimateConversions',{...carrier,acceptanceNotice:conversionNotice,estimateId:row.id,estimateRevision:row.revision,approvalId:approval.id,opportunityId:opportunity.id,engagementId:engagement.id,budgetId:budget.id,taskIds:tasks.map(t=>t.id),resourceRequestIds:requests.map(r=>r.id),unplacedSeconds:staffing.unplacedSeconds,milestoneIds:milestones.map(m=>m.id),...(signedScopePlan?{signedScopePlan}:{}),convertedBy:a.session.operator.id,convertedAt:Date.now()})
  return engagement
 }

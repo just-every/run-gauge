@@ -25,7 +25,7 @@ export function estimateSection(a:Actor,report:Report,options:Value){
    ? d.commercialEvents.find(r=>r.value.proposalId===clientProposal.id&&r.value.type==='accepted'&&r.value.proposalRevision===clientProposal.revision&&r.value.fingerprint===clientProposal.value.fingerprint)
    : undefined
   const signed=clientProposal?.value.document.statementOfWork
-  const scope=!converted&&signed&&clientDecision?.value.signatureEvidenceId?signedScopeReview(a,selected,clientProposal!,clientDecision,d.commercialEvents):null
+  const scope=!converted&&signed&&clientDecision?.value.signatureEvidenceId?signedScopeReview(a,selected,clientProposal!,clientDecision,d.commercialEvents,options.liveScopeReviews):null
   if(clientDecision&&finance(a))body+=`<p>Accepted through client link by ${e(clientDecision.value.name)} (${e(clientDecision.value.contact)}); proposal version ${clientProposal!.value.number}.</p>`
   if(converted?.value.signedScopePlan)body+=convertedSignedScope(converted)
   else if(scope)body+=scope.html

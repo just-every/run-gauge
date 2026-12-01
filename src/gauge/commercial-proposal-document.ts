@@ -119,6 +119,7 @@ export async function commercialProposalDocument(estimate:Row,input:CommercialPr
  let statementOfWork: CommercialProposalDocument['statementOfWork']
  if(input.statementOfWork!==undefined){
   need(input.statementOfWork && typeof input.statementOfWork==='object' && !Array.isArray(input.statementOfWork),'Provide structured statement of work terms')
+  need(Object.keys(input.statementOfWork).every(key=>key==='retainerFeeMinor'),'The only optional statement of work input is retainerFeeMinor')
   need(input.signatureRequired,'The statement of work must be included in the verified signature')
   need(phases.length===1 && phases[0].mode==='fixed' && lines.every(l=>l.kind!=='expense') && totalMinor>0 && paymentSchedule.length===1,
    'Signed delivery planning requires one fixed-fee phase, one payment and no expense lines')

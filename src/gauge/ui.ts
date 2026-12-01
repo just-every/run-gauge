@@ -1,3 +1,4 @@
+import { liveScopeReview, scopeReviewType } from './signed-scope'
 import { vendorSection } from './ui-vendor-commitments'
 import { learningPanel } from './ui-learning'
 import { intakeSection } from './intake'
@@ -15,7 +16,7 @@ import { privacySection } from './ui-privacy'
 import { customDefinitionSection,customRecordSection,customReportsSection,customImportSection } from './ui-custom-fields'
 import type { Bindings } from '../auth.server'
 import type { Actor } from './store'
-import { finance, fence } from './store'
+import { finance, fence, get } from './store'
 import { reports } from './reports'
 import { type Kind, type Value, need, workDate } from './model'
 import { escape as e } from './ui-forms'
@@ -65,7 +66,14 @@ export async function appPage(env:Bindings,a:Actor,section:string,options:Value=
  if(section==='review')body+=feasibilityPanel(a,report,options)
  if(section==='review')body+=learningPanel(a,report,options)
  if(section==='review')body+=await analystPanel(env,a,report,options)
- if(section==='engagements')body+=engagementsSection(a,report,{...options,zone},today)
+ if(section==='engagements'){
+  const reviews=options.estimate?report.data.commercialEvents.filter(r=>r.value.type===scopeReviewType&&r.value.estimateId===options.estimate):[]
+  const liveReviews=await Promise.all(reviews.map(async r=>{
+   const source=await get(env,'commercialEvents',r.id)
+   return source.revision===r.revision&&await liveScopeReview(env,source)?r.id:null
+  }))
+  body+=engagementsSection(a,report,{...options,zone,liveScopeReviews:new Set(liveReviews)},today)
+ }
  if(section==='engagements'&&options.edit)body+=vendorSection(a,report,options.edit)
  if(section==='engagements'&&options.edit){const project=report.data.engagements.find(r=>r.id===options.edit);if(project)body+=await clientPortalSection(env,a,project)+await intakeSection(env,a,project)}
  if(section==='time')body+=timeSection(a,report,options)

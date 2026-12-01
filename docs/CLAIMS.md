@@ -140,7 +140,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `RECOVER-004` | missing |  |
 | `RECOVER-005` | partial | `src/gauge/proposals.ts`; `tests/gauge-agent.mjs` |
 | `RECOVER-006` | partial | `tests/gauge-learning.mjs`; `tests/gauge.mjs`; `tests/gauge-base-portability.mjs`; `src/gauge/learning.ts`; `src/gauge/learning-score.ts`; `src/gauge/ui-learning.ts` |
-| `RECOVER-007` | partial | `tests/gauge-commercial-proposals.mjs`; `tests/gauge-pipeline.mjs`; `src/gauge/signed-scope.ts`; `src/gauge/proposals.ts`; `src/gauge/estimates.ts` |
+| `RECOVER-007` | partial | `tests/gauge-commercial-proposals.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs`; `src/gauge/signed-scope.ts`; `src/gauge/proposals.ts`; `src/gauge/estimates.ts` |
 | `RECOVER-008` | partial | `tests/gauge-analyst.mjs`; `tests/fixtures/analyst-portability.mjs`; `src/gauge/analyst.ts`; `src/gauge/analyst-discrepancies.ts`; `src/gauge/analyst-snapshots.ts`; `src/gauge/ui-analyst.ts` |
 | `RECOVER-009` | partial | `src/gauge/imports.ts`; `src/gauge/harvest.ts`; `tests/gauge.mjs` |
 | `BOUNDARY-001` | done | `src/gauge/specialist-handoff.ts`; `src/gauge/ui-specialist-handoff.ts`; `tests/gauge-handoffs.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-invoices.mjs` |

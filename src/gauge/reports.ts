@@ -49,13 +49,14 @@ export function redact(a: Actor, k: Kind, value: Value): Value {
  if(k==='commercialEvents'&&a.role!=='owner'&&String(value.type).startsWith('signature-'))return {}
  if(a.role==='lead'&&k==='commercialProposals'){
   const {document,fingerprint,estimateId,estimateRootId,opportunityId,number,status}=value
-  return {document,fingerprint,estimateId,estimateRootId,opportunityId,number,status}
+  const {recipient,...terms}=document
+  return {document:terms,fingerprint,estimateId,estimateRootId,opportunityId,number,status}
  }
  if(a.role==='lead'&&k==='commercialEvents'){
-  const {type,proposalId,proposalRevision}=value
+  const {type,proposalId,proposalRevision,estimateId}=value
   if(type===scopeReviewType){
    const {reviewRole,resolution,digest,reason}=value
-   return {type,proposalId,proposalRevision,reviewRole,resolution,digest,reason}
+   return {type,proposalId,proposalRevision,estimateId,reviewRole,resolution,digest,reason}
   }
   const {fingerprint,signatureEvidenceId}=value
   return {type,proposalId,proposalRevision,fingerprint,signatureEvidenceId}
@@ -103,7 +104,9 @@ export async function visible(env: Bindings,a: Actor,favoritePersonId?:string) {
  if(finance(a))data.commercialEvents=data.commercialEvents.filter(r=>a.role==='owner'||!String(r.value.type).startsWith('signature-'))
  else {
   const latest=new Map(data.commercialProposals.filter(p=>opportunityIds.has(p.value.opportunityId)).map(p=>[p.value.estimateRootId,p]))
-  data.commercialProposals=[...latest.values()].filter(p=>p.value.document.statementOfWork)
+  const signedDecisions=new Map(data.commercialEvents.filter(r=>r.value.type==='accepted'&&r.value.signatureEvidenceId)
+   .map(r=>[r.value.proposalId,r.value.proposalRevision]))
+  data.commercialProposals=[...latest.values()].filter(p=>p.value.document.statementOfWork&&signedDecisions.get(p.id)===p.revision)
   const proposalIds=new Set(data.commercialProposals.map(p=>p.id))
   data.commercialEvents=data.commercialEvents.filter(r=>proposalIds.has(r.value.proposalId)&&(r.value.type===scopeReviewType||r.value.type==='accepted'))
  }
@@ -132,6 +135,7 @@ export async function visible(env: Bindings,a: Actor,favoritePersonId?:string) {
   data.agencyCalendars=[];data.retainers=data.retainers.filter(r=>leadIds.has(r.value.engagementId)||(a.role==='staff'&&r.value.terms.unit==='hours'));data.retainerPeriods=data.retainerPeriods.filter(r=>data.retainers.some(t=>t.id===r.value.retainerId))
   const hourPeriods=new Set(data.retainerPeriods.filter(p=>p.value.unit==='hours').map(p=>p.id))
   data.retainerCloses=data.retainerCloses.filter(r=>hourPeriods.has(r.value.periodId));data.retainerAdjustments=data.retainerAdjustments.filter(r=>hourPeriods.has(r.value.periodId))
+  data.estimateConversions=data.estimateConversions.filter(r=>!r.value.signedScopePlan||leadIds.has(r.value.engagementId))
   data.budgets=data.budgets.filter(r=>leadIds.has(r.value.engagementId)); data.milestones=data.milestones.filter(r=>leadIds.has(r.value.engagementId))
   data.resourceRequests=data.resourceRequests.filter(r=>Object.keys(r.value.customFilters??{}).every(id=>data.customFields.some(f=>f.id===id))&&a.role==='lead'&&leadIds.has(r.value.engagementId))
   // People staffed or proposed for staffing on visible engagements are visible too, so a lead can weigh their capacity.

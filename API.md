@@ -776,11 +776,18 @@ lead and a separate owner or finance operator each submit
 `proposal:review-signed-scope` with the estimate `id` and `revision`, a
 `resolution` of `milestone` or `retainer`, the displayed plan `digest`, a
 `reason` and the current `reviewRevision` when replacing their prior review.
-The finance conversion submits that digest as `scopeDigest` to
-`estimate:convert`. It creates one engagement with open staffing requests,
-draft budget terms and the selected billing plan. The milestone choice
-prepares a draft milestone. The retainer choice retains the covered dates,
-service and period-start fee in the plan for separate native setup.
+Review shows the proposed assignments, the open staffing requests and any
+effort outside those requests. Finance submits the approved digest as
+`scopeDigest` to `estimate:convert`. Exact replay returns the existing
+engagement. A different digest is refused.
+
+The milestone choice prepares a native milestone draft with distinct planned
+delivery and payment due dates. Ordinary delivery acceptance and billing
+approval still apply. The retainer choice records the covered dates, service
+and period-start fee. Its budget is for planning. Set up native retainer terms
+separately before billing. Installation export keeps the proposal, signature
+evidence, decisions and plans. After restoring an unconverted proposal, the
+owner restores proposal access and both reviewers approve it again.
 
 ### Provider custody and durable jobs
 

@@ -232,23 +232,6 @@ export async function prepareCurrentPortability(h,{importJob}) {
  await cmd('commercial:send',{...portableProposal,connectionId:portableProvider.id,reason:'Owner sends exact reviewed proposal'})
  portableProposal=(await state()).data.commercialProposals.find(p=>p.id===portableProposal.id)
  assert.equal((await request('/app/client-proposals/'+portableProposal.id,proposalRecipient.cookie)).status,200)
- // Signed artifacts are business evidence; provider credentials and execution authority never travel.
- let signatureOriginal,signatureHash
- const portableInkwell=await cmd('provider:connect',{provider:'inkwell',accountLabel:'Portable signed evidence',origin:'https://inkwell.example.test',credential:'synthetic-gauge-3003'})
- const signedOpportunity=await cmd('save:opportunities',{...opportunity,name:'Portable signed proposal',stage:'proposal'})
- const signedEstimate=await cmd('estimate:save',{...estimateInput,opportunityId:signedOpportunity.id})
- const signedProposal=await cmd('commercial:prepare',{...portableProposalInput,estimateId:signedEstimate.id,estimateRevision:signedEstimate.revision,signatureRequired:true})
- await cmd('commercial:send',{...signedProposal,connectionId:portableProvider.id,reason:'Portable signed proposal delivery'})
- const releasedSigned=(await state()).data.commercialProposals.find(r=>r.id===signedProposal.id)
- signatureOriginal=Buffer.from(releasedSigned.value.nativeOriginal.base64,'base64');signatureHash=createHash('sha256').update(signatureOriginal).digest('hex');assert.equal(signatureHash,releasedSigned.value.nativeOriginal.sha256)
- await cmd('commercial:signature-bind',{...releasedSigned,connectionId:portableInkwell.id,envelopeId:'synthetic-gauge-3004',originalSha256:signatureHash,confirm:'reviewed-exact-pdf',reason:'Portable owner-reviewed exact PDF'})
- h.providerEdge.handler=async request=>request.url.endsWith('/artifacts/original')||request.url.endsWith('/artifacts/signed')||request.url.endsWith('/artifacts/certificate')?new Response(signatureOriginal):request.url==='https://inkwell.example.test/api/v1/envelopes/synthetic-gauge-3004'?Response.json({envelope:{id:'synthetic-gauge-3004',status:'completed',originalSha256:signatureHash,signedSha256:signatureHash,certificateSha256:signatureHash,signers:[{email:'portable-client@example.test',signedAt:new Date().toISOString()}]}}):undefined
- await cmd('commercial:signature-readback',releasedSigned);h.providerEdge.handler=null
- assert((await state()).data.commercialEvents.some(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified'))
- const signedEvidence=(await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified')
- const signedDecision=await h.post('/app/client-proposals/'+signedProposal.id,{key:crypto.randomUUID(),revision:releasedSigned.revision,fingerprint:releasedSigned.value.fingerprint,outcome:'accepted',reason:'Client confirms the exact signed portable proposal',confirm:'accept-exact-proposal'},proposalRecipient.cookie);assert.equal(signedDecision.status,200)
- assert.equal((await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.type==='accepted').value.signatureEvidenceId,signedEvidence.id)
-
  const portableSync=await cmd('providerSync:start',{connectionId:portableProvider.id})
  const portableReceiptKey=await cmd('provider:connect',{provider:'receipt',accountLabel:'Portable workflow request key',credential:'synthetic-gauge-3008'})
  const portableSecondAlert=(await state()).data.budgetAlerts.find(a=>a.value.engagementId===capProject.id&&a.id!==portableAlert.id);assert(portableSecondAlert)
@@ -296,6 +279,34 @@ export async function prepareCurrentPortability(h,{importJob}) {
  assert.equal(portableChangeResponse.status,200,await portableChangeResponse.clone().text())
  const outcomeCapture=await cmd('recovery:outcome-capture',portableOutcome.adopted)
  const portableObserved=await cmd('recovery:outcome-compare',outcomeCapture)
+ // Signed artifacts are business evidence; provider credentials and execution authority never travel.
+ let signatureOriginal,signatureHash
+ const portableInkwell=await cmd('provider:connect',{provider:'inkwell',accountLabel:'Portable signed evidence',origin:'https://inkwell.example.test',credential:'synthetic-gauge-3003'})
+ const signedOpportunity=await cmd('save:opportunities',{...opportunity,name:'Portable signed proposal',stage:'proposal'})
+ const signedEstimate=await cmd('estimate:save',{...estimateInput,opportunityId:signedOpportunity.id})
+ const signedProposal=await cmd('commercial:prepare',{...portableProposalInput,estimateId:signedEstimate.id,estimateRevision:signedEstimate.revision,signatureRequired:true,paymentSchedule:[{name:'Research handover',due:'2026-11-20',amountMinor:40000}],statementOfWork:{}})
+ await cmd('commercial:send',{...signedProposal,connectionId:portableProvider.id,reason:'Portable signed proposal delivery'})
+ const releasedSigned=(await state()).data.commercialProposals.find(r=>r.id===signedProposal.id)
+ signatureOriginal=Buffer.from(releasedSigned.value.nativeOriginal.base64,'base64');signatureHash=createHash('sha256').update(signatureOriginal).digest('hex');assert.equal(signatureHash,releasedSigned.value.nativeOriginal.sha256)
+ await cmd('commercial:signature-bind',{...releasedSigned,connectionId:portableInkwell.id,envelopeId:'synthetic-gauge-3004',originalSha256:signatureHash,confirm:'reviewed-exact-pdf',reason:'Portable owner-reviewed exact PDF'})
+ h.providerEdge.handler=async request=>request.url.endsWith('/artifacts/original')||request.url.endsWith('/artifacts/signed')||request.url.endsWith('/artifacts/certificate')?new Response(signatureOriginal):request.url==='https://inkwell.example.test/api/v1/envelopes/synthetic-gauge-3004'?Response.json({envelope:{id:'synthetic-gauge-3004',status:'completed',originalSha256:signatureHash,signedSha256:signatureHash,certificateSha256:signatureHash,signers:[{email:'portable-client@example.test',signedAt:new Date().toISOString()}]}}):undefined
+ await cmd('commercial:signature-readback',releasedSigned);h.providerEdge.handler=null
+ assert((await state()).data.commercialEvents.some(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified'))
+ const signedEvidence=(await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified')
+ const signedDecision=await h.post('/app/client-proposals/'+signedProposal.id,{key:crypto.randomUUID(),revision:releasedSigned.revision,fingerprint:releasedSigned.value.fingerprint,outcome:'accepted',reason:'Client confirms the exact signed portable proposal',confirm:'accept-exact-proposal'},proposalRecipient.cookie);assert.equal(signedDecision.status,200)
+ assert.equal((await state()).data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.type==='accepted').value.signatureEvidenceId,signedEvidence.id)
+
+ const signedLead=await h.invite('portable-signed-delivery-lead')
+ await cmd('grant',{operatorId:signedLead.id,personId:signedOpportunity.value.ownerId,role:'lead',enabled:true})
+ const signedScopePath='/app/engagements?estimate='+signedEstimate.id
+ const signedScopePage=await (await request(signedScopePath,owner)).text()
+ const scopeDigest=signedScopePage.match(/name="digest" value="([a-f0-9]{64})"/)?.[1]
+ assert(scopeDigest,'The built estimate publishes the exact milestone plan digest')
+ const scopeApproval={id:signedEstimate.id,revision:signedEstimate.revision,resolution:'milestone',digest:scopeDigest,reason:'Portable review of the milestone plan'}
+ const savedLeadApproval=await cmd('proposal:review-signed-scope',scopeApproval,signedLead.cookie)
+ const savedFinanceApproval=await cmd('proposal:review-signed-scope',scopeApproval)
+ const signedConversion={id:signedEstimate.id,revision:signedEstimate.revision,scopeDigest,customFields:{[privateField.id]:40000}}
+ assert((await (await request(signedScopePath,owner)).text()).includes('Both reviewers approved the same plan'))
  const before=await state()
  assert.equal(before.data.customImports.find(r=>r.id===fieldImport.id).value.package.records[0].values.office,'Austin')
  assert.equal(before.data.people.find(r=>r.id===person.id).value.customFields[officeField.id],'Austin')
@@ -457,6 +468,11 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.equal((await restored.request('/app/client-proposals/'+portableProposal.id,freshClient)).status,403,'Fresh client sign-in alone cannot restore an old release')
    assert.equal((await restored.request('/app/client-proposals/'+signedProposal.id+'/evidence/signed',freshClient)).status,403,'Signed artifacts keep the same disconnected recipient authority after restore')
    const restoredEvidence=restoredEstimates.data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified');assert.equal(restoredEvidence.value.artifacts.signed.base64,signatureOriginal.toString('base64'))
+   const staleScope=await restored.cmd('estimate:convert',signedConversion,restored.owner,409)
+   assert.match(staleScope.error,/fresh signed scope approval/)
+   const restoredScopePage=await (await restored.request(signedScopePath,restored.owner)).text()
+   assert(restoredScopePage.includes('Requires fresh approval'))
+   assert(!restoredScopePage.includes('Both reviewers approved the same plan'))
    await restored.cmd('commercial:signature-readback',releasedSigned,restored.owner,409)
    const mailCount=restored.mails.length
    await restored.cmd('commercial:reconnect',{...portableProposal,reason:'New installation owner explicitly restores this recipient access'})
@@ -465,6 +481,28 @@ export async function prepareCurrentPortability(h,{importJob}) {
    await restored.cmd('commercial:reconnect',{...releasedSigned,reason:'Owner restores access to retained signed evidence without provider authority'})
    const restoredSigned=await restored.request('/app/client-proposals/'+signedProposal.id+'/evidence/signed',freshClient);assert.equal(restoredSigned.status,200);assert.deepEqual(Buffer.from(await restoredSigned.arrayBuffer()),signatureOriginal)
    assert.equal(restored.mails.length,mailCount,'Restoring signed evidence access never submits another message')
+   await restored.cmd('estimate:convert',signedConversion,restored.owner,409)
+   assert.equal((await restored.post('/auth/magic-link',{email:'portable-signed-delivery-lead@example.test'})).status,202)
+   const reviewerConfirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
+   const reviewerConfirmed=await restored.post('/auth/confirm',{token:reviewerConfirmation.searchParams.get('token')})
+   assert.equal(reviewerConfirmed.status,303)
+   const reviewerCookie=reviewerConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   await restored.cmd('proposal:review-signed-scope',{...scopeApproval,reviewRevision:savedLeadApproval.revision},reviewerCookie)
+   await restored.cmd('estimate:convert',signedConversion,restored.owner,409)
+   await restored.cmd('proposal:review-signed-scope',{...scopeApproval,reviewRevision:savedFinanceApproval.revision})
+   const milestoneProject=await restored.cmd('estimate:convert',signedConversion)
+   const convertedScope=(await restored.state()).data.estimateConversions.find(r=>r.value.engagementId===milestoneProject.id)
+   assert.equal(convertedScope.value.signedScopePlan.digest,scopeDigest)
+   assert.equal(convertedScope.value.milestoneIds.length,1)
+   const milestone=(await restored.state()).data.milestones.find(r=>r.id===convertedScope.value.milestoneIds[0])
+   assert.deepEqual([milestone.value.status,milestone.value.due,milestone.value.paymentDue,milestone.value.amountMinor],
+    ['draft','2026-11-06','2026-11-20',40000])
+   const milestonePacket={engagementId:milestoneProject.id,title:'Premature milestone charge',sources:[`milestones:${milestone.id}`]}
+   await restored.cmd('packet:create',milestonePacket,restored.owner,400)
+   const draftBudget=(await restored.state()).data.budgets.find(r=>r.id===convertedScope.value.budgetId)
+   await restored.cmd('budget:approve',{id:draftBudget.id,revision:draftBudget.revision})
+   await restored.cmd('milestone:approve',{id:milestone.id,revision:milestone.revision})
+   await restored.cmd('packet:create',milestonePacket,restored.owner,409)
 
    if(process.env.GAUGE_BASE_SHOTS){
     const {chromium}=await import('@playwright/test')

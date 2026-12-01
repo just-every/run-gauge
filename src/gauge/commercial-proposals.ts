@@ -65,7 +65,7 @@ export async function commercialCommand(env:Bindings,a:Actor,tx:Transaction,acti
   need(!(await env.DB.prepare('SELECT 1 FROM g_grants WHERE operator_id=? AND enabled=1').bind(recipient.id).first()),'Client proposal recipient must not hold an internal Gauge staff grant',409)
   tx.guard("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=lower(?) AND status='active' AND role='member') AND NOT EXISTS(SELECT 1 FROM g_grants WHERE operator_id=? AND enabled=1)",recipient.id,row.value.document.recipient.contact,recipient.id)
   const released=await tx.record('commercialProposals',{...row.value,status:'released',releasedBy:a.session.operator.id,releasedAt:Date.now(),releaseReason:text(input.reason,'Sending reason')},row,undefined,'commercial:release')
-  tx.sql('INSERT INTO g_commercial_proposal_authority(proposal_id,revision,recipient_id,owner_id) VALUES(?,?,?,?)',released.id,released.revision,recipient.id,a.session.operator.id)
+  tx.sql('INSERT INTO g_commercial_proposal_authority(proposal_id,revision,recipient_id,owner_id,scope_context) VALUES(?,?,?,?,?)',released.id,released.revision,recipient.id,a.session.operator.id,uuid())
   const job=await queueProviderJob(tx,{connectionId:text(input.connectionId,'Resend connection'),operation:'email:send',source:{kind:'commercialProposals',id:released.id,revision:released.revision}},released)
   return tx.record('commercialEvents',{jobId:job.id,proposalId:released.id,proposalRevision:released.revision,estimateId:row.value.estimateId,opportunityId:row.value.opportunityId,type:'delivery',fingerprint:row.value.fingerprint,status:'uncertain',meaning:'Send claimed; submission outcome not yet confirmed. Never automatically retried.',recipientId:recipient.id,contact:row.value.document.recipient.contact,ownerId:a.session.operator.id,at:Date.now()},undefined,undefined,action)
  }
@@ -91,7 +91,7 @@ export async function commercialCommand(env:Bindings,a:Actor,tx:Transaction,acti
   const recipient=await env.DB.prepare("SELECT id FROM oa_operators WHERE lower(email)=lower(?) AND status='active' AND role='member'").bind(row.value.document.recipient.contact).first<{id:string}>();need(recipient,'Recipient must confirm their native email account',409)
   const reason=text(input.reason,'Fresh recipient authorization reason')
   tx.guard("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=lower(?) AND status='active' AND role='member') AND NOT EXISTS(SELECT 1 FROM g_grants WHERE operator_id=? AND enabled=1)",recipient.id,row.value.document.recipient.contact,recipient.id)
-  tx.sql('INSERT INTO g_commercial_proposal_authority(proposal_id,revision,recipient_id,owner_id) VALUES(?,?,?,?)',row.id,row.revision,recipient.id,a.session.operator.id)
+  tx.sql('INSERT INTO g_commercial_proposal_authority(proposal_id,revision,recipient_id,owner_id,scope_context) VALUES(?,?,?,?,?)',row.id,row.revision,recipient.id,a.session.operator.id,uuid())
   tx.audit(action,'commercialProposals',row.id,{reason,recipientId:recipient.id,proposalRevision:row.revision});return row
  }
  if(action==='commercial:revoke'){

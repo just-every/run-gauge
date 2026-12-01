@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ebeaa3007914f2875a6ddd575be64ef9cc60a842293c6dd111439db3524ecd05",
+      "sha256": "58e11aa5524c73be5c169e12d0b63efbb15dea7585fc570610dad682741995bb",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "d254cbb844fc0ec4dcbe6e5da68c6c5c24684b2930ad432c5c0741826b03fd26",
+      "sha256": "b16f9838685713de12caadc79d9cf89311130e2b1fbc45b884ba399dbe45f2e1",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "344942260be2407fab0cd031272d05980625035a789b8cc357765e89007eacf5",
+      "sha256": "55340b6b788133f9a0942932fd6ef94aa6c15ee8a67c8cbdb9972c5cd27dfc8d",
       "executable": false
     },
     "DEMO.md": {

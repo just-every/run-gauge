@@ -1282,6 +1282,12 @@ same key returns its acknowledgement while access is current. Billing shows
 the client submission to finance through its existing dispute review controls.
 The dispute leaves the invoice balance unchanged.
 
+Each invoice summary includes `latestClientDispute` for the signed-in sponsor’s
+own submission. It is `null` if they have submitted no dispute for that invoice.
+The summary includes the disputed `amountMinor`, `openedDate`, `status`, and,
+once finance resolves it, the `outcome` and `resolvedDate`. The portal shows
+the same result and keeps finance’s resolution note private.
+
 ### Renewable project invitations
 
 `client:invite-project` accepts either `days` from 1 to 30 or `months` from 1 to 12. Calendar-month access clamps to the final day of the destination month. `client:renew-project` takes the invitation `id`, current `revision`, duration and audited `reason`; only a current native owner renews, without re-entering the recipient. An expired or stopped releasing owner grants no access; renewal binds the current owner and authority version and preserves the expressly selected monetary choices. A changed client relationship requires a fresh invitation.

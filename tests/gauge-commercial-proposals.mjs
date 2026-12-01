@@ -110,7 +110,7 @@ export async function commercialProposalJourney(h,browser){
   await cmd('save:opportunities',{...cadDeal,clientRevision:'stale'},owner,409)
   await page.goto(h.origin+'/app/engagements')
   const opportunityForm=page.locator('form').filter({has:page.locator('[name=action][value="save:opportunities"]')})
-  await opportunityForm.getByLabel('Client',{exact:true}).selectOption({label:'Toronto Studio (CAD)'})
+  await opportunityForm.locator('[name=clientId]').selectOption({label:'Toronto Studio (CAD)'})
   await opportunityForm.getByLabel('Opportunity name',{exact:true}).fill(cadDeal.name)
   await opportunityForm.locator('[name=ownerId]').selectOption(person.id)
   await opportunityForm.locator('[name=stage]').selectOption(cadDeal.stage)
@@ -125,7 +125,7 @@ export async function commercialProposalJourney(h,browser){
   assert.equal(await page.locator(`tr[id="${signatureOpportunity.id}"] [data-label="Expected value"]`).innerText(),cadTotal)
   await cmd('estimate:save',{...estimateInput,opportunityId:signatureOpportunity.id,currency:'USD'},owner,400)
   const estimateForm=page.locator('form').filter({has:page.locator('[name=action][value="estimate:save"]')})
-  await estimateForm.getByLabel('Opportunity',{exact:true}).selectOption({label:'Toronto design launch (CAD)'})
+  await estimateForm.locator('[name=opportunityId]').selectOption({label:'Toronto design launch (CAD)'})
   const estimateFields={name:'Toronto design quote',estimatePhase0Name:'Launch design',estimatePhase0Service:'Design',
    estimatePhase0From:cadDeal.from,estimatePhase0To:cadDeal.to,estimateLine0Name:'Launch design package',
    estimateLine0Phase:'design',estimateLine0Role:'Designer',estimateLine0EffortHours:'10',estimateLine0BillRateDollars:'150.00',

@@ -33,7 +33,7 @@ try {
  const create = async (name, probability, value, demand) => {
   const form = page.locator('form').filter({ has: page.locator('input[name=action][value="save:opportunities"]') })
   await form.getByLabel('Opportunity name', { exact: true }).fill(name)
-  await form.getByLabel('Client', { exact: true }).selectOption({ label: 'Cascade Cider (USD)' })
+  await form.locator('[name=clientId]').selectOption({ label: 'Cascade Cider (USD)' })
   await form.locator('[name=ownerId]').selectOption(person.id)
   await form.locator('[name=stage]').selectOption('qualified')
   await form.locator('[name=probability]').fill(String(probability))

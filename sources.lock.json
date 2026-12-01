@@ -1520,7 +1520,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "117b4364c8a2897d6ac2356222471a2e69446625340692771ed811c580ae4b16",
+      "sha256": "0f729dd0cd29b276c4009bcb470931744b494f51df9b0d8086bc8ebe696e9865",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -5096,7 +5096,7 @@
       "executable": false
     },
     "tests/gauge-harness.mjs": {
-      "sha256": "04dabcf1d2d8aa3a943a497cec5b0241ad6862d462297a6e5dad5a571a3310a6",
+      "sha256": "da24c1c835be48b16d24056ccae4ebb19a87c2756bfaa72f7ddf48ab035b6a7b",
       "executable": false
     },
     "tests/gauge-harvest-history.mjs": {
@@ -5269,6 +5269,10 @@
     },
     "tests/gauge-test-clock.mjs": {
       "sha256": "405b1d145da8b7381a1209f6eb11b4a770465c858671e7dd4739f2ccebcd9599",
+      "executable": false
+    },
+    "tests/gauge-test-database.mjs": {
+      "sha256": "b79c0c5b2220d299b8e5420d18ce2156d5c68197d46ba7ea58511e8f9744c765",
       "executable": false
     },
     "tests/gauge-time-review.mjs": {

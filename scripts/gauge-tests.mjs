@@ -1,6 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { basename } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { migrateGaugeTestDatabase } from '../tests/gauge-test-database.mjs'
 
 // Verify runs the full suite across disjoint groups.
 const suites = [
@@ -251,9 +254,20 @@ if (process.argv.includes('--check-budget')) {
  console.log(JSON.stringify(selected))
 } else {
  if (!shard) await checkBudget()
- for (const suite of selected) {
-  const result = spawnSync(process.execPath, suite.slice(1), { stdio: 'inherit' })
-  if (result.error) throw result.error
-  if (result.status !== 0) process.exit(result.status ?? 1)
+ const template = await mkdtemp(join(tmpdir(), 'gauge-test-database-'))
+ try {
+  // Each harness copies the same fully migrated empty D1 store into its own directory.
+  await migrateGaugeTestDatabase(template)
+  const env = { ...process.env, GAUGE_TEST_DATABASE_TEMPLATE: template }
+  for (const suite of selected) {
+   const result = spawnSync(process.execPath, suite.slice(1), { stdio: 'inherit', env })
+   if (result.error) throw result.error
+   if (result.status !== 0) {
+    process.exitCode = result.status ?? 1
+    break
+   }
+  }
+ } finally {
+  await rm(template, { recursive: true, force: true })
  }
 }

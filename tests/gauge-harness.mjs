@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {mkdtemp,readdir,readFile,realpath,rm} from 'node:fs/promises'
@@ -7,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createServer} from 'node:net'
 import {clockDatabase} from './gauge-test-clock.mjs'
+import {prepareGaugeTestDatabase} from './gauge-test-database.mjs'
 const {Miniflare,convertV4MiniflareOptions,Log,LogLevel}=createRequire(await realpath('node_modules/wrangler/package.json'))('miniflare')
 // The emitted Worker with production mail; outbound capture stands in for the mail provider and never reaches it.
 // GAUGE_TEST_NOW sweeps Worker clocks; a journey's explicit now owns its dated fixtures.
@@ -17,10 +17,10 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  const config=JSON.parse(await readFile('dist/server/wrangler.json','utf8')),server=resolve('dist/server')
  if(!persistenceDirectory){
   try{
-   execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--persist-to',directory,'--config','dist/server/wrangler.json'],{stdio:'pipe',maxBuffer:8*1024*1024,env:{...process.env,WRANGLER_SEND_METRICS:'false',CI:'true'}})
-  }finally{
-   // Wrangler scratch beside the emitted config must not become artifact input, even if migration fails.
-   await rm('dist/server/.wrangler',{recursive:true,force:true})
+   await prepareGaugeTestDatabase(directory)
+  }catch(error){
+   await rm(directory,{recursive:true,force:true})
+   throw error
   }
  }
  const logs=[]

@@ -10,6 +10,7 @@ import { browserTimerScope, browserTimerTask } from './browser-timer'
 import { assertPeriodWritable } from './period-locks'
 import { confirmedWallTime } from './form-input'
 
+export const desktopTimerScope = 'projects:read timer:read timer:write'
 export const timerRunning = (v: Value) => v.start != null && v.end === null && v.status === 'draft'
 
 function entryInstant(input: Value, field: 'start' | 'end', timezone: string, old?: Row) {
@@ -120,10 +121,17 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
  if (action === 'timer:recover') return recoverTimer(env,tx,row,input)
  if (action === 'timer:stop') {
   need(timerRunning(v),'Timer already stopped',409)
-  v.end=Date.now()
-  need(workDate(v.end,v.timezone)===v.workDate,'Review the overnight timer and confirm the actual stop time',409)
+  if(a.appKey){
+   need(input.confirmed===true&&['stop','keep-idle','trim-idle','choose-end'].includes(input.decision),'Confirm the stop time or idle correction')
+   v.end=instant(input.end)
+   need(v.end<=Date.now()+60000,'Time cannot end in the future')
+   v.timerStopDecision=input.decision
+  }else{
+   v.end=Date.now()
+   need(workDate(v.end,v.timezone)===v.workDate,'Review the overnight timer and confirm the actual stop time',409)
+  }
   v.durationSeconds=Math.round((v.end-v.start)/1000)
-  need(v.end>v.start,'Timer has no elapsed duration')
+  need(v.end>v.start&&(!a.appKey||v.durationSeconds>0),'Timer has no elapsed duration')
  }
  if (action === 'time:submit') { need(v.durationSeconds > 0 && ['draft','returned'].includes(v.status),'Stop the timer and save a draft first'); const policy=await observedPolicy(env,tx);await enforceTimeReview(env,a,tx,row,policy);v.status='submitted';v.submittedAt=Date.now();v.reviewApprovals=[];v.reviewPolicyRevision=policy?.revision??null }
  if (action === 'time:return') { need(v.status === 'submitted','Only submitted time can be returned'); v.status='returned'; v.reviewNote=text(input.reason,'Return reason');v.reviewApprovals=[] }

@@ -1,15 +1,16 @@
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import { actor, type Actor, Transaction, fence, get, access } from './store'
-import { need, text, uuid, date, type Row } from './model'
+import { need, text, uuid, date, decode, type RecordRow, type Row } from './model'
 import { visible } from './reports'
 import { command, publicResult } from './commands'
 import { browserTimerOptions, browserTimerScope, permittedIssue, permittedIssueHosts } from './browser-timer'
+import { desktopTimerScope } from './time'
 
-export const appScopes = ['projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write',browserTimerScope]
+export const appScopes=['projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write',browserTimerScope,desktopTimerScope]
 
 const encode = (value:unknown) => btoa(unescape(encodeURIComponent(JSON.stringify(value)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
-const decode = (value:string):{fingerprint:string;after:string} => {
+const decodeCursor = (value:string):{fingerprint:string;after:string} => {
  try {
   need(value.length<=2048,'Invalid page cursor')
   const cursor=JSON.parse(decodeURIComponent(escape(atob(value.replace(/-/g,'+').replace(/_/g,'/')))))
@@ -20,7 +21,7 @@ const decode = (value:string):{fingerprint:string;after:string} => {
 function paginated(rows:Row[],url:URL,binding:Record<string,unknown>) {
  const limit=Number(url.searchParams.get('limit')??50);need(Number.isInteger(limit)&&limit>=1&&limit<=100,'Page size must be 1 to 100')
  const fingerprint=sha256(canonicalJson({...binding,rows})),cursor=url.searchParams.get('cursor');let start=0
- if(cursor){const c=decode(cursor);need(c.fingerprint===fingerprint,'List or filters changed; restart pagination',409);const index=rows.findIndex(r=>r.id===c.after);need(index>=0,'Invalid page cursor');start=index+1}
+ if(cursor){const c=decodeCursor(cursor);need(c.fingerprint===fingerprint,'List or filters changed; restart pagination',409);const index=rows.findIndex(r=>r.id===c.after);need(index>=0,'Invalid page cursor');start=index+1}
  const page=rows.slice(start,start+limit)
  return {page,nextCursor:start+limit<rows.length?encode({fingerprint,after:page.at(-1)!.id}):null}
 }
@@ -79,10 +80,10 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
  await fence(env,a)
  const audit=new Transaction(env,a);audit.audit('appkey:use','appKeys',key.id,{label:key.label,scope:key.scope,method:request.method,path:url.pathname,personId:key.person_id,engagementIds:a.appKey.engagementIds,credentialVersion:key.credential_version,operatorVersion:key.operator_version,grantVersion:key.grant_version,expiresAt:key.expires_at});audit.sql('UPDATE g_app_keys SET last_used_at=? WHERE id=?',Date.now(),key.id);await audit.commit()
  const responseHeaders={...headers,'gauge-api-version':'1'}
- const timerRoute=url.pathname.match(/^\/api\/gauge\/v1\/browser-timer(?:\/(options|start))?$/)
- if(timerRoute){
+ const browserRoute=url.pathname.match(/^\/api\/gauge\/v1\/browser-timer(?:\/(options|start))?$/)
+ if(browserRoute){
   need(a.appKey.scope===browserTimerScope,'Browser timer scope required',403)
-  const action=timerRoute[1]
+  const action=browserRoute[1]
   if(!action){
    need(request.method==='GET','Use GET for browser timer setup',405)
    return Response.json({version:'1',issueHosts:a.appKey.issueHosts},{headers:responseHeaders})
@@ -120,6 +121,22 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
   const {page,nextCursor}=paginated(rows,url,{key:key.id,resource:tasks?'tasks':'projects',projectId:projectId??null,clientId,q})
   await fence(env,a);return Response.json({version:'1',...(tasks?{tasks:page}:{projects:page}),nextCursor},{headers:responseHeaders})
  }
+ const timerRoute=url.pathname==='/api/gauge/v1/timer'
+ if(timerRoute&&request.method==='GET'){
+  need(key.scope===desktopTimerScope,'Desktop timer scope required',403)
+  const row=await env.DB.prepare(`SELECT t.id,t.revision,t.data,json_extract(e.data,'$.name') AS projectName,
+   json_extract(task.data,'$.name') AS taskName FROM g_time t JOIN g_engagements e ON e.id=t.engagement_id
+   LEFT JOIN g_tasks task ON task.id=json_extract(t.data,'$.taskId') AND task.engagement_id=e.id
+   WHERE t.person_id=? AND t.start_ms IS NOT NULL AND t.end_ms IS NULL AND t.status='draft'
+   AND t.engagement_id IN (SELECT value FROM json_each(?))
+   AND EXISTS(SELECT 1 FROM json_each(e.data,'$.members') WHERE value=t.person_id)`).bind(a.personId,key.engagement_ids).first<RecordRow & {projectName:string;taskName:string|null}>()
+  await fence(env,a)
+  const timer=row?decode(row):null
+  return Response.json({version:'1',serverNow:Date.now(),timer:row&&timer?{
+   id:timer.id,revision:timer.revision,projectId:timer.value.engagementId,taskId:timer.value.taskId,
+   projectName:row.projectName,taskName:row.taskName,start:timer.value.start,timezone:timer.value.timezone,
+  }:null},{headers:responseHeaders})
+ }
  const timeRoute=url.pathname.match(/^\/api\/gauge\/v1\/time(?:\/([^/%]+))?$/)
  if(timeRoute&&request.method==='GET'){
   need(key.scope.split(' ').includes('time:read'),'Draft time read scope required',403)
@@ -139,14 +156,32 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
   const {page,nextCursor}=paginated(filtered,url,{key:key.id,resource:'draft-time',projectId,taskId,from,to})
   await fence(env,a);return Response.json({version:'1',time:page,nextCursor},{headers:responseHeaders})
  }
- need(url.pathname==='/api/gauge/v1/time','App credential cannot open this route',403)
- need(request.method==='POST','Use POST for draft time',405);need(key.scope.includes('time:write'),'Draft time scope required',403)
+ need(timerRoute||url.pathname==='/api/gauge/v1/time','App credential cannot open this route',403)
+ need(request.method==='POST',timerRoute?'Use GET or POST for the desktop timer':'Use POST for draft time',405)
+ if(timerRoute)need(key.scope===desktopTimerScope,'Desktop timer scope required',403)
+ else need(key.scope.includes('time:write'),'Draft time scope required',403)
  const input=await appInput(request)
+ const requestKey='app:'+key.id+':'+text(input.key,'Unique request key',120)
+ if(timerRoute){
+  const {action}=input
+  need(action==='timer:start'||action==='timer:stop','App credentials can only start and stop this timer',403)
+  if(action==='timer:start'){
+   need(!input.id&&!input.revision,'Start a new timer')
+   need(input.personId===undefined||input.personId===a.personId,'App credentials write only their named person',403)
+   await access(env,a,text(input.engagementId,'Engagement'))
+  }else{
+   const id=text(input.id,'Timer')
+   const row=await env.DB.prepare('SELECT person_id,engagement_id FROM g_time WHERE id=?').bind(id).first<{person_id:string;engagement_id:string}>()
+   need(row&&row.person_id===a.personId&&a.appKey.engagementIds.includes(row.engagement_id),'Timer not found',404)
+   await access(env,a,row.engagement_id)
+  }
+  const result=await command(env,a,action,{...input,key:requestKey,personId:a.personId})
+  return Response.json(publicResult(result),{headers:responseHeaders})
+ }
  need(!input.action||input.action==='time:save','App credentials save draft time only',403)
  need(input.personId===a.personId,'App credentials write only their named person',403)
  await access(env,a,text(input.engagementId,'Engagement'))
- const requestKey=text(input.key,'Unique request key',120)
  // Namespace receipts by credential, so another app cannot receive its outcome.
- const result=await command(env,a,'time:save',{...input,key:'app:'+key.id+':'+requestKey})
+ const result=await command(env,a,'time:save',{...input,key:requestKey})
  return Response.json(publicResult(result),{headers:responseHeaders})
 }

@@ -53,7 +53,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `TIME-003` | done | `src/gauge/timesheets.ts`; `src/gauge/time-favorites.ts`; `src/gauge/time-policy.ts`; `src/gauge/ui-timesheets.ts`; `src/gauge/import-targets.ts`; `tests/gauge-timesheets.mjs`; `tests/gauge-base-portability.mjs` |
 | `TIME-004` | done | `src/gauge/time-policy.ts`; `src/gauge/time-review.ts`; `src/gauge/time.ts`; `src/gauge/reports.ts`; `src/gauge/ui-time-policy.ts`; `tests/gauge-time-review.mjs`; `tests/gauge-timesheets.mjs`; `tests/gauge-base-portability.mjs` |
 | `TIME-005` | partial | `src/gauge/calendar-evidence.ts`; `src/gauge/ui-timesheets.ts`; `tests/gauge-calendar-evidence.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-agent.mjs` |
-| `TIME-006` | partial | `src/gauge/time.ts`; `src/gauge/ui-time.ts`; `tests/gauge.mjs`; `tests/gauge-timer-recovery.mjs` |
+| `TIME-006` | partial | `src/gauge/time.ts`; `src/gauge/ui-time.ts`; `tests/gauge.mjs`; `tests/gauge-timer-recovery.mjs`; `tests/gauge-desktop-timer.mjs` |
 | `COST-002` | done | `tests/gauge-handoffs.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-invoices.mjs`; `tests/gauge-handoffs.mjs` |
 | `COST-003` | missing | `tests/gauge-vendor-commitments.mjs`; `tests/gauge-finance-forecast.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` |
 | `FINANCE-001` | done | `src/gauge/margin.ts`; `src/gauge/report-lineage-margin.ts`; `src/gauge/ui-margin.ts`; `src/gauge/finance-forecast.ts`; `tests/gauge-finance-forecast.mjs`; `tests/gauge-invoices.mjs` |
@@ -127,7 +127,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `GOVERN-008` | done | `tests/gauge-provider-custody.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-portability.mjs`; `tests/gauge.mjs` |
 | `MOBILE-001` | partial | `src/gauge/ui.ts`; `src/gauge/ui-time.ts`; `tests/fresh-clone.mjs`; `src/gauge/ui-invoices.ts`; `tests/gauge-invoices.mjs` |
 | `MOBILE-002` | missing |  |
-| `MOBILE-003` | missing |  |
+| `MOBILE-003` | partial | `src/gauge/desktop/main.mjs`; `src/gauge/desktop/client.mjs`; `tests/gauge-desktop-timer.mjs` |
 | `MOBILE-004` | done | `tests/gauge-browser-timer.mjs` |
 | `BASE-001` | partial | `AGENTS.md`; `SEED-COMMAND-CONTRACT.md`; `src/server.ts`; `tests/gauge-cli-journey.mjs` |
 | `BASE-002` | done | `tests/gauge-portability.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` |

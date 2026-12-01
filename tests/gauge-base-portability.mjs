@@ -5,7 +5,7 @@ import {seedLearningProjects} from './fixtures/learning-projects.mjs'
 import { sourceFieldJourney } from './fixtures/source-custom-fields.mjs'
 import { harvestFinancePackage } from './fixtures/harvest-finance.mjs'
 import assert from 'node:assert/strict'
-import {createHash,createHmac} from 'node:crypto'
+import {createHash,createHmac,randomUUID} from 'node:crypto'
 import { mkdir,readFile } from 'node:fs/promises'
 import { recordMilestoneAcceptance, harness } from './gauge-harness.mjs'
 
@@ -177,14 +177,17 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const originalCashAssumption=await cmd('cash:approve',{...cashInput,collectionPercent:50})
  const portableCashAssumption=await cmd('cash:approve',{...cashInput,...originalCashAssumption,collectionPercent:25})
 
- // RETAINER-002/003 / BASE-002: exact overage source/artifact and pending projection survive restore.
- const overageTerms=await cmd('retainer:preview',{engagementId:engagement.id,operation:'terms',terms:{name:'Review service retainer',frequency:'monthly',unit:'hours',allowance:3600,services:['Retained review'],consumes:'billable',proration:'calendar',start:'2026-10-01',end:null,renewal:'automatic',noticeDays:0,rules:{carryCap:0,carryPeriods:0,deficit:false,overage:'bill',overageRate:18000}}})
+ // RETAINER-002/003 / BASE-002: an ordinary overage packet and pending projection survive restore.
+ // Keep this project independent of the review-capable sponsors used by the other portability fixtures.
+ const reviewProject=await cmd('save:engagements',{name:'Portable retained reviews',clientId:engagement.value.clientId,leadId:person.id,members:[person.id],scope:'Retained review service',timezone:zone})
+ await cmd('budget:approve',await cmd('save:budgets',{engagementId:reviewProject.id,mode:'hourly',amountMinor:100000,effortSeconds:7200,roundingSeconds:60,reason:'Portable review budget'}))
+ const overageTerms=await cmd('retainer:preview',{engagementId:reviewProject.id,operation:'terms',terms:{name:'Review service retainer',frequency:'monthly',unit:'hours',allowance:3600,services:['Retained review'],consumes:'billable',proration:'calendar',start:'2026-10-01',end:null,renewal:'automatic',noticeDays:0,rules:{carryCap:0,carryPeriods:0,deficit:false,overage:'bill',overageRate:18000}}})
  const reviewRetainer=await cmd('retainer:approve',{...overageTerms.input,fingerprint:overageTerms.fingerprint,reason:'Reviewed overage billing for retained reviews'})
- const reviewTask=await cmd('save:tasks',{engagementId:engagement.id,name:'Retained review work',remainingSeconds:3600})
- let reviewTime=await cmd('time:save',{personId:person.id,engagementId:engagement.id,taskId:reviewTask.id,service:'Retained review',timezone:zone,start:'2026-10-18T09:00:00+10:00',end:'2026-10-18T11:00:00+10:00',notes:'Approved review service',billable:true});reviewTime=await cmd('time:submit',reviewTime);await cmd('time:approve',reviewTime)
+ const reviewTask=await cmd('save:tasks',{engagementId:reviewProject.id,name:'Retained review work',remainingSeconds:3600})
+ let reviewTime=await cmd('time:save',{personId:person.id,engagementId:reviewProject.id,taskId:reviewTask.id,service:'Retained review',timezone:zone,start:'2026-10-18T09:00:00+10:00',end:'2026-10-18T11:00:00+10:00',notes:'Approved review service',billable:true});reviewTime=await cmd('time:submit',reviewTime);await cmd('time:approve',reviewTime)
  const reviewPeriod=(await state()).data.retainerPeriods.find(p=>p.value.retainerId===reviewRetainer.id)
- const overagePacket=await cmd('packet:create',{engagementId:engagement.id,title:'Reviewed retainer overage',sources:[`retainerPeriods:${reviewPeriod.id}`]});await cmd('packet:approve',overagePacket)
- await cmd('time:save',{personId:person.id,engagementId:engagement.id,taskId:reviewTask.id,service:'Retained review',timezone:zone,start:'2026-10-18T11:00:00+10:00',end:'2026-10-18T12:00:00+10:00',notes:'Pending review service',billable:true})
+ const overagePacket=await cmd('packet:create',{engagementId:reviewProject.id,title:'Reviewed retainer overage',sources:[`retainerPeriods:${reviewPeriod.id}`]});await cmd('packet:approve',overagePacket)
+ await cmd('time:save',{personId:person.id,engagementId:reviewProject.id,taskId:reviewTask.id,service:'Retained review',timezone:zone,start:'2026-10-18T11:00:00+10:00',end:'2026-10-18T12:00:00+10:00',notes:'Pending review service',billable:true})
  const reviewBalance=(await state()).retainerBalances.find(b=>b.periodId===reviewPeriod.id);assert.equal(reviewBalance.overageMinor,18000);assert.equal(reviewBalance.pending,3600);assert.equal(reviewBalance.projectedRemaining,-7200)
  // RETAINER-004 / BASE-002: an immutable close and approved linked adjustment survive restore.
  const closeTerms=await cmd('retainer:preview',{engagementId:engagement.id,operation:'terms',from:'2026-08-01',to:'2026-09-30',terms:{...overageTerms.terms,name:'Portable closed allowance',services:['Portable close'],start:'2026-08-01'}})
@@ -422,7 +425,22 @@ export async function prepareCurrentPortability(h,{importJob}) {
  assert.equal(portableChangeResponse.status,200,await portableChangeResponse.clone().text())
  const outcomeCapture=await cmd('recovery:outcome-capture',portableOutcome.adopted)
  const portableObserved=await cmd('recovery:outcome-compare',outcomeCapture)
+ const desktopCredential=await cmd('appkey:create',{label:'Portable desktop timer',operatorId:favoriteUser.id,expiryDays:30,engagementIds:[internal.id],scope:'projects:read timer:read timer:write'})
+ const desktopHeaders={authorization:`Bearer ${desktopCredential.token}`,'content-type':'application/json'}
+ const desktopPath='/api/gauge/v1/timer'
+ const desktopCommand=(app,input)=>app.request(desktopPath,'',{method:'POST',headers:desktopHeaders,body:JSON.stringify({key:randomUUID(),...input})})
+ assert.equal((await desktopCommand(h,{action:'timer:start',engagementId:internal.id,taskId:task.id,service:'Research',timezone:zone,billable:false})).status,200)
+ const desktopStatus=await request(desktopPath,'',{headers:desktopHeaders})
+ assert.equal(desktopStatus.status,200)
+ const {timer:portableTimer}=await desktopStatus.json()
+ const desktopStop={action:'timer:stop',id:portableTimer.id,revision:portableTimer.revision,confirmed:true,decision:'choose-end',end:portableTimer.start+1000}
+ const desktopStopped=await desktopCommand(h,desktopStop)
+ assert.equal(desktopStopped.status,200)
+ const desktopDraft=await desktopStopped.json()
  const before=await state()
+ const portableDraft=before.data.time.find(r=>r.id===desktopDraft.id)
+ assert.equal(portableDraft.value.end,desktopStop.end)
+ assert.equal(portableDraft.value.timerStopDecision,'choose-end')
  assert.equal(before.data.customImports.find(r=>r.id===fieldImport.id).value.package.records[0].values.office,'Austin')
  assert.equal(before.data.people.find(r=>r.id===person.id).value.customFields[officeField.id],'Austin')
  assert(before.data.savedReports.some(r=>r.id===savedFieldReport.id));assert(before.data.estimates.some(r=>r.id===estimateOne.id)&&before.data.estimates.some(r=>r.id===estimateTwo.id));assert(before.data.estimateApprovals.some(r=>r.value.estimateId===estimateTwo.id));assert(before.data.estimateConversions.some(r=>r.value.engagementId===estimateConverted.id))
@@ -500,6 +518,10 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const crewDirectory=await restored.request('/api/gauge/clients.csv',restored.owner)
    assert.equal(crewDirectory.status,200)
    assert.match(await crewDirectory.text(),/"North, Portland, Eastside"/)
+   const restoredDraft=(await restored.state()).data.time.find(r=>r.id===desktopDraft.id)
+   assert.deepEqual(restoredDraft,portableDraft,'Installation restore retains every field and the exact revision of the corrected draft')
+   assert.equal((await restored.request(desktopPath,'',{headers:desktopHeaders})).status,401)
+   assert.equal((await desktopCommand(restored,desktopStop)).status,401,'Old desktop authority cannot write after restore')
    await portableLateFee(restored)
    assert.deepEqual((await restored.state()).data.invoiceReminderDrafts.find(row=>row.id===reminder.id),reminderDraft)
    const restoredReminderAudit=await restored.request(reminderAuditPath,restored.owner)

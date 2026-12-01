@@ -21,6 +21,7 @@ const suites = [
  ["node", "tests/gauge-vendor-commitments.mjs"],
  ["node", "tests/gauge-recovery-feasibility.mjs"],
  ["node", "tests/gauge-learning.mjs"],
+ ["node", "tests/gauge-desktop-timer.mjs"],
  ["node", "tests/gauge-analyst.mjs"],
  ["node", "tests/gauge-float.mjs"],
  ["node", "tests/gauge-rocketlane.mjs"],
@@ -181,6 +182,7 @@ const groups = [
   "gauge-demand-forecast.mjs",
   "gauge-report-lineage.mjs",
   "gauge-utilization.mjs",
+  "gauge-desktop-timer.mjs",
   "gauge-resources.mjs",
   "gauge-schedule.mjs"
  ]

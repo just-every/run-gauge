@@ -66,6 +66,7 @@ export async function timeSection(env: Bindings, a: Actor, report: Report, optio
  const running = d.time.filter(r => timerRunning(r.value) && (finance(a) || r.value.personId === a.personId))
  let body = '<div class="g-titlebar"><h1>Time and approvals</h1></div><p class="g-lede">Record actual duration in an explicit work timezone. Approval fixes rates, rounding and the exact revision. Correct an approved entry with a reason before editing it.</p>'
  if (a.role === 'staff') body += `<p><a href="${browserTimerDownload}">Download the Chrome and Edge timer extension</a>. Unzip it, enable Developer mode in your browser’s extension manager and choose Load unpacked. Connect it with a browser timer credential from your Gauge owner, then open the popup on a permitted issue.</p>`
+ body += '<section class="g-card"><h2>Desktop timer</h2><p>Use the same timer from your macOS menu bar or Windows tray. Extract the download and run <code>npm ci</code> followed by <code>npm start</code> with Node.js 22.12 or later. Ask your Gauge owner for a desktop timer credential for your assigned projects.</p><div class="g-actions"><a class="g-btn g-btn--primary" href="/app/time/desktop-timer.zip" download>Download Gauge Timer source package</a></div></section>'
  const zone = t.timezone ?? report.agency.timezone
  // Start and End are wall-clock times in the Work timezone below; the server adds its UTC offset.
  const forms = []

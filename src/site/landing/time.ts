@@ -23,6 +23,6 @@ const queue = `<div class="card queue"><div class="queue-head"><h3 class="card-t
  + `</ul><p class="queue-total">Week of ${nw('Oct 19')}${dot}22 of 22 approved${dot}628.5 hrs</p></div>`
 
 export function timeSection() {
- return section('time-title', 'pale', `<div class="centre-head">${head('time-title', 'Time&nbsp;· Fri Oct 23 – Mon Oct 26', '22 timesheets, approved by Monday noon.', 'Friday’s nudge arrives in Slack with the missing hours already drafted from the calendar. People confirm their own time, and leads approve it in one queue.')}</div>`
+ return section('time-title', 'pale', `<div class="centre-head">${head('time-title', 'Time&nbsp;· Fri Oct 23 – Mon Oct 26', '22 timesheets, approved by Monday noon.', 'Friday’s nudge arrives in Slack with the missing hours already drafted from the calendar. People confirm their own time, and leads approve it in one queue. <a href="/docs/time#use-the-desktop-timer">Track time from the macOS menu bar or Windows tray.</a>')}</div>`
   + `<div class="time-grid">${dm}${queue}</div>`)
 }

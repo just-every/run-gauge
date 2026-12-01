@@ -110,7 +110,8 @@
           "migrations/core/0102_gauge_bank_same_day.sql",
           "migrations/core/0103_gauge_retainer_overage_reviews.sql",
           "migrations/core/0104_gauge_timesheet_reminders.sql",
-          "migrations/core/0105_gauge_harvest_openings.sql"
+          "migrations/core/0105_gauge_harvest_openings.sql",
+          "migrations/core/0106_gauge_desktop_timer_scope.sql"
         ]
       }
     },

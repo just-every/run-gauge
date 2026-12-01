@@ -46,7 +46,7 @@ import { capCommand } from './budget-caps'
 import { periodCommand,periodPreview } from './period-close'
 import { catalog, approveTerms } from './catalog'
 import { specialistHandoffCommand } from './specialist-handoff'
-import { timeCommand } from './time'
+import { desktopTimerScope, timeCommand } from './time'
 import { expenseCommand } from './expenses'
 import { billingCommand } from './billing'
 import { harvestCutoverAdopt, importCommand } from './imports'
@@ -84,7 +84,13 @@ import { fxCommand, consolidate } from './fx-rates'
 import { browserTimerScope } from './browser-timer'
 export async function command(env:Bindings,a:Actor,action:string,input:Value,draftRetry=0):Promise<any> {
  await fence(env,a)
- if(a.appKey)need(a.appKey.scope===browserTimerScope?action==='timer:start':a.appKey.scope.split(' ').includes('time:write')&&action==='time:save','Command is outside this app credential',403)
+ if(a.appKey){
+  const {scope}=a.appKey
+  const permitted=(scope===browserTimerScope&&action==='timer:start')
+   ||(scope===desktopTimerScope&&(action==='timer:start'||action==='timer:stop'))
+   ||(scope.split(' ').includes('time:write')&&action==='time:save')
+  need(permitted,'Command is outside this app credential',403)
+ }
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
  need(!a.clientPortal||['intake:submit','client:reply-status','retainer:approve-overage'].includes(action)||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
  need(!a.clientInvoice||action==='invoice:client-dispute','Invoice access permits only an exact invoice dispute',403)

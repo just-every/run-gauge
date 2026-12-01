@@ -1420,17 +1420,21 @@ project-linked internal case. `case:preview-recovery` takes the case's exact
 `id` and `revision` plus `scenarioRef` in the form `scenarioId@revision`.
 The adopted native plan must cover the case project and follow case opening.
 The preview returns the current comparison, whether a planned outcome for the
-case project changed from the retained baseline, target misses with observed
-variance, eligibility and a fingerprint. It checks planned dates by their
+case project changed from the retained baseline, target checks and misses with
+observed variance, eligibility and a fingerprint. It checks planned dates by their
 deadlines, exact committed project staffing by person and day in the retained
 window, agency-wide capacity on those booked days, and the margin and monthly
 expected cash targets for each affected project, including historical timing.
-Unknown targets or observations hold closure.
+Unknown targets or observations hold closure. The current forecast uses the
+agency date at review (`outcome.observedAsOf`) and the plan keeps its original
+forecast date (`outcome.asOf`). A change in the agency date requires a fresh
+preview.
 
 `case:close-recovery` takes the same references, the preview's `fingerprint`,
 `confirm: "close-native-recovery"` and a decision `reason`. It requires the
 ordinary command request key and rechecks the case, plan and all observed
 sources in the committing batch. It records one case closure and retains the
-owner, plan, source fingerprint and verified outcome in case history and the
+owner, plan, case source revision, forecast dates, source fingerprint and each
+verified target and its observed value and variance in case history and the
 business audit. Client-decision and opportunity-linked cases use the commercial
 acceptance path.

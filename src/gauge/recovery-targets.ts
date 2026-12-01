@@ -1,7 +1,7 @@
 import type { Row, Value } from './model'
 
 type Metric = 'delivery' | 'staffing' | 'capacity' | 'margin' | 'cash'
-type TargetMiss = {
+type Target = {
  metric: Metric
  engagementId: string
  label: string
@@ -39,7 +39,11 @@ function expectedByMonth(cash: Value, historical: boolean) {
 }
 
 export function recoveryTargets(approved: Value, outcome: Value, staffing: Row[], caseProjectId: string) {
- const misses: TargetMiss[] = []
+ const checks: Target[] = [], misses: Target[] = []
+ const check = (target: Target, met: boolean) => {
+  checks.push(target)
+  if (!met) misses.push(target)
+ }
  let changed = false
  const datedLoad = new Map<string, Value>(outcome.loads.map((d: Value) => [`${d.personId}:${d.date}`,d]))
  for (const engagementId of outcome.projectIds as string[]) {
@@ -55,7 +59,7 @@ export function recoveryTargets(approved: Value, outcome: Value, staffing: Row[]
    dateCount++
    track(baseline,target,actual)
    const variance = actual === null ? null : (Date.parse(actual) - Date.parse(target)) / dayMs
-   if (variance === null || variance > 0) misses.push({metric:'delivery',engagementId,label,expected:target,observed:actual,variance,recordId})
+   check({metric:'delivery',engagementId,label,expected:target,observed:actual,variance,recordId},variance !== null && variance <= 0)
   }
   verifyDate('Project finish',before.finish,expected.finish,observed.finish)
   for (const task of expected.tasks) {
@@ -69,12 +73,12 @@ export function recoveryTargets(approved: Value, outcome: Value, staffing: Row[]
    const current = observed.milestones.find((m: Value) => m.id === milestone.id)
    verifyDate('Milestone due',prior?.due ?? null,milestone.due,current?.due ?? null,milestone.id)
   }
-  if (!dateCount) misses.push({metric:'delivery',engagementId,label:'Delivery dates',expected:null,observed:null,variance:null})
+  if (!dateCount) check({metric:'delivery',engagementId,label:'Delivery dates',expected:null,observed:null,variance:null},false)
 
   const plannedStaffing = (projection: Value) => projection?.dates?.find((p: Value) => p.engagementId === engagementId)?.staffing
   const priorStaffing = plannedStaffing(approved.baseline), targetStaffing = plannedStaffing(approved.scenario)
   if (!priorStaffing || !targetStaffing) {
-   misses.push({metric:'staffing',engagementId,label:'Retained staffing targets',expected:null,observed:null,variance:null})
+   check({metric:'staffing',engagementId,label:'Retained staffing targets',expected:null,observed:null,variance:null},false)
   } else {
    const prior = dailyCommitments(priorStaffing,outcome.from,outcome.to)
    const target = dailyCommitments(targetStaffing,outcome.from,outcome.to)
@@ -82,10 +86,11 @@ export function recoveryTargets(approved: Value, outcome: Value, staffing: Row[]
    for (const key of new Set([...prior.keys(),...target.keys(),...current.keys()])) {
     const [personId,date] = key.split(':'), planned = target.get(key) ?? 0, actual = current.get(key) ?? 0
     track(prior.get(key) ?? 0,planned,actual)
-    if (actual !== planned) misses.push({metric:'staffing',engagementId,personId,label:`Committed staffing on ${date}`,expected:planned,observed:actual,variance:actual-planned})
-    const load = datedLoad.get(key), available = load?.observedAvailableSeconds ?? null, booked = load?.observedSeconds ?? null
-    if (actual && (available === null || booked === null || booked > available)) {
-     misses.push({metric:'capacity',engagementId,personId,label:`Agency-wide load on ${date}`,expected:available,observed:booked,variance:available === null || booked === null ? null : booked-available})
+    check({metric:'staffing',engagementId,personId,label:`Committed staffing on ${date}`,expected:planned,observed:actual,variance:actual-planned},actual === planned)
+    if (actual) {
+     const load = datedLoad.get(key), available = load?.observedAvailableSeconds ?? null, booked = load?.observedSeconds ?? null
+     const variance = available === null || booked === null ? null : booked - available
+     check({metric:'capacity',engagementId,personId,label:`Agency-wide load on ${date}`,expected:available,observed:booked,variance},variance !== null && variance <= 0)
     }
    }
   }
@@ -95,12 +100,12 @@ export function recoveryTargets(approved: Value, outcome: Value, staffing: Row[]
   const currency = outcome.projects.find((p: Value) => p.engagementId === engagementId).currency
   track(margin(outcome.before),targetMargin,actualMargin)
   const marginVariance = targetMargin === null || actualMargin === null ? null : actualMargin-targetMargin
-  if (marginVariance === null || marginVariance < 0) misses.push({metric:'margin',engagementId,label:'Forecast margin',expected:targetMargin,observed:actualMargin,variance:marginVariance,currency})
+  check({metric:'margin',engagementId,label:'Forecast margin',expected:targetMargin,observed:actualMargin,variance:marginVariance,currency},marginVariance !== null && marginVariance >= 0)
 
   const cash = (snapshot: Value) => snapshot.cash.engagements.find((p: Value) => p.engagementId === engagementId)
   const priorCash = cash(outcome.before), targetCash = cash(outcome.expected), currentCash = cash(outcome.observed)
   if (!targetCash?.complete || !currentCash?.complete) {
-   misses.push({metric:'cash',engagementId,label:'Monthly expected cash',expected:null,observed:null,variance:null,currency})
+   check({metric:'cash',engagementId,label:'Monthly expected cash',expected:null,observed:null,variance:null,currency},false)
    continue
   }
   for (const historical of [false,true]) {
@@ -109,9 +114,9 @@ export function recoveryTargets(approved: Value, outcome: Value, staffing: Row[]
    for (const month of new Set([...target.keys(),...current.keys(),...(prior?.keys() ?? [])])) {
     const planned = target.get(month) ?? 0, actual = current.get(month) ?? 0
     if (prior) track(prior.get(month) ?? 0,planned,actual)
-    if (actual < planned) misses.push({metric:'cash',engagementId,label:`Expected cash in ${month}${historical ? ' (historical timing)' : ''}`,expected:planned,observed:actual,variance:actual-planned,currency})
+    check({metric:'cash',engagementId,label:`Expected cash in ${month}${historical ? ' (historical timing)' : ''}`,expected:planned,observed:actual,variance:actual-planned,currency},actual >= planned)
    }
   }
  }
- return {changed,misses,eligible:changed && misses.length === 0}
+ return {changed,checks,misses,eligible:changed && misses.length === 0}
 }

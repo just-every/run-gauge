@@ -57,15 +57,22 @@ async function recoveryProof(env:Bindings,a:Actor,row:Row,input:Value,tx?:Transa
  need(id&&revision&&!extra.length,'Choose an exact adopted recovery plan')
  const {outcome,targets}=await recoveryClosureOutcome(env,a,{id,revision},ctx.engagement.id,row.value.openedAt,tx)
  const caseRef={id:row.id,revision:row.revision}
- const fingerprint=sha256(canonicalJson({caseRef,sourceRevision:ctx.current.revision,basisDigest:outcome.basisDigest}))
- return {caseRef,caseTitle:row.value.title,engagementId:ctx.engagement.id,scenarioRef,fingerprint,outcome,...targets}
+ const caseSource={kind:row.value.source.kind,id:ctx.current.id,revision:ctx.current.revision}
+ const fingerprint=sha256(canonicalJson({caseRef,caseSource,basisDigest:outcome.basisDigest,observedAsOf:outcome.observedAsOf}))
+ return {caseRef,caseSource,caseTitle:row.value.title,engagementId:ctx.engagement.id,scenarioRef,fingerprint,outcome,...targets}
 }
 
 export async function caseRecoveryPreview(env:Bindings,a:Actor,input:Value) {
  owner(a)
  const row=await get(env,'operationalCases',text(input.id,'Case'))
  need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409)
- return recoveryProof(env,a,row,input)
+ const proof=await recoveryProof(env,a,row,input)
+ const current=await get(env,'operationalCases',row.id)
+ const ctx=await context(env,current.value)
+ const projectRevision=proof.outcome.sources.observed.find(s=>s.kind==='engagements'&&s.id===proof.engagementId)?.revision
+ need(current.revision===row.revision&&ctx.current.revision===proof.caseSource.revision&&ctx.engagement?.revision===projectRevision,'Case or project changed; review recovery again',409)
+ await fence(env,a)
+ return proof
 }
 
 export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value){
@@ -111,6 +118,7 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
   v.status='closed';v.closedBy=a.session.operator.id;v.closedAt=Date.now();v.snoozeUntil=null
   v.completion={type:'verified-native-recovery',engagementId:proof.engagementId,scenarioId:outcome.id,scenarioRevision:outcome.revision,
    fingerprint:proof.fingerprint,basisDigest:outcome.basisDigest,basis:outcome.basis,asOf:outcome.asOf,from:outcome.from,to:outcome.to,
+   observedAsOf:outcome.observedAsOf,caseSource:proof.caseSource,targets:proof.checks,
    dates:outcome.dateVariances,margin:outcome.projects,cash:outcome.months,reason}
   await event(tx,row,'closed',reason,{completion:v.completion})
  }

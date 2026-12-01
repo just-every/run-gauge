@@ -13,7 +13,15 @@ import { recordMilestoneAcceptance, harness } from './gauge-harness.mjs'
 // The caller closes the source before passing this verifier to portability().
 export async function prepareCurrentPortability(h,{importJob}) {
  const {cmd,state,request,owner}=h,zone='Australia/Brisbane'
- const portableOutcome=await adoptedOutcome(h,'synthetic-gauge-9320')
+ let portableRecoveryCase
+ const portableOutcome=await adoptedOutcome(h,'synthetic-gauge-9320','USD',async({projects,day})=>{
+  const project=projects[1]
+  portableRecoveryCase=await cmd('case:open',{type:'staffing-gap',title:'Portable native recovery',sourceRef:`engagements:${project.id}@${project.revision}`,nextAction:'Review current staffing',dueAt:new Date(day(7)).toISOString(),reason:'Review project staffing'})
+ })
+ const recoveryInput={...portableRecoveryCase,scenarioRef:`${portableOutcome.adopted.id}@${portableOutcome.adopted.revision}`}
+ const recoveryProof=await cmd('case:preview-recovery',recoveryInput)
+ assert.equal(recoveryProof.eligible,true)
+ const recoveryClosed=await cmd('case:close-recovery',{...recoveryInput,fingerprint:recoveryProof.fingerprint,confirm:'close-native-recovery',reason:'Portable verified recovery closure'})
  const portableLateFee=await prepareLateFeePortability(h)
  const portableVendor=await prepareVendorPortability(h)
  const learning=await seedLearningProjects(h),learningPreview=await cmd('learning:preview',learning.input)
@@ -411,8 +419,12 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.equal(restoredEstimates.data.estimateApprovals.find(r=>r.id===withdrawnApproval.id).value.status,'withdrawn')
    const restoredWithdrawalHistory=await(await restored.request(`/api/gauge/history/estimateApprovals/${withdrawnApproval.id}`,restored.owner)).json()
    assert.equal(restoredWithdrawalHistory.history[0].value.notice,notice);assert.equal(restoredWithdrawalHistory.history[0].value.acceptorContact,portableAttestation.acceptorContact)
-   assert.deepEqual(restoredEstimates.data.operationalCases,before.data.operationalCases,'Case owners, next actions, reply state, snooze and baseline survive restore')
-   assert.deepEqual(restoredEstimates.data.caseEvents,before.data.caseEvents,'Case attempt/reply history survives without authority or automatic action')
+   assert.deepEqual(restoredEstimates.data.operationalCases,before.data.operationalCases,'Case owners, next actions, reply state, snooze, baseline and verified recovery targets survive restore')
+   assert.deepEqual(restoredEstimates.data.caseEvents,before.data.caseEvents,'Case attempt, reply and closure history survives without automatic action')
+   const restoredRecovery=restoredEstimates.data.operationalCases.find(r=>r.id===recoveryClosed.id)
+   assert.equal(restoredRecovery.value.status,'closed')
+   assert.deepEqual(restoredRecovery.value.completion.targets,recoveryProof.checks)
+   await restored.cmd('case:preview-recovery',{...recoveryInput,revision:restoredRecovery.revision},restored.owner,409)
    assert.deepEqual(stable(restoredEstimates),stable(before),'fresh native login sees the same current records, money and capacity')
    const restoredBytes=await readAll(restored,downloads)
    assert.deepEqual(restoredBytes,bytes,'packet artifacts, receipts and retained source originals round-trip byte for byte')

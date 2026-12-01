@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Value, need, text } from './model'
+import { type Value, need, text, workDate } from './model'
 import { type Actor, type Transaction, finance, fence, get } from './store'
 import { scenarioData, scenarioObservation, observationSources, observationBasis, observationHash } from './scenario-observations'
 import { recoveryTargets } from './recovery-targets'
@@ -21,8 +21,8 @@ async function read(env: Bindings, a: Actor, input: Value, tx?: Transaction) {
  return { row, approved, retained, data, sources, digest }
 }
 
-function compare({row,retained,data,sources,digest}: Awaited<ReturnType<typeof read>>) {
- const observed = scenarioObservation(data,retained.projectIds,retained.asOf,retained.from,retained.to)
+function compare({row,retained,data,sources,digest}: Awaited<ReturnType<typeof read>>, observedAsOf: string = retained.asOf) {
+ const observed = scenarioObservation(data,retained.projectIds,observedAsOf,retained.from,retained.to)
  const difference = (left: number | null, right: number | null) => left === null || right === null ? null : right-left
  const projects = retained.projectIds.map((engagementId: string) => {
   const before = retained.before.projects.find((p: Value) => p.engagementId === engagementId), expected = retained.expected.projects.find((p: Value) => p.engagementId === engagementId), current = observed.projects.find(p => p.engagementId === engagementId)!
@@ -59,12 +59,12 @@ function compare({row,retained,data,sources,digest}: Awaited<ReturnType<typeof r
   return expected?.revision === current?.revision ? [] : [{kind:current?.kind ?? expected!.kind,id:current?.id ?? expected!.id,expectedRevision:expected?.revision ?? null,observedRevision:current?.revision ?? null,change:!expected?'added':!current?'removed':'revised'}]
  })
  const capture = { id:row.id,revision:row.revision,basisDigest:digest }
- return { ...capture, basis:retained.basis,asOf:retained.asOf,from:retained.from,to:retained.to,projectIds:retained.projectIds,
+ return { ...capture, basis:retained.basis,asOf:retained.asOf,observedAsOf,from:retained.from,to:retained.to,projectIds:retained.projectIds,
   adoptedBy:row.value.adoptedBy,adoptedAt:row.value.adoptedAt,selectedIds:row.value.selectedIds,effects:row.value.effects,
   before:retained.before,expected:retained.expected,observed,projects,months,loads,dateVariances,changedInputs,
   sources:{before:retained.sources,expected:[...expectedSources.values()],observed:sources},
   unknowns:[...new Set([...([['Before',retained.before],['Expected',retained.expected],['Observed',observed]] as const).flatMap(([label,snapshot]) => [...snapshot.projects.flatMap((p: Value)=>p.incomplete),...snapshot.cash.engagements.flatMap((p: Value)=>p.incomplete)].map(s=>`${label}: ${s}`)),...loads.filter(d=>d.observedAvailableSeconds===null).map(d=>`Dated capacity unknown: ${d.personId} on ${d.date}`)])],
-  boundaries:['Manual receipts are user-recorded, not bank or processor verified','Provider outcomes unobserved; cross-system freshness and settlement qualification remain unproved','Historical before and expected figures are frozen observations; current native changes are variance, never a rewritten baseline','FINANCE-006 margin and supported FINANCE-007 expected cash; original projects, currencies, as-of day and capacity window remain fixed'] }
+  boundaries:['Manual receipts are user-recorded, not bank or processor verified','Provider outcomes unobserved; cross-system freshness and settlement qualification remain unproved','Historical before and expected figures are frozen observations; current native changes are variance, never a rewritten baseline','FINANCE-006 margin and supported FINANCE-007 expected cash use the original projects, currencies and capacity window'] }
 }
 
 async function confirmRead(env: Bindings, a: Actor, input: Value, digest: string) {
@@ -87,7 +87,7 @@ export async function recoveryClosureOutcome(env: Bindings, a: Actor, input: Val
  const basis = await read(env,a,input,tx)
  need(basis.retained.projectIds.includes(engagementId), 'Choose an adopted recovery plan for this case’s project', 409)
  need(basis.row.value.adoptedAt >= openedAt, 'Choose a recovery plan adopted after opening this case', 409)
- const outcome = compare(basis)
+ const outcome = compare(basis,workDate(Date.now(),a.timezone))
  const targets = recoveryTargets(basis.approved,outcome,basis.data.staffing,engagementId)
  if (!tx) await confirmRead(env,a,input,basis.digest)
  return {outcome,targets}

@@ -126,6 +126,30 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const proofHistoryPath=`/api/gauge/history/deliverableProofs/${savedProof.id}`
  const proofHistory=await(await request(proofHistoryPath,owner)).json()
  assert.deepEqual(proofHistory.history.map(entry=>entry.revision),[proofDraft.revision,proofAnnotated.revision,proofFinal.revision])
+ // CLIENT-002 / BASE-002: both publications and their version-specific replies survive restore.
+ const statusInvite={engagementId:engagement.id,contact:'synthetic-gauge-7305@example.test',clientRole:'collaborator',reviewEnabled:'no',reason:'Grant access to the retained weekly publication'}
+ await cmd('client:invite-project',statusInvite)
+ const {data:statusData}=await state()
+ const statusProject=statusData.engagements.find(r=>r.id===engagement.id)
+ const statusMilestone=statusData.milestones.find(r=>r.id===portableReviewRow.id)
+ const statusInput={engagementId:engagement.id,engagementRevision:statusProject.revision,reportDate:'2026-10-23',
+  delivered:'Portable design delivered',remaining:'Prepare a review copy',forecastDate:'2026-10-29',
+  forecasts:[{milestoneId:statusMilestone.id,milestoneRevision:statusMilestone.revision,forecastDate:'2026-10-28'}],
+  risks:'Waiting for client input',decisions:'Choose the final design direction'}
+ const statusOne=await cmd('client:publish-status',statusInput)
+ const statusPath=id=>`/api/gauge/client-projects/${engagement.id}/status-reports/${id}`
+ const statusQuestion={key:crypto.randomUUID(),revision:statusOne.revision,outcome:'question',milestoneId:portableReviewRow.id,message:'Can we review two options?'}
+ const asked=await h.post(statusPath(statusOne.id),statusQuestion,portableRecipient.cookie)
+ assert.equal(asked.status,200,await asked.clone().text())
+ const statusTwo=await cmd('client:publish-status',{...statusInput,...statusOne,remaining:'Prepare both review copies'})
+ const statusDocuments=async (app,cookie)=>Promise.all([statusOne,statusTwo].map(async report=>{
+  const response=await app.request(statusPath(report.id),cookie)
+  assert.equal(response.status,200,await response.clone().text())
+  return response.json()
+ }))
+ const beforeStatus=await statusDocuments(h,portableRecipient.cookie)
+ assert.equal(beforeStatus[0].replies[0].message,statusQuestion.message)
+ assert.deepEqual(beforeStatus[1].replies,[])
  // DELIVERY-003 / BASE-002: immutable template versions and the plan applied from one round-trip.
  const kickoff={key:'kickoff',kind:'task',name:'Portable kickoff',offsetDays:0,durationDays:1,predecessors:[],owner:'lead',effortSeconds:3600}
  const template=await cmd('template:save',{name:'Portable onboarding',purpose:'client-onboarding',items:[kickoff],reason:'Portable onboarding template'})
@@ -453,6 +477,18 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.match(await reminderCard(restored),/Awaiting finance approval[\s\S]*View reminder draft/)
    await restored.cmd('invoice:reminder-draft',reminderInput,restored.owner,409)
    console.log('PROBE INVOICE-007 reminder restore: draft, receipt revision, audit and Review status retained; duplicate refused')
+   assert.equal((await restored.request(statusPath(statusOne.id),portableRecipient.cookie)).status,401)
+   assert.equal((await restored.post('/auth/magic-link',{email:statusInvite.contact})).status,202)
+   const statusConfirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
+   const statusConfirmed=await restored.post('/auth/confirm',{token:statusConfirmation.searchParams.get('token')})
+   assert.equal(statusConfirmed.status,303)
+   const freshStatusCookie=statusConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   assert.equal((await restored.request(statusPath(statusOne.id),freshStatusCookie)).status,403,'A fresh login does not restore project authority')
+   assert.equal((await restored.post(statusPath(statusOne.id),statusQuestion,freshStatusCookie)).status,403)
+   const statusMailCount=restored.mails.length
+   await restored.cmd('client:invite-project',statusInvite)
+   assert.deepEqual(await statusDocuments(restored,freshStatusCookie),beforeStatus,'Fresh invitation opens the exact original reports and replies')
+   assert.equal(restored.mails.length,statusMailCount,'Reissuing access sends no message')
    await restored.cmd('recovery:outcome-compare',outcomeCapture,h.owner,401)
    const restoredOutcome=await restored.cmd('recovery:outcome-compare',await restored.cmd('recovery:outcome-capture',portableOutcome.adopted))
    assert.deepEqual(restoredOutcome.before,portableObserved.before)

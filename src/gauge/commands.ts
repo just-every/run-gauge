@@ -9,6 +9,7 @@ import { learningPreview, learningCommand } from './learning'
 import { analystCapture } from './analyst-snapshots'
 import { changeReviewCommand } from './scope-review'
 import { intakeCommand } from './intake'
+import { statusReportCommand, mayPublishStatus, assertMayReplyToStatus } from './client-status-reports'
 import { clientPortalCommand } from './client-portal'
 import { stripeCommand } from './stripe'
 import { milestoneReviewCommand } from './milestone-review'
@@ -84,7 +85,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  await fence(env,a)
  if(a.appKey)need(a.appKey.scope===browserTimerScope?action==='timer:start':a.appKey.scope.split(' ').includes('time:write')&&action==='time:save','Command is outside this app credential',403)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
- need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
+ need(!a.clientPortal||['intake:submit','client:reply-status'].includes(action)||(!!a.clientChange&&action==='change:respond')||(!!a.clientInvoice&&action==='invoice:client-dispute'),'Command is outside this project invitation',403)
  need(!a.clientInvoice||action==='invoice:client-dispute','Invoice access permits only an exact invoice dispute',403)
  need(!a.clientMilestone||action==='milestone:respond','Client review authorizes only an exact delivery response',403)
  need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403)
@@ -93,6 +94,11 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  need(a.role!=='agent'||['proposal:prepare','proposal:withdraw'].includes(action),'Agents prepare proposals; a person approves them',403)
  if (['import:toggl:preview', 'import:toggl:read', 'import:toggl:originals'].includes(action)) return importCommand(env,a,action,input)
  if(action.startsWith('budgetRisk:'))need(canManageBudgetRisk(a),'Only the native owner can manage budget-risk rules',403)
+ if(action==='client:reply-status')assertMayReplyToStatus(a)
+ if(action==='client:publish-status'){
+  need(!a.clientPortal&&a.session.kind==='native'&&(finance(a)||a.role==='lead'),'Native project lead or finance required',403)
+  need(mayPublishStatus(a,await get(env,'engagements',text(input.engagementId,'Project'))),'This engagement is not assigned to you',403)
+ }
  // GOVERN-005: earlier commands' audit rows join the chain before this one writes.
  await seal(env,action.startsWith('import:'))
  if(action.startsWith('stripe:'))return stripeCommand(env,a,action,input)
@@ -161,6 +167,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await caseCommand(env,a,tx,action,input)
  if(!result)result=await retainerScheduleCommand(env,a,tx,action,input)
  if(!result)result=await intakeCommand(env,a,tx,action,input)
+ if(!result)result=await statusReportCommand(env,a,tx,action,input)
  if(!result)result=await clientPortalCommand(env,a,tx,action,input)
  if(!result)result=await milestoneReviewCommand(env,a,tx,action,input)
  if(!result&&deliverable)result=await proofCommand(tx,deliverable,action,input)

@@ -618,6 +618,12 @@
       "name": "0099_gauge_invoice_reminders.sql",
       "sha256": "07e0b991752bc783f09d1e7794adc367650d91fdda6ad16629856448012731e4",
       "sql": "-- Reminder drafts are immutable preparation evidence. Review derives whether a draft is still current.\nCREATE TABLE g_invoiceReminderDrafts (\n id TEXT PRIMARY KEY, revision TEXT NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)),\n invoice_id TEXT GENERATED ALWAYS AS (json_extract(data,'$.invoiceId')) STORED NOT NULL REFERENCES g_invoices(id),\n basis TEXT GENERATED ALWAYS AS (json_extract(data,'$.fingerprint')) STORED NOT NULL,\n UNIQUE(invoice_id,basis)\n);\nCREATE TRIGGER g_invoice_reminder_draft_immutable BEFORE UPDATE ON g_invoiceReminderDrafts BEGIN SELECT RAISE(ABORT,'immutable_invoice_reminder_draft'); END;\nCREATE TRIGGER g_invoice_reminder_draft_no_delete BEFORE DELETE ON g_invoiceReminderDrafts BEGIN SELECT RAISE(ABORT,'immutable_invoice_reminder_draft'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_gauge_client_status_reports.sql",
+      "sha256": "81742b8d10cc7d70aa976fb38cbb82325fad7ad8e5aa8d00f4b5a883c6e8b694",
+      "sql": "CREATE TABLE g_client_status_reports (\n id TEXT PRIMARY KEY,\n revision TEXT NOT NULL,\n engagement_id TEXT NOT NULL REFERENCES g_engagements(id),\n client_id TEXT NOT NULL REFERENCES g_clients(id),\n report_date TEXT NOT NULL,\n version INTEGER NOT NULL CHECK(version > 0),\n published_at INTEGER NOT NULL,\n data TEXT NOT NULL CHECK(json_valid(data)),\n UNIQUE(engagement_id,client_id,report_date,version)\n);\n\nCREATE TABLE g_client_status_replies (\n id TEXT PRIMARY KEY,\n revision TEXT NOT NULL,\n report_id TEXT NOT NULL REFERENCES g_client_status_reports(id),\n recipient_id TEXT NOT NULL,\n outcome TEXT NOT NULL CHECK(outcome IN ('acknowledged','comment','question')),\n replied_at INTEGER NOT NULL,\n milestone_id TEXT,\n message TEXT\n);\nCREATE INDEX g_client_status_replies_report ON g_client_status_replies(report_id,recipient_id);\nCREATE UNIQUE INDEX g_client_status_one_acknowledgment ON g_client_status_replies(report_id,recipient_id) WHERE outcome='acknowledged';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

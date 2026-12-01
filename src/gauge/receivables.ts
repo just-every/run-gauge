@@ -7,19 +7,21 @@ import { invoiceStanding } from './invoice-standing'
 const bucketNames = ['current', '1–30', '31–60', '61–90', '91+'] as const
 const overdueBucket = (days: number) => bucketNames[days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4]
 
-export function receivableInvoices(invoices: Row[], receipts: Row[], corrections: Row[], disputes: Row[], asOf: string) {
+export function receivableInvoices(invoices: Row[], receipts: Row[], corrections: Row[], disputes: Row[], asOf: string, { posted = false } = {}) {
+ // Collection uses the posted balance. Statements keep their historical cutoff.
+ const balanceAsOf = posted ? null : asOf
  const byInvoice = new Map<string, Row[]>()
  for (const r of receipts) {
-  if (r.value.date > asOf) continue
+  if (balanceAsOf !== null && r.value.date > balanceAsOf) continue
   const group = byInvoice.get(r.value.invoiceId) ?? []
   group.push(r)
   byInvoice.set(r.value.invoiceId, group)
  }
  const standingDisputes = new Map<string, Row>()
  for (const r of disputes) {
-  if (r.value.openedDate <= asOf && (r.value.status === 'open' || r.value.resolvedDate > asOf)) standingDisputes.set(r.value.invoiceId, r)
+  if ((posted || r.value.openedDate <= asOf) && (r.value.status === 'open' || r.value.resolvedDate > asOf)) standingDisputes.set(r.value.invoiceId, r)
  }
- return invoiceStanding({ invoices, invoiceCorrections: corrections }, asOf).map(standing => {
+ return invoiceStanding({ invoices, invoiceCorrections: corrections }, asOf, balanceAsOf).map(standing => {
   const r = standing.invoice, v = r.value
   const payments = (byInvoice.get(r.id) ?? []).map(p => ({ id: p.id, revision: p.revision, date: p.value.date as string, reference: p.value.reference as string, amountMinor: p.value.amountMinor as number, receiptId: (p.value.receiptId ?? null) as string | null }))
   const mine = standing.corrections.map(c => ({ id: c.id, revision: c.revision, type: c.value.type as string, number: (c.value.number ?? null) as string | null, date: c.value.date as string, reason: c.value.reason as string, amountMinor: c.value.amountMinor as number }))

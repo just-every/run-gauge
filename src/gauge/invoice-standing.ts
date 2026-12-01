@@ -5,10 +5,10 @@ import { type Row, sum } from './model'
 // notes (credit, discount, write-off) reduce what it bills. Pending and withdrawn corrections change nothing.
 export interface InvoiceStanding { invoice: Row; corrections: Row[]; voided: Row | null; credits: Row[]; creditedMinor: number; netMinor: number }
 
-export function invoiceStanding(data: Record<string, Row[]>, asOf: string): InvoiceStanding[] {
+export function invoiceStanding(data: Record<string, Row[]>, asOf: string, correctionsAsOf: string | null = asOf): InvoiceStanding[] {
  const byInvoice = new Map<string, Row[]>()
  for (const correction of data.invoiceCorrections ?? []) {
-  if (correction.value.status !== 'issued' || correction.value.date > asOf) continue
+  if (correction.value.status !== 'issued' || (correctionsAsOf !== null && correction.value.date > correctionsAsOf)) continue
   const group = byInvoice.get(correction.value.invoiceId) ?? []
   group.push(correction)
   byInvoice.set(correction.value.invoiceId, group)

@@ -378,9 +378,12 @@ Download `/api/gauge/receivables.csv` with the same filters and the returned `fi
 balance for native finance users and the owner. It uses today in the agency
 timezone and starts follow-up one calendar day after the invoice's frozen due
 date. A standing dispute or the latest payment promise through its promised day
-holds the whole invoice. A resolved dispute or expired promise allows fresh
-preparation. Recorded payment in full, full credit and void remove the invoice and its draft
-from Review.
+holds the whole invoice. A recorded dispute holds immediately and releases on
+its resolution date. An expired promise allows fresh preparation. Review uses
+the posted balance, including payments and issued credits or voids with later
+ledger dates. Payment in full, full credit and void remove the invoice and its
+draft from Review immediately. Dated receivables statements retain their as-of
+cutoff.
 
 The Review form posts `invoice:reminder-draft` with the invoice `id`,
 `revision`, the form's `fingerprint` and a request `key`. The fingerprint

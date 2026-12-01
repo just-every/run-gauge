@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "9e9383fb154d8e04487aaa33a6b92fa7a1250852dbc2507f6e2849e267bf0a4b",
+      "sha256": "c1568aaa40a58dbf4b226f81cc86986ce1c0811623488c774ce5737e537d45d3",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "6539a271d6b3b2a5dff72242a9567b91f9678c478e3925e6adfb44a73f1310d0",
+      "sha256": "1c3192cbe37a181cecd828e3940ba911e3dce4c91f431c2bdac717ae4dbbd926",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9673f8cc2a786c56725792e3b998bc0a67e9a53959551b6bf22afeec0f490159",
+      "sha256": "20ab92dfd46a4c98053c870acee0aa7f0870e6a99edaec623627476b5a8317b7",
       "executable": false
     },
     "DEMO.md": {
@@ -1923,11 +1923,11 @@
       "executable": false
     },
     "src/gauge/invoice-reminders.ts": {
-      "sha256": "4710b21ddfc86d91bbf23f00566ed615a509c3f608f555d1fdba6d9fe764eb91",
+      "sha256": "9511d6f80d71ff3005ee2d8491d5ada4677a734132ce8220be601d58516e853e",
       "executable": false
     },
     "src/gauge/invoice-standing.ts": {
-      "sha256": "3806a42c7499cbfb131985c0babd11e0b16b9a4103ce501da0992c68dfeab5dc",
+      "sha256": "7084ac9273af460274b24ffd8c587a37e51157a0e022358f45bcbed248823082",
       "executable": false
     },
     "src/gauge/invoices.ts": {
@@ -2095,7 +2095,7 @@
       "executable": false
     },
     "src/gauge/receivables.ts": {
-      "sha256": "9a11f5ca9ea57e932e7f725155077d7f6b4b5127bbe1894d6063457dd2fcf2b4",
+      "sha256": "6644ad60727b7aba97f6785de40ad0a6f9ec092a44dd95990dfa27d5176e63bf",
       "executable": false
     },
     "src/gauge/recovery-feasibility.ts": {
@@ -4695,7 +4695,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "743c5f32ab3be82f1fc6db4756010e397e3dc351c71082e1646f7f352bc0aa4a",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -4779,7 +4779,7 @@
       "executable": false
     },
     "tests/gauge-invoice-reminders.mjs": {
-      "sha256": "d8bbef7ef17851eb259f4a937e149dfd5c482bc8822bdda4ca11ce705f097509",
+      "sha256": "879fc89defb4a2c596bf2a682159596817607cc18e560db16c12f0bfddb5adbe",
       "executable": false
     },
     "tests/gauge-invoices.mjs": {

@@ -29,10 +29,10 @@ async function reminderSnapshot(env: Bindings, a: Actor, invoiceId: string | nul
   env.DB.prepare(`SELECT id,revision,data FROM g_invoiceReminderDrafts WHERE invoice_id IN ${selected}`).bind(...args),
  ])
  const [issued, payments, corrections, disputes, promises, drafts] = results.map(r => r.results.map(decode))
- const accounts = receivableInvoices(issued, payments, corrections, disputes, today)
+ const accounts = receivableInvoices(issued, payments, corrections, disputes, today, { posted: true })
  const activity = new Map<string, { disputes: Row[]; promises: Row[]; drafts: Map<string, Row> }>()
  for (const invoice of accounts) activity.set(invoice.id, { disputes: [], promises: [], drafts: new Map() })
- for (const dispute of disputes) if (dispute.value.openedDate <= today) activity.get(dispute.value.invoiceId)?.disputes.push(dispute)
+ for (const dispute of disputes) activity.get(dispute.value.invoiceId)?.disputes.push(dispute)
  for (const promise of promises) activity.get(promise.value.invoiceId)?.promises.push(promise)
  for (const draft of drafts) activity.get(draft.value.invoiceId)?.drafts.set(draft.value.fingerprint, draft)
 

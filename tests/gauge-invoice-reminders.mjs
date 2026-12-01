@@ -24,6 +24,7 @@ try {
   return cmd('invoice:issue', { ...packet, issueDate, dueDate, billTo: 'Reminder test client', remitTo: 'Agency billing', reference: 'Reminder test' })
  }
  const paid = await issue(), credited = await issue(), voided = await issue(), disputed = await issue(), promised = await issue()
+ const datedPaid = await issue(), datedCredited = await issue(), datedVoided = await issue(), datedDispute = await issue()
  const dueToday = await issue('2026-10-19', today)
  const financeUser = await h.invite('reminder-finance')
  const financePerson = await cmd('save:people', { name: 'Reminder test finance', timezone })
@@ -56,6 +57,7 @@ try {
  const networkBefore = h.providerRequests.length
  const originalDisputeForm = await payload(disputed)
  const originalPaidForm = await payload(paid)
+ const datedPaidForm = await payload(datedPaid)
  assert.equal((await save({ ...originalPaidForm, ...credited })).status, 409, 'One invoice cannot reuse another invoice’s form')
  assert.equal((await post(commandPath, originalPaidForm)).status, 401)
  await prepare(paid).click()
@@ -63,8 +65,8 @@ try {
  await awaitPending(paid)
  await card(paid).getByText('View reminder draft', { exact: true }).click()
  assert.match(await card(paid).innerText(), /Payment reminder for invoice INV-[0-9]+[\s\S]*outstanding balance is \$100\.00 USD/)
- for (const invoice of [credited, voided, promised]) {
-  const response = await save(await payload(invoice))
+ for (const invoice of [credited, voided, promised, datedPaid, datedCredited, datedVoided, datedDispute]) {
+  const response = await save(invoice === datedPaid ? datedPaidForm : await payload(invoice))
   assert.equal(response.status, 200, await response.text())
  }
  const results = await Promise.all([save(originalDisputeForm), save({ ...originalDisputeForm, key: randomUUID() })])
@@ -84,6 +86,33 @@ try {
  assert.deepEqual((await state()).data.invoices, savedBefore.data.invoices)
  assert.deepEqual((await state()).data.payments, savedBefore.data.payments)
  assert.equal(h.providerRequests.length, networkBefore, 'Preparation never calls a delivery provider')
+
+ // The live collection queue respects the posted ledger, even when a record
+ // carries a later accounting date. Dated receivables still use their as-of day.
+ await cmd('payment:record', { ...datedPaid, date: tomorrow, amountMinor: 2500, reference: 'Posted partial receipt with a later ledger date' })
+ await cmd('invoice:credit', { ...datedCredited, type: 'credit', lines: [{ line: 0, amountMinor: 10000 }], date: tomorrow, reason: 'Posted full credit with a later ledger date' })
+ await cmd('invoice:void', { ...datedVoided, date: tomorrow, reissue: [], reason: 'Posted void with a later ledger date' })
+ await cmd('invoice:dispute', { ...datedDispute, date: tomorrow, amountMinor: 1, reason: 'Recorded dispute with a later ledger date' })
+ await review()
+ for (const invoice of [datedCredited, datedVoided]) assert.equal(await card(invoice).count(), 0, 'A posted closure clears Review ahead of its ledger date')
+ assert.match(await card(datedDispute).innerText(), /Paused for dispute/)
+ assert.equal(await prepare(datedDispute).count(), 0)
+ assert.equal(await card(datedDispute).getByText('View reminder draft').count(), 0)
+ assert.match(await card(datedPaid).innerText(), /\$75\.00 open/)
+ assert.equal(await card(datedPaid).getByText('View reminder draft').count(), 0)
+ assert.equal((await save({ ...datedPaidForm, key: randomUUID() })).status, 409)
+ assert.equal((await save(await payload(datedPaid))).status, 200)
+ await cmd('payment:record', { ...datedPaid, date: tomorrow, amountMinor: 7500, reference: 'Posted remaining receipt with a later ledger date' })
+ await review()
+ assert.equal(await card(datedPaid).count(), 0)
+ const statement = await request('/api/gauge/receivables?asOf=' + today, owner)
+ assert.equal(statement.status, 200)
+ const { invoices: datedStatement } = await statement.json()
+ for (const invoice of [datedPaid, datedCredited, datedVoided, datedDispute]) {
+  const historical = datedStatement.find(row => row.id === invoice.id)
+  assert.equal(historical.openMinor, 10000)
+  assert.equal(historical.dispute, null)
+ }
 
  const dispute = await cmd('invoice:dispute', { ...disputed, date: today, amountMinor: 1, reason: 'Client disputes one cent' })
  await cmd('invoice:promise', { ...promised, date: today, amountMinor: 2500, reference: 'Client promised part of the balance today' })
@@ -126,6 +155,14 @@ try {
  assert.equal((await request('/api/gauge/history/invoiceReminderDrafts/' + saved.id, financeUser.cookie)).status, 403)
  assert.equal((await save(refreshedDispute)).status, 403, 'Revoked finance authority refuses replay')
  assert.equal((await request('/api/gauge/history/invoiceReminderDrafts/' + saved.id, owner)).status, 200, 'Cleared drafts remain audit evidence')
+ const recipient = await h.invite('reminder-client')
+ const release = await cmd('invoice:release', { ...dueToday, contact: 'reminder-client@example.test', days: 7, reason: 'Hosted invoice access for the client' })
+ const hostedInvoice = await request('/app/client-invoices/' + release.id, recipient.cookie)
+ assert.equal(hostedInvoice.status, 200)
+ assert.doesNotMatch(await hostedInvoice.text(), /Overdue invoice follow-up|View reminder draft/)
+ assert.equal((await request('/app/review', recipient.cookie)).status, 403)
+ assert.equal((await request('/api/gauge/history/invoiceReminderDrafts/' + saved.id, recipient.cookie)).status, 403)
+ assert.equal((await post(commandPath, refreshedDispute, recipient.cookie)).status, 403)
 
  await browser.close()
  browser = undefined
@@ -134,7 +171,7 @@ try {
  const nextReview = await restarted.request('/app/review', restarted.owner)
  assert.equal(nextReview.status, 200)
  const html = await nextReview.text()
- for (const invoice of [paid, credited, voided]) assert(!html.includes(cardId(invoice)), 'Closed invoice stays out on the next day')
+ for (const invoice of [paid, credited, voided, datedPaid, datedCredited, datedVoided]) assert(!html.includes(cardId(invoice)), 'Closed invoice stays out on the next day')
  const promisedCard = html.split('id="' + cardId(promised) + '"')[1].split('</article>')[0]
  assert.match(promisedCard, /Reminder due Nov\s4,\s2026/)
  assert.match(promisedCard, /Prepare reminder draft/)

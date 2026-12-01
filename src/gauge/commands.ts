@@ -37,6 +37,7 @@ import { type Value, need, text } from './model'
 import { type Actor, Transaction, fence, get, finance } from './store'
 import { scheduleCommand as retainerScheduleCommand } from './retainer-schedule'
 import { phaseCommand, observeBudgetAlerts, recordBudgetAlerts } from './budget-phases'
+import { budgetRiskCommand, canManageBudgetRisk } from './budget-risk-rules'
 import { capCommand } from './budget-caps'
 import { periodCommand,periodPreview } from './period-close'
 import { catalog, approveTerms } from './catalog'
@@ -85,6 +86,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  need(a.role!=='accountant','Accountants have read-only access',403)
  // An agent grant prepares and withdraws proposals; every other effect needs a person.
  need(a.role!=='agent'||['proposal:prepare','proposal:withdraw'].includes(action),'Agents prepare proposals; a person approves them',403)
+ if(action.startsWith('budgetRisk:'))need(canManageBudgetRisk(a),'Only the native owner can manage budget-risk rules',403)
  // GOVERN-005: earlier commands' audit rows join the chain before this one writes.
  await seal(env,action.startsWith('import:'))
  if(action.startsWith('stripe:'))return stripeCommand(env,a,action,input)
@@ -176,6 +178,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await clientCommand(env,a,tx,action,input)
  if(!result)result=await periodCommand(env,a,tx,action,input)
  if(!result)result=await phaseCommand(env,a,tx,action,input)
+ if(!result)result=await budgetRiskCommand(env,a,tx,action,input)
  if(!result)result=await capCommand(env,a,tx,action,input)
  if(!result)result=await syncCommand(env,a,tx,action,input)
  if(!result)result=await jobCommand(env,a,tx,action,input)

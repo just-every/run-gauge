@@ -5,6 +5,7 @@ import { type Row,type Value,type Kind,integer,money,need,text,sum } from './mod
 import { type Actor,type Transaction,all,access,finance } from './store'
 import { explain,activeRates,billPricing } from './rate-cards'
 import { latestBudget } from './budget-caps'
+import { type BudgetRiskMetric, budgetRiskLimits, reachesBudgetThreshold, recordBudgetRiskCrossing } from './budget-risk-rules'
 
 export function normalizePhases(input:unknown,budget:Value):Value[]{
  if(input==null)return []
@@ -63,28 +64,71 @@ export async function phaseCommand(env:Bindings,a:Actor,tx:Transaction,action:st
 }
 export async function observeBudgetAlerts(env:Bindings,tx:Transaction,action:string){
  if(!/^(time:|timer:|expense:|milestone:|budget:|save:budgets)/.test(action))return null
- const kinds:Kind[]=['engagements','budgets','time','expenses','milestones','budgetAlertPolicies','budgetAlerts','rates','rateWithdrawals','people','tasks','estimates','estimateConversions','resourceRequests']
+ const kinds:Kind[]=['engagements','budgets','time','expenses','milestones','budgetAlertPolicies','budgetAlerts','rates','rateWithdrawals','people','tasks','estimates','estimateConversions','resourceRequests','budgetRiskRules']
  const data=Object.fromEntries(await Promise.all(kinds.map(async k=>[k,await all(env,k)]))) as Record<string,Row[]>
  for(const kind of kinds){for(const row of data[kind])tx.observe(kind,row);tx.guard(`(SELECT COUNT(*) FROM g_${kind})=?`,data[kind].length)}
  return data
 }
-export async function recordBudgetAlerts(tx:Transaction,data:Record<string,Row[]>|null,action:string,result:Value){
- if(!data||!result.value)return
+function budgetUsage(data:Record<string,Row[]>,e:Row,budget:Row,phaseKey=''){
+ const included=(r:Row)=>r.value.engagementId===e.id&&(!phaseKey||r.value.phaseKey===phaseKey)
+ const counted=(r:Row)=>included(r)&&['submitted','approved'].includes(r.value.status)
+ const time=data.time.filter(counted),expenses=data.expenses.filter(counted)
+ const milestones=data.milestones.filter(m=>included(m)&&m.value.status==='approved')
+ const provisionalBill=(t:Row)=>{
+  if(t.value.economics?.billMinor!=null)return t.value.economics.billMinor
+  const person=data.people.find(p=>p.id===t.value.personId)
+  const native=person?explain(activeRates(data.rates,data.rateWithdrawals),person,e,t.value.service,t.value.workDate).bill:undefined
+  const card=native?.level==='project'?native.chosen:quoteBill(data,e.id,budget,t)??native?.chosen
+  const override=t.value.rateOverride,rate=override?.billRateMinor??card?.value.billMinor
+  if(rate==null)return 0
+  const rounded=Math.ceil(t.value.durationSeconds/budget.value.roundingSeconds)*budget.value.roundingSeconds
+  const before=sum(data.time.filter(r=>r.id!==t.id&&r.value.status==='approved'&&r.value.personId===t.value.personId&&r.value.workDate===t.value.workDate).map(r=>r.value.durationSeconds))
+  const overtime=!override&&card?.value.overtimeAfterSeconds!=null?Math.min(rounded,Math.max(0,before+t.value.durationSeconds-card.value.overtimeAfterSeconds)):0
+  return billPricing(rounded,rate,overtime,!override?card?.value.overtimeBps:undefined,override?.writeDownBps??card?.value.writeDownBps??0).billMinor
+ }
+ const billable=time.filter(t=>t.value.billable)
+ const phases:Value[]=budget.value.phases??[]
+ const groups=phaseKey?phases.filter(p=>p.key===phaseKey):phases
+ const feeTime=groups.length?billable.filter(t=>groups.some(p=>p.mode==='hourly'&&p.key===t.value.phaseKey)):budget.value.mode!=='fixed'?billable:[]
+ const feeMilestones=groups.length?milestones.filter(m=>groups.some(p=>p.mode==='fixed'&&p.key===m.value.phaseKey)):budget.value.mode==='fixed'?milestones:[]
+ const actuals={
+  hours:sum(time.map(t=>t.value.durationSeconds??0)),
+  fee:sum([...feeTime.map(provisionalBill),...feeMilestones.map(m=>m.value.amountMinor)]),
+  expenses:sum(expenses.map(x=>x.value.amountMinor)),
+ }
+ return {time,expenses,feeTime,feeMilestones,actuals}
+}
+
+export async function recordBudgetAlerts(tx:Transaction,before:Record<string,Row[]>|null,action:string,result:Value){
+ if(!before)return
+ const rows:Row[]=action==='time:bulk-submit'?result.budgetAlertRows:result.value?[result as Row]:[]
+ if(!rows.length)return
  const kind=action.startsWith('time:')||action.startsWith('timer:')?'time':action.startsWith('expense:')?'expenses':action==='budget:thresholds'?'budgetAlertPolicies':action.startsWith('milestone:')?'milestones':'budgets'
- data[kind]=data[kind].filter(r=>r.id!==result.id).concat([result as Row])
+ const updated=new Set(rows.map(row=>row.id))
+ const data={...before,[kind]:before[kind].filter(r=>!updated.has(r.id)).concat(rows)}
+ const rules=new Map(data.budgetRiskRules.map(rule=>[rule.value.engagementId,rule]))
  for(const e of data.engagements){
   const budget=latestBudget(data.budgets,e.id);if(!budget)continue
-  const groups=[{key:'',hourBudgetSeconds:budget.value.effortSeconds,feeBudgetMinor:budget.value.amountMinor,expenseBudgetMinor:budget.value.expenseBudgetMinor??0,mode:budget.value.mode},...(budget.value.phases??[])]
-  const provisionalBill=(t:Row)=>{if(t.value.economics?.billMinor!=null)return t.value.economics.billMinor;const person=data.people.find(p=>p.id===t.value.personId),native=person?explain(activeRates(data.rates,data.rateWithdrawals),person,e,t.value.service,t.value.workDate).bill:undefined,card=native?.level==='project'?native.chosen:quoteBill(data,e.id,budget,t.value)??native?.chosen,override=t.value.rateOverride,rate=override?.billRateMinor??card?.value.billMinor;if(rate==null)return 0;const rounded=Math.ceil(t.value.durationSeconds/budget.value.roundingSeconds)*budget.value.roundingSeconds,before=sum(data.time.filter(r=>r.id!==t.id&&r.value.status==='approved'&&r.value.personId===t.value.personId&&r.value.workDate===t.value.workDate).map(r=>r.value.durationSeconds)),overtime=!override&&card?.value.overtimeAfterSeconds!=null?Math.min(rounded,Math.max(0,before+t.value.durationSeconds-card.value.overtimeAfterSeconds)):0;return billPricing(rounded,rate,overtime,!override?card?.value.overtimeBps:undefined,override?.writeDownBps??card?.value.writeDownBps??0).billMinor}
+  const groups=[{key:'',hourBudgetSeconds:budget.value.effortSeconds,feeBudgetMinor:budget.value.amountMinor,expenseBudgetMinor:budget.value.expenseBudgetMinor??0},...(budget.value.phases??[])]
   for(const phase of groups){
-   const included=(r:Row)=>r.value.engagementId===e.id&&(!phase.key||r.value.phaseKey===phase.key),time=data.time.filter(r=>included(r)&&['submitted','approved'].includes(r.value.status)),expenses=data.expenses.filter(r=>included(r)&&['submitted','approved'].includes(r.value.status))
-   const phaseFee=()=>{if(phase.key||!budget.value.phases?.length)return phase.mode==='fixed'?sum(data.milestones.filter(m=>included(m)&&m.value.status==='approved').map(m=>m.value.amountMinor)):sum(time.filter(t=>t.value.billable).map(provisionalBill));return sum(budget.value.phases.map((p:Value)=>p.mode==='fixed'?sum(data.milestones.filter(m=>m.value.engagementId===e.id&&m.value.phaseKey===p.key&&m.value.status==='approved').map(m=>m.value.amountMinor)):sum(time.filter(t=>t.value.phaseKey===p.key&&t.value.billable).map(provisionalBill))))};const actuals={hours:sum(time.map(t=>t.value.durationSeconds??0)),fee:phaseFee(),expenses:sum(expenses.map(x=>x.value.amountMinor))},limits={hours:phase.hourBudgetSeconds,fee:phase.feeBudgetMinor,expenses:phase.expenseBudgetMinor}
+   const {time,expenses,feeTime,feeMilestones,actuals}=budgetUsage(data,e,budget,phase.key)
+   const limits={hours:phase.hourBudgetSeconds,fee:phase.feeBudgetMinor,expenses:phase.expenseBudgetMinor}
    const thresholds=[...new Set<number>([...(data.budgetAlertPolicies.find(p=>p.value.engagementId===e.id&&p.value.phaseKey===phase.key)?.value.thresholds??[75,90]),100])]
    for(const metric of ['hours','fee','expenses'] as const)for(const threshold of thresholds){
-    if(!limits[metric]||(threshold===100?actuals[metric]<=limits[metric]:BigInt(actuals[metric])*100n<BigInt(limits[metric])*BigInt(threshold))||data.budgetAlerts.some(a=>a.value.engagementId===e.id&&a.value.phaseKey===phase.key&&a.value.metric===metric&&a.value.threshold===threshold))continue
+    if(!limits[metric]||(threshold===100?actuals[metric]<=limits[metric]:!reachesBudgetThreshold(actuals[metric],limits[metric],threshold))||data.budgetAlerts.some(a=>a.value.engagementId===e.id&&a.value.phaseKey===phase.key&&a.value.metric===metric&&a.value.threshold===threshold))continue
     const alert=await tx.record('budgetAlerts',{engagementId:e.id,phaseKey:phase.key,metric,threshold,actual:actuals[metric],budget:limits[metric],budgetId:budget.id,budgetRevision:budget.revision,leadId:e.value.leadId,recipients:['engagement lead','finance'],sourceRevisions:[...time,...expenses].map(r=>({id:r.id,revision:r.revision})),raisedAt:Date.now()})
     data.budgetAlerts.push(alert)
    }
+   const rule=phase.key?undefined:rules.get(e.id)
+   if(rule?.value.status!=='approved'||rule.value.approval?.budgetRevision!==budget.revision)continue
+   const metric=rule.value.metric as BudgetRiskMetric
+   if(!reachesBudgetThreshold(actuals[metric],budgetRiskLimits(budget)[metric],rule.value.threshold)||
+      latestBudget(before.budgets,e.id)?.revision!==budget.revision)continue
+   const previousActual=budgetUsage(before,e,budget).actuals[metric]
+   const refs=(kind:string,rows:Row[])=>rows.map(({id,revision})=>({kind,id,revision}))
+   const sources=metric==='hours'?refs('time',time):metric==='expenses'?refs('expenses',expenses):
+    [...refs('time',feeTime),...refs('milestones',feeMilestones)]
+   await recordBudgetRiskCrossing(tx,rule,e,budget,actuals[metric],previousActual,sources)
   }
  }
 }

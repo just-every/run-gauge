@@ -1,3 +1,4 @@
+import branding from '../branding.json'
 import type { Row } from './model'
 import type { CommercialProposalDocument,CommercialProposalInput } from './commercial-proposal-document'
 import { escape as e,input,area,amount,table } from './ui-forms'
@@ -34,7 +35,7 @@ export function commercialProposalDocumentBody(document:CommercialProposalDocume
 /** Complete escaped HTML. The route must authorize access before calling this;
  * this renderer neither publishes a proposal nor asserts an acceptance. */
 export function commercialProposalHtml(document:CommercialProposalDocument):string{
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><meta name="robots" content="noindex,nofollow"><title>${e(document.title)} · ${e(document.agencyName)}</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/gauge.css"><link rel="stylesheet" href="/gauge-shell.css"></head><body class="g-app"><aside class="g-rail" aria-label="Gauge"><a class="g-brand" href="#proposal-document"><img src="/brand/mark.svg" alt="" width="28" height="28"><span>Gauge</span></a></aside><div class="g-work"><main class="g-main">${commercialProposalDocumentBody(document)}</main><footer class="g-foot">Proposal for client review · Prepared with Gauge</footer></div></body></html>`
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><meta name="robots" content="noindex,nofollow"><title>${e(document.title)} · ${e(document.agencyName)}</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/gauge.css"><link rel="stylesheet" href="/gauge-shell.css"></head><body class="g-app"><aside class="g-rail" aria-label="${e(branding.name)}"><a class="g-brand${branding.name.length > 10 ? ' g-brand--long' : ''}" href="#proposal-document"><img src="/brand/mark.svg" alt="" width="28" height="28"><span data-rer-name>${e(branding.name)}</span></a></aside><div class="g-work"><main class="g-main">${commercialProposalDocumentBody(document)}</main><footer class="g-foot">Proposal for client review · Prepared with ${e(branding.name)}</footer></div></body></html>`
 }
 
 /** Fields only: the parent supplies the owner-only command form and exact-version

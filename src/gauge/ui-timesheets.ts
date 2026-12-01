@@ -41,11 +41,12 @@ function calendarSection(a:Actor,report:Report,options:Value,inbox:Inbox) {
     +choose('billable','Billability',[option('true','Billable'),option('false','Nonbillable')])+area('notes','Work notes','',false):''
    const action=active?form('calendarEvidence:confirm','Confirm calendar suggestion',fields,ownRecord,'Confirm and save draft','g-bare')
     :interval?`<a class="g-link" href="${e(link)}">Review suggestion</a>`:'<p class="g-note">This event has no unrecorded clock time.</p>'
-   return `<li id="${e(anchor)}"><strong>${e(event.title)}</strong><p>Calendar event · ${e(calendarRange(event.start,event.end,event.timezone))}</p>${interval?`<p>Suggested time · ${e(calendarRange(interval.start,interval.start+interval.durationSeconds*1000,event.timezone))}</p>`:''}${matching}${action}</li>`
+   const dismiss=decision('calendarEvidence:dismiss','Dismiss suggestion',ownRecord,false,'quiet',hidden('suggestionId',event.id))
+   return `<li id="${e(anchor)}"><strong>${e(event.title)}</strong><p>Calendar event · ${e(calendarRange(event.start,event.end,event.timezone))}</p>${interval?`<p>Suggested time · ${e(calendarRange(interval.start,interval.start+interval.durationSeconds*1000,event.timezone))}</p>`:''}${matching}${action}${dismiss}</li>`
   }).join('')
   return `<section class="g-card"><h3>${e(source.name)}</h3>${source.skipped?`<p class="g-note">Skipped ${source.skipped} calendar events outside the supported format or time range.</p>`:''}${suggestions?`<ul>${suggestions}</ul>`:'<p class="g-note">You’ve reviewed all suggestions from this source.</p>'}${decision('calendarEvidence:withdraw','Withdraw source',ownRecord,false,'secondary')}</section>`
  }).join('')
- return `<div id="calendar-evidence" class="g-block"><section class="g-card"><h2>Calendar evidence inbox</h2><p>Upload a private .ics snapshot of past timed events. Gauge suggests unrecorded clock time and saves a draft when you confirm it. Withdrawing a source removes its unused suggestions.</p>${upload}</section>${sources}</div>`
+ return `<div id="calendar-evidence" class="g-block"><section class="g-card"><h2>Calendar evidence inbox</h2><p>Upload a private .ics snapshot of past timed events. Confirm a suggestion to save a draft or dismiss it from the inbox. Withdrawing a source removes its unused suggestions.</p>${upload}</section>${sources}</div>`
 }
 
 export function timesheetSection(a:Actor,report:Report,options:Value,inbox:Inbox) {

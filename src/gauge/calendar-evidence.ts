@@ -56,7 +56,7 @@ export async function calendarInbox(env: Bindings, a: Actor) {
 }
 
 export async function calendarEvidenceCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value) {
- if(!['calendarEvidence:upload','calendarEvidence:withdraw','calendarEvidence:confirm'].includes(action))return null
+ if(!['calendarEvidence:upload','calendarEvidence:withdraw','calendarEvidence:confirm','calendarEvidence:dismiss'].includes(action))return null
  const own=worker(a)
  need(own,'The calendar inbox requires a native session linked to your worker profile',403)
  if(a.role==='owner')tx.guard(`EXISTS(${ownerLink})`,own.operatorId,own.personId,a.grantVersion)
@@ -96,6 +96,11 @@ export async function calendarEvidenceCommand(env: Bindings, a: Actor, tx: Trans
  const events=JSON.parse(source.events) as CalendarEvent[]
  const event=events.find(event=>event.id===input.suggestionId)
  need(event,'This calendar suggestion is no longer available',409)
+ tx.sql('UPDATE g_calendar_evidence SET revision=?,events=? WHERE id=?',nextRevision,JSON.stringify(events.filter(e=>e.id!==event.id)),id)
+ if(action==='calendarEvidence:dismiss'){
+  tx.audit(action,'calendarEvidence',id,{status:'suggestion-dismissed'},{previousRevision:revision,revision:nextRevision})
+  return {id,revision:nextRevision}
+ }
  need([true,false,'true','false'].includes(input.billable),'Choose billable or nonbillable explicitly')
  const interval=missingInterval(event,await recordedClock(env,own.personId))
  need(interval&&interval.start===integer(input.suggestedStart,'Suggested start',1,Number.MAX_SAFE_INTEGER),'The missing interval changed; review it again',409)
@@ -104,6 +109,5 @@ export async function calendarEvidenceCommand(env: Bindings, a: Actor, tx: Trans
   personId:own.personId,engagementId:input.engagementId,taskId:input.taskId,service:input.service,
   start:interval.start,end:interval.start+seconds*1000,timezone:event.timezone,billable:input.billable,notes:input.notes,
  },{type:'calendar-evidence',sourceId:id,suggestionId:event.id})
- tx.sql('UPDATE g_calendar_evidence SET revision=?,events=? WHERE id=?',nextRevision,JSON.stringify(events.filter(e=>e.id!==event.id)),id)
  return draft
 }

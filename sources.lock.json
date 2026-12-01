@@ -1675,7 +1675,7 @@
       "executable": false
     },
     "src/gauge/calendar-evidence.ts": {
-      "sha256": "959dd48cec54328bc716aa8ea6a6683c171613e196b81fa6f12aff09ab2a9a1c",
+      "sha256": "d50f3fee36183e4aaabcb1ffe081f45880b6a06b95ae0238d4f15aebd2f09ada",
       "executable": false
     },
     "src/gauge/calendar-file.ts": {
@@ -2723,7 +2723,7 @@
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
-      "sha256": "b76faeef65ab02f2900fc2a59591bda9aefe5176a04597b041bdff9bf3c72e0b",
+      "sha256": "15300bade62104e79f85548f04482f133364a4f3d4e74c225fe8174eee0e18d8",
       "executable": false
     },
     "src/gauge/ui-utilization.ts": {
@@ -4703,7 +4703,7 @@
       "executable": false
     },
     "tests/gauge-calendar-evidence.mjs": {
-      "sha256": "1b2ed90f9d85c8d7cdb91d7d5584bf2e987e434a40747857248352ec744d4cb7",
+      "sha256": "e53c0cab37277b72e93aa44dddd0618a537875d78057c8ef6fa2bf016c780d0a",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {

@@ -25,12 +25,14 @@ try {
 
  const filename='private-workweek.ics',title='Checkout sync with Pacific Trail and Capitol Grain'
  const unusedTitle='Unused <b>private hold</b>'
+ const dismissedTitle='Canceled work planning'
  const file=[
   'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Gauge//Synthetic calendar test//EN',
   'BEGIN:VEVENT','UID:ambiguous@example.test','DTSTART;TZID=America/New_York:20261005T090000','DTEND;TZID=America/New_York:20261005T103000',
   'SUMMARY:Checkout sync with Pacific Trail and','  Capitol Grain','DESCRIPTION:Private calendar description',
   'BEGIN:VALARM','SUMMARY:Alarm text','END:VALARM','END:VEVENT',
   'BEGIN:VEVENT','UID:unused@example.test','DTSTART:20261005T170000Z','DURATION:PT42M10S',`SUMMARY:${unusedTitle}`,'END:VEVENT',
+  'BEGIN:VEVENT','UID:dismissed@example.test','DTSTART:20261005T190000Z','DURATION:PT30M',`SUMMARY:${dismissedTitle}`,'END:VEVENT',
   'BEGIN:VEVENT','UID:all-day@example.test','DTSTART;VALUE=DATE:20261006','DTEND;VALUE=DATE:20261007','SUMMARY:All-day event','END:VEVENT',
   'BEGIN:VEVENT','UID:repeating@example.test','DTSTART:20261007T160000Z','DTEND:20261007T170000Z','RRULE:FREQ=WEEKLY','SUMMARY:Recurring event','END:VEVENT',
   'BEGIN:VEVENT','UID:fold@example.test','DTSTART;TZID=America/New_York:20261101T011500','DTEND;TZID=America/New_York:20261101T014500','SUMMARY:Ambiguous DST event','END:VEVENT',
@@ -98,10 +100,19 @@ try {
  assert.equal(await inbox.getByText(title,{exact:true}).count(),0,'The confirmed suggestion is consumed')
  await cmd('calendarEvidence:confirm',confirm,staff.cookie,409)
 
+ const dismissForm=await review(dismissedTitle), dismissed=await fields(dismissForm)
+ await cmd('calendarEvidence:dismiss',dismissed,peer.cookie,404)
+ await inbox.getByRole('listitem').filter({hasText:dismissedTitle}).getByRole('button',{name:'Dismiss suggestion'}).click()
+ assert.equal(await inbox.getByText(dismissedTitle,{exact:true}).count(),0)
+ assert.equal(await inbox.getByText(unusedTitle,{exact:true}).count(),1,'Dismissing affects just one suggestion')
+ assert.deepEqual((await state(staff.cookie)).data.time,[draft],'Dismissing records no time')
+ await cmd('calendarEvidence:dismiss',dismissed,staff.cookie,409)
+
  await cmd('time:save',{personId:worker.id,engagementId:project.id,taskId:task.id,service:'Design',timezone:zone,billable:false,start:'2026-10-05T17:00:00Z',end:'2026-10-05T17:10:00Z'},staff.cookie)
  const unused=await review(unusedTitle), withdrawn=await fields(unused)
  assert.equal(await unused.getByLabel('Actual duration (seconds)').inputValue(),'1930','The inbox suggests the unrecorded portion of the event')
  assert.equal(Number(withdrawn.suggestedStart),Date.parse('2026-10-05T17:10:00Z'))
+ await cmd('calendarEvidence:confirm',{...confirm,...dismissed,revision:withdrawn.revision},staff.cookie,409)
  await page.setViewportSize({width:390,height:900})
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'The inbox fits the mobile viewport')
  await inbox.getByRole('button',{name:'Withdraw source'}).click()
@@ -113,7 +124,7 @@ try {
  for(const path of ['/api/gauge/audit/export','/api/gauge/state','/app/time']){
   const response=await request(path,owner), body=await response.text()
   assert.equal(response.status,200)
-  assert(!body.includes(filename)&&!body.includes(title)&&!body.includes(unusedTitle),'Business reads hold no calendar content')
+  assert(!body.includes(filename)&&!body.includes(title)&&!body.includes(unusedTitle)&&!body.includes(dismissedTitle),'Business reads hold no calendar content')
  }
- console.log('PASS TIME-005: private calendar upload, explicit ambiguous-event confirmation, unrecorded intervals and source withdrawal')
+ console.log('PASS TIME-005: private calendar upload, explicit ambiguous-event confirmation, individual dismissal, unrecorded intervals and source withdrawal')
 }finally{await browser?.close();await h.dispose()}

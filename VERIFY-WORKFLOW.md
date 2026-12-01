@@ -30,12 +30,19 @@ The action pins were checked against the official
 and [setup-node v7.1.0 release](https://github.com/actions/setup-node/releases/tag/v7.1.0).
 Their pinned `action.yml` files declare `runs.using: node24`.
 
-Gauge's Verify uses five required matrix jobs, each with the same pinned build,
-type/source/runtime and hosted-asset checks. The ordinary typecheck remains;
-compiler-cache regression tests and static-site link tests are excluded
-from this seed's suite. `test:gauge` selects disjoint
-public-door suites using `GAUGE_TEST_SHARD=1/5` through `5/5`; the runner checks
-that the shard inventory contains every original suite exactly once. No shard
-can substitute for the full workflow conclusion. Each suite job has a 14-minute
-timeout, and the existing `verify` check name is retained by a one-minute
-aggregate job that succeeds only when every shard succeeds. Without the variable, `test:gauge` retains the complete suite.
+Gauge's Verify runs once for a branch push, with manual dispatch available.
+Five parallel jobs run disjoint groups of Gauge journeys. The first group
+also checks the source lock, typechecks, runs the Worker runtime smoke test,
+and checks the hosted build. Each of the other jobs builds and runs only
+its group. The workflow retains the client portal browser proof, and the
+`verify` check requires every group to pass. For focused local runs,
+`test:gauge` can select a group with `GAUGE_TEST_SHARD=1/5` through `5/5`.
+Without the variable it runs all groups.
+
+The budget covers the Worker runtime smoke test and the full `test:gauge`
+inventory. `node scripts/gauge-tests.mjs --count` counts each standalone
+journey once. In files with named cases, declare each case with a direct
+`flow()`, `test()` or `it()` call so the counter can find it. Update
+`current` in `test-budget.json` when the count changes. CI and an unsharded
+local `test:gauge` check the recorded count and enforce the cap of at most
+200 before running the journeys.

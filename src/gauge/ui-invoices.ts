@@ -5,6 +5,7 @@ import type { Report } from './ui-describe'
 import type { Row, Value } from './model'
 import { escape as e, form, input, area, amount, select, choices, decision } from './ui-forms'
 import { correctionLabels } from './invoice-corrections'
+import { currencies } from './agency'
 import { bankPaymentMethods, bankStatementSource } from './receipts'
 import { money, nameOf } from './ui-format'
 import { sum } from './model'
@@ -34,8 +35,8 @@ function receiptsBlock(d: Report['data'], today: string) {
 function bankStatements(d: Report['data'], today: string, currency: string) {
  const clients = d.clients.filter(c => !c.value.mergedInto)
  const record = form('receipt:bank-record', 'Enter a bank statement payment',
-  select('clientId', 'Client', clients, undefined, 'Choose a client') + choices('method', 'Payment method', bankPaymentMethods)
-  + input('currency', 'Currency', currency) + input('date', 'Statement date', today, 'date')
+  select('clientId', 'Client', clients, undefined, 'Choose a client', true) + choices('method', 'Payment method', bankPaymentMethods)
+  + choices('currency', 'Currency', [...currencies], currency) + input('date', 'Statement date', today, 'date')
   + amount('amountDollars', 'Statement amount', '') + input('reference', 'Unique statement reference'),
   undefined, 'Record statement payment', 'g-bare')
  const payments = d.payments.filter(p => p.value.source === bankStatementSource)
@@ -60,7 +61,7 @@ function bankStatements(d: Report['data'], today: string, currency: string) {
    review += candidates.map(({ invoice, open }) => {
     const { number, issueDate, reference } = invoice.value
     const fields = `<input type="hidden" name="invoiceId" value="${e(invoice.id)}"><input type="hidden" name="invoiceRevision" value="${e(invoice.revision)}"><input type="hidden" name="reviewedOpenMinor" value="${open}">`
-     + input('date', 'Allocation date', v.date >= issueDate ? v.date : issueDate, 'date')
+     + input('date', 'Allocation date', today, 'date')
      + amount('amountDollars', `Allocated amount (${v.currency})`, Math.min(open, v.amountMinor))
     return `<details><summary>Invoice ${e(number)} · Open ${money(open, v.currency)} · Issued ${e(issueDate)}${reference ? ` · ${e(reference)}` : ''}</summary>${form('receipt:bank-match', `Match invoice ${number}`, fields, r, 'Confirm match', 'g-bare')}</details>`
    }).join('')

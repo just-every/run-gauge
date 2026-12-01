@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { type Row, type Value, need, text, date, integer, workDate } from './model'
 import { type Actor, type Transaction, authority, finance, fence, get } from './store'
 import { activeClient } from './clients'
+import { currencies } from './agency'
 import { owed, settledMinor } from './invoices'
 
 // INVOICE-006. Finance records money received from a client once, under one unique external reference, and
@@ -15,6 +16,9 @@ export const bankStatementSource = 'bank-statement'
 export const bankPaymentMethods = ['check', 'ACH', 'wire', 'card']
 const statementAllocation = "SELECT 1 FROM g_payments WHERE json_extract(data,'$.receiptId')=?"
 const statementReversal = "SELECT 1 FROM g_payments WHERE json_extract(data,'$.reversesPaymentId')=?"
+const datedCapacity = `NOT EXISTS(SELECT 1 FROM g_invoice_settlement_running s
+ WHERE s.invoice_id=?1 AND (s.day>=?2 OR s.day=(SELECT MAX(day) FROM g_invoice_settlement_days WHERE invoice_id=?1 AND day<=?2))
+ AND s.amount_minor>(SELECT total_minor FROM g_invoices WHERE id=?1)-?3)`
 const unusedReference = `NOT EXISTS(SELECT 1 FROM g_clientReceipts WHERE reference=?)
  AND NOT EXISTS(SELECT 1 FROM g_payments WHERE reference=? AND
   (json_extract(data,'$.receiptId') IS NULL OR json_extract(data,'$.reversesPaymentId') IS NOT NULL))`
@@ -67,7 +71,10 @@ export async function receiptCommand(env: Bindings, a: Actor, tx: Transaction, a
   const method = action === 'receipt:bank-record' ? text(input.method, 'Payment method') : null
   need(method === null || bankPaymentMethods.includes(method), 'Choose check, ACH, wire or card')
   const on = date(input.date)
-  if (method) need(on <= workDate(Date.now(), a.timezone), 'Statement date must be on or before today')
+  if (method) {
+   need(currencies.some(code => code === currency), 'Choose a supported billing currency')
+   need(on <= workDate(Date.now(), a.timezone), 'Statement date must be on or before today')
+  }
   return tx.record('clientReceipts', {
    clientId: client.id, clientName: client.value.legalName || client.value.name, currency, amountMinor: integer(input.amountMinor, 'Receipt amount', 1, Number.MAX_SAFE_INTEGER),
    date: on, reference, recordedBy: a.session.operator.id, recordedAt: Date.now(), verification: receiptVerification,
@@ -94,6 +101,8 @@ export async function receiptCommand(env: Bindings, a: Actor, tx: Transaction, a
    need(!await env.DB.prepare(statementAllocation).bind(receipt.id).first(), 'This bank payment is already matched', 409)
    tx.guard(`NOT EXISTS(${statementAllocation})`, receipt.id)
    tx.guard('COALESCE((SELECT SUM(amount_minor) FROM g_invoice_settlement_days WHERE invoice_id=?),0)=?', invoice.id, invoice.value.totalMinor - reviewedOpenMinor)
+   const dated = await env.DB.prepare(`SELECT (${datedCapacity}) AS available`).bind(invoice.id, on, amountMinor).first<{available: number}>()
+   need(dated?.available, 'The invoice cannot accept this amount on the allocation date. Review the invoice history and choose a valid date.', 409)
   } else {
    need(amountMinor <= receipt.value.amountMinor - await allocatedMinor(env, receipt.id), 'Allocation exceeds the receipt\'s unapplied balance', 409)
    tx.guard("COALESCE((SELECT SUM(amount_minor) FROM g_payments WHERE json_extract(data,'$.receiptId')=?),0)+?<=(SELECT amount_minor FROM g_clientReceipts WHERE id=?)", receipt.id, amountMinor, receipt.id)

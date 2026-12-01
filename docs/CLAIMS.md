@@ -73,7 +73,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `INVOICE-008` | done | `tests/gauge-invoices.mjs`; `tests/gauge-cash-forecast.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs`; `tests/gauge-invoice-corrections.mjs`; `tests/gauge-retainer-rules.mjs` |
 | `PAYMENT-001` | partial | `tests/fixtures/stripe-journey.mjs`; `tests/gauge-invoices.mjs`; `tests/gauge-cash-forecast.mjs` |
 | `PAYMENT-002` | partial | `tests/fixtures/stripe-journey.mjs`; `tests/gauge-invoices.mjs`; `tests/fixtures/stripe-archive.mjs`; `tests/journeys/stripe-native.mjs` |
-| `PAYMENT-003` | partial | `tests/gauge-bank-matching.mjs`; `tests/gauge-cash-forecast.mjs`; `src/gauge/receipts.ts`; `src/gauge/receivables.ts`; `src/gauge/ui-invoices.ts`; `migrations/core/0092_gauge_bank_matching.sql` |
+| `PAYMENT-003` | partial | `tests/gauge-bank-matching.mjs`; `tests/gauge-cash-forecast.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs` |
 | `REPORT-001` | done | `src/gauge/portfolio.ts`; `src/gauge/portfolio-labor.ts`; `src/gauge/retainer-fees.ts`; `src/gauge/ui-portfolio.ts`; `tests/gauge-portfolio.mjs`; `tests/gauge-report-lineage.mjs`; `tests/gauge-base-portability.mjs` |
 | `REPORT-002` | done | `src/gauge/billability.ts`; `src/gauge/ui-performance.ts`; `tests/gauge-realization.mjs` |
 | `REPORT-003` | partial | `src/gauge/revenue-dashboard.ts`; `src/gauge/ui-revenue-dashboard.ts`; `src/gauge/report-lineage-revenue.ts`; `tests/gauge-revenue-dashboard.mjs`; `tests/gauge-cash-forecast.mjs` |

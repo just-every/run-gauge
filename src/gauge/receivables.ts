@@ -47,6 +47,7 @@ export async function receivablesRead(env: Bindings, a: Actor, asOfInput: string
   const allocatedMinor = sum(allocations.map(x => x.amountMinor))
   const amountMinor = r.value.amountMinor as number, receivedMinor = reversal ? 0 : amountMinor
   return { id: r.id, revision: r.revision, clientId: r.value.clientId as string, client: r.value.clientName as string, currency: r.value.currency as string, date: r.value.date as string, reference: r.value.reference as string, amountMinor, receivedMinor, allocatedMinor, unappliedMinor: receivedMinor - allocatedMinor, allocations,
+   source: r.value.source as string | undefined, method: r.value.method as string | undefined,
    ...(reversal ? { reversal: { id: reversal.id, date: reversal.value.date as string, reference: reversal.value.reference as string, reason: reversal.value.reason as string, reversesPaymentId: reversal.value.reversesPaymentId as string } } : {}),
   }
  })
@@ -66,14 +67,14 @@ export async function receivablesRead(env: Bindings, a: Actor, asOfInput: string
 }
 
 export function receivablesCsv(report: Awaited<ReturnType<typeof receivablesRead>>) {
- const rows: unknown[][] = [['row', 'as of', 'client id', 'client', 'currency', 'invoice number', 'invoice id', 'invoice revision', 'date', 'due date', 'receipt id', 'reference', 'invoiced minor', 'paid minor', 'open minor', 'days overdue', 'aging bucket', 'verification', 'credited minor', 'voided minor', 'correction', 'disputed minor', 'dispute', 'receipt minor', 'unapplied minor', 'allocation', 'returned minor']]
+ const rows: unknown[][] = [['row', 'as of', 'client id', 'client', 'currency', 'invoice number', 'invoice id', 'invoice revision', 'date', 'due date', 'receipt id', 'reference', 'invoiced minor', 'paid minor', 'open minor', 'days overdue', 'aging bucket', 'verification', 'credited minor', 'voided minor', 'correction', 'disputed minor', 'dispute', 'receipt minor', 'unapplied minor', 'allocation', 'returned minor', 'receipt source', 'payment method']]
  for (const i of report.invoices) {
   rows.push(['invoice', report.asOf, i.clientId, i.client, i.currency, i.number, i.id, i.revision, i.issueDate, i.dueDate, '', '', i.invoicedMinor, i.paidMinor, i.openMinor, i.daysOverdue, i.agingBucket, report.verification, i.creditedMinor, i.voidedMinor, '', i.disputedMinor, i.dispute ? i.dispute.reason : ''])
   for (const c of i.corrections) rows.push([c.type === 'void' ? 'void' : 'credit', report.asOf, i.clientId, i.client, i.currency, i.number, i.id, i.revision, c.date, '', c.id, c.number ?? '', '', '', '', '', '', report.verification, c.type === 'void' ? '' : c.amountMinor, c.type === 'void' ? c.amountMinor : '', `${c.type}: ${c.reason}`])
   for (const p of i.payments) rows.push(['receipt', report.asOf, i.clientId, i.client, i.currency, i.number, i.id, i.revision, p.date, '', p.id, p.reference, '', p.amountMinor, '', '', '', report.verification, '', '', '', '', '', '', '',
    p.reversesPaymentId ? `reversal of allocation ${p.reversesPaymentId} (${p.reversalReason})` : p.receiptId ? 'allocation of receipt ' + p.receiptId : ''])
  }
- for (const r of report.receipts) rows.push(['client receipt', report.asOf, r.clientId, r.client, r.currency, '', '', r.revision, r.date, '', r.id, r.reference, '', r.allocatedMinor, '', '', '', report.verification, '', '', '', '', '', r.receivedMinor, r.unappliedMinor, r.allocations.map(x => `${x.invoiceNumber ?? x.invoiceId} ${x.amountMinor}`).join('; '), r.amountMinor - r.receivedMinor])
+ for (const r of report.receipts) rows.push(['client receipt', report.asOf, r.clientId, r.client, r.currency, '', '', r.revision, r.date, '', r.id, r.reference, '', r.allocatedMinor, '', '', '', report.verification, '', '', '', '', '', r.receivedMinor, r.unappliedMinor, r.allocations.map(x => `${x.invoiceNumber ?? x.invoiceId} ${x.amountMinor}`).join('; '), r.amountMinor - r.receivedMinor, r.source ?? '', r.method ?? ''])
  for (const c of report.clients) for (const t of c.totals) {
   rows.push(['client total', report.asOf, c.clientId, '', t.currency, '', '', '', '', '', '', '', t.invoicedMinor, t.paidMinor, t.openMinor, '', '', report.verification, t.creditedMinor, t.voidedMinor, '', t.disputedMinor, '', t.receivedMinor, t.unappliedMinor])
   for (const b of t.aging) rows.push(['aging', report.asOf, c.clientId, '', t.currency, '', '', '', '', '', '', '', '', '', b.amountMinor, '', b.bucket, report.verification])

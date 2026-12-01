@@ -1,4 +1,5 @@
 import { togglMaxBytes } from './toggl-report'
+import type { RetainedOriginal } from '../modules/import-kit/src/d1/index'
 import { vendorOriginal } from './vendor-commitments'
 import { analystAnswer } from './analyst'
 import { clientChangePageResponse } from './ui-client-change'
@@ -103,10 +104,10 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    let input:any
    if(request.headers.get('content-type')?.includes('application/json'))input=await parsed.json()
    else { const form=await parsed.formData();if(path==='/app/action')refused={a,action:String(form.get('action')??'')};input=formInput(form);if(input.action==='import:toggl:preview'){
-    const csv=form.get('togglCsv')
+    const [csv, ...extra]=form.getAll('togglCsv')
     need(a.role==='owner','Only the owner can import Toggl Track history',403)
-    need(csv instanceof File&&csv.size>0&&csv.size<=togglMaxBytes,'Upload one Toggl Track CSV up to 2 MiB')
-    input.package={account:input.account,leadEmail:input.leadEmail,timezone:input.timezone,filename:csv.name,base64:Buffer.from(await csv.arrayBuffer()).toString('base64')}
+    need(!extra.length&&csv instanceof File&&csv.size>0&&csv.size<=togglMaxBytes,'Upload one Toggl Track CSV up to 2 MiB')
+    input.package={account:input.account,leadEmail:input.leadEmail,timezone:input.timezone,sourceAdmin:form.has('sourceAdmin'),from:input.from,to:input.to,controls:{rows:input.expectedRows,worked:input.expectedWorked,billable:input.expectedBillable},filename:csv.name,base64:Buffer.from(await csv.arrayBuffer()).toString('base64')}
    }else if(input.package)input.package=JSON.parse(input.package);else if(input.manifest){const files:Record<string,string>={},archives:any[]=[];let workbook:undefined|{base64:string};for(const file of form.getAll('files'))if(file instanceof File&&file.size){if(file.name==='time.xlsx'){need(!workbook,'Supply only one time.xlsx');need(file.size<=2*1024*1024,'Workbook is limited to 2 MiB');workbook={base64:Buffer.from(await file.arrayBuffer()).toString('base64')}}else if(file.type==='application/pdf')archives.push({name:file.name,mediaType:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')});else{need(file.name.endsWith('.csv')||['forecast.json','forecast-metadata.json','finance.json'].includes(file.name),'Use CSV, time.xlsx, forecast.json, forecast-metadata.json, finance.json or PDF source files');need(!Object.hasOwn(files,file.name),'Duplicate source filename');files[file.name]=await file.text()}}input.package={manifest:JSON.parse(input.manifest),files,archives,...(workbook?{workbook}:{})}} }
    const action=String(input.action??'');need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403);let result:any; if(action==='invite'){need(a.role==='owner','Only the owner invites operators',403);result=await operatorAuth(env).invite(request,{email:input.email,displayName:input.displayName,role:'member'})}else if(action==='providerJob:preview-webhook')result=await previewWebhook(env,a,input);else if(action.startsWith('appkey:'))result=await appKeyCommand(env,a,action,input);else if(action.startsWith('apikey:'))result=await apiKeyCommand(env,a,action,input);else result=publicResult(await command(env,a,action,input))
    if(path.startsWith('/api/'))return Response.json(result,{headers})
@@ -170,6 +171,13 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   if(download?.[1]==='files'){const id=download[2];const file=await env.DB.prepare('SELECT *,hex(bytes) AS bytes_hex FROM g_files WHERE id=?').bind(id).first<any>();need(file,'Attachment not found',404);const expense=await get(env,'expenses',file.expense_id);await access(env,a,expense.value.engagementId);need(finance(a)||a.personId===expense.value.personId,'Attachment access requires finance or ownership',403);await fence(env,a);return new Response(Buffer.from(file.bytes_hex,'hex'),{headers:{...headers,'content-type':'application/octet-stream','content-disposition':`attachment; filename="receipt-${id}"`}})}
   if(download?.[1]==='packets'){need(finance(a),'Finance access required',403);const packet=await get(env,'packets',download[2]);need(packet.value.status==='approved','Approve the exact packet before downloading',409);const tx=new Transaction(env,a);tx.observe('packets',packet);tx.sql('INSERT INTO g_exports(packet_id,actor,exported_at) VALUES(?,?,?) ON CONFLICT(packet_id) DO NOTHING',packet.id,a.session.operator.id,Date.now());tx.audit('packet:export','packets',packet.id,{revision:packet.revision,title:packet.value.title??null});await tx.commit();return new Response(packet.value.artifact,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="gauge-${packet.id}.csv"`}})}
   if(download?.[1]==='archives'){need(finance(a),'Finance access required',403);const archive=await get(env,'archives',download[2]);await fence(env,a);return new Response(Buffer.from(archive.value.base64,'base64'),{headers:{...headers,'content-type':archive.value.mediaType==='application/json'?'application/json':'application/octet-stream','content-disposition':archive.value.mediaType==='application/json'?'attachment; filename=forecast-source.json':'attachment; filename=historical-document.pdf'}})}
+  if(download?.[1]==='imports'&&url.searchParams.get('file')==='csv'){
+   const files:RetainedOriginal[]=await importCommand(env,a,'import:toggl:originals',{id:download[2]})
+   const csv=files.find(file=>file.kind==='artifact'&&/\.csv$/i.test(file.name))
+   need(csv?.original.status==='retained','Original Toggl Track CSV unavailable',404)
+   const filename=encodeURIComponent(csv.name).replaceAll("'",'%27')
+   return new Response(Buffer.from(csv.original.base64,'base64'),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename*=UTF-8''${filename}`}})
+  }
   if(download?.[1]==='imports')return Response.json((await env.DB.prepare("SELECT 1 FROM ik_jobs WHERE id=? AND destination='gauge-kantata'").bind(download[2]).first())?await kantataCommand(env,a,'kantata:originals',{id:download[2]}):await importCommand(env,a,'import:originals',{id:download[2]}),{headers:{...headers,'content-disposition':`attachment; filename="gauge-import-${download[2]}.json"`}})
   if(path==='/api/gauge/rates/explain'){const q=Object.fromEntries(['personId','engagementId','service','date','taskId','phaseKey'].map(k=>[k,url.searchParams.get(k)??''])) as any;const result=await explainRate(env,a,q);await fence(env,a);return Response.json(result,{headers})}
   // SETUP-002: finance searches clients by name, PO or external ID.

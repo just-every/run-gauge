@@ -1,13 +1,13 @@
 import { Buffer } from 'node:buffer'
 import { canonicalJson, sha256, type Json, type SourceBundle, type TargetEffect } from '../modules/import-kit/src/d1/index'
-import { Fault, date, need, text, zone, type Value } from './model'
+import { Fault, date, integer, need, text, zone, type Value } from './model'
 
 export const togglDestination = 'gauge-toggl'
 export const togglMappingVersion = 'toggl-detailed-report-v1'
 export const togglMaxBytes = 2 * 1024 * 1024
 const maxRows = 1000
 const nativeColumns = new Set([
- 'user', 'member', 'email', 'client', 'project', 'task', 'description', 'billable', 'start date', 'start time', 'duration'
+ 'email', 'client', 'project', 'task', 'description', 'billable', 'start date', 'start time', 'duration'
 ])
 
 // Track exports commas, doubled quotes and multiline descriptions. Keep the
@@ -53,13 +53,13 @@ function csvRecords(csv: string) {
  if (cells.length || cell || state === 'closed') endRecord()
  const labels = records.shift()?.cells.map(h => h.trim())
  const header = labels?.map(h => h.toLowerCase())
- need(header && labels && new Set(header).size === header.length, 'Supply a Toggl Track CSV with unique column headers')
+ need(header && labels && header.every(Boolean) && new Set(header).size === header.length, 'Supply a Toggl Track CSV with nonempty, unique column headers')
  const name = header.includes('user') ? 'user' : 'member'
  for (const column of ['Email', 'Client', 'Project', 'Description', 'Billable', 'Start date', 'Start time', 'Duration']) {
   need(header.includes(column.toLowerCase()), `Toggl Track Detailed Report CSV is missing "${column}"`)
  }
  need(records.length, 'The Toggl Track Detailed Report CSV has no time entries')
- return { records, header, name, evidenceColumns: labels.filter(label => !nativeColumns.has(label.toLowerCase())) }
+ return { records, header, name, evidenceColumns: labels.filter((_, index) => header[index] !== name && !nativeColumns.has(header[index])) }
 }
 
 function email(raw: unknown, label: string) {
@@ -77,13 +77,14 @@ function startTime(raw: string) {
  return `${String(period ? hour % 12 + (period.toLowerCase() === 'pm' ? 12 : 0) : hour).padStart(2, '0')}:${minutes}:${seconds}`
 }
 
-function duration(raw: string) {
- const match = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(raw.trim())
- need(match, 'Set Toggl Track duration format to Improved (HH:MM:SS) and export again')
- const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
- need(seconds > 0 && seconds <= 86400, 'Duration must be positive and at most 24 hours')
- return seconds
+function duration(raw: unknown, message: string) {
+ const match = typeof raw === 'string' && /^(\d{1,6}):([0-5]\d):([0-5]\d)$/.exec(raw.trim())
+ need(match, message)
+ return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
 }
+
+const emptyTotals = () => ({ rows: 0, workedSeconds: 0, billableSeconds: 0 })
+export const togglDuration = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':')
 
 export function togglReport(input: Value, currency: string) {
  need(input && typeof input === 'object' && !Array.isArray(input), 'Upload a Toggl Track Detailed Report CSV')
@@ -92,6 +93,14 @@ export function togglReport(input: Value, currency: string) {
  const namespace = `toggl:${account}`
  const leadEmail = email(input.leadEmail, 'Responsible Toggl Track user email')
  const timezone = zone(input.timezone)
+ need(input.sourceAdmin === true, 'Confirm that a Toggl Track workspace administrator exported the unfiltered report with rounding off')
+ const from = date(input.from), to = date(input.to)
+ need(from <= to, 'Report end date must follow or equal its start date')
+ const controls = {
+  rows: integer(input.controls?.rows, 'Expected report rows', 1, maxRows),
+  worked: togglDuration(duration(input.controls?.worked, 'Enter the source worked total in HH:MM:SS')),
+  billable: togglDuration(duration(input.controls?.billable, 'Enter the source billable total in HH:MM:SS'))
+ }
  const filename = text(input.filename, 'Original CSV filename', 200)
  need(/^[^/\\\x00-\x1F\x7F]+\.csv$/i.test(filename), 'Use the original .csv file')
  const base64 = input.base64
@@ -103,7 +112,7 @@ export function togglReport(input: Value, currency: string) {
  catch { throw new Fault('Use a UTF-8 Toggl Track CSV') }
  const { records, header, name: userColumn, evidenceColumns } = csvRecords(csv)
  const reportHash = sha256(bytes)
- const settings = { account, leadEmail, timezone, currency }
+ const settings = { account, leadEmail, timezone, currency, sourceAdmin: true, from, to, controls }
  const settingsBytes = Buffer.from(canonicalJson(settings))
  const bundle: SourceBundle = { diagnostics: [], records: [], artifacts: [
   { name: filename, size: bytes.length, sha256: reportHash, original: { status: 'available', base64 } },
@@ -114,6 +123,10 @@ export function togglReport(input: Value, currency: string) {
   location: { artifact: filename, row: 1 }
  })
  const duplicateLines: number[] = []
+ const findings = new Set<string>()
+ const totals = emptyTotals()
+ const breakdown = new Map<string, ReturnType<typeof emptyTotals> & { client: string | null; month: string }>()
+ const internalBillableLines: number[] = []
  const groups = new Map<string, Map<string, { payload: Json; line: number; value: Json }>>(
   ['clients', 'people', 'engagements', 'tasks', 'time'].map(kind => [kind, new Map()])
  )
@@ -140,10 +153,21 @@ export function togglReport(input: Value, currency: string) {
    const task = row.task?.trim() ? text(row.task, 'Task', 200) : null
    const day = date(row['start date'])
    const clock = startTime(row['start time'])
-   const seconds = duration(row.duration)
+   const seconds = duration(row.duration, 'Set Toggl Track duration format to Improved (HH:MM:SS) and export again')
+   need(seconds > 0 && seconds <= 86400, 'Duration must be positive and at most 24 hours')
    const billableFlag = row.billable.trim().toLowerCase()
    need(['yes', 'y', '1', 'no', 'n', '0'].includes(billableFlag), 'Billable must be Yes or No, Y or N, or 1 or 0')
    const billable = ['yes', 'y', '1'].includes(billableFlag)
+   if (day < from || day > to) findings.add(`CSV line ${line} has work dated ${day}, outside the reviewed report dates`)
+   if (billable && !client) internalBillableLines.push(line)
+   const month = day.slice(0, 7), groupKey = canonicalJson([client, month])
+   const group = breakdown.get(groupKey) ?? { client, month, ...emptyTotals() }
+   for (const total of [totals, group]) {
+    total.rows++
+    total.workedSeconds += seconds
+    if (billable) total.billableSeconds += seconds
+   }
+   breakdown.set(groupKey, group)
    const notes = row.description.replace(/\r\n?/g, '\n')
    need(notes.length <= 4000, 'Description is limited to 4000 characters')
    const tags = (row.tags ?? '').trim()
@@ -177,6 +201,9 @@ export function togglReport(input: Value, currency: string) {
    throw new Fault(`Toggl Track CSV line ${line}: ${error.message}`)
   }
  }
+ if (totals.rows !== controls.rows) findings.add(`Expected ${controls.rows} CSV rows from Toggl Track. This file contains ${totals.rows}.`)
+ if (togglDuration(totals.workedSeconds) !== controls.worked) findings.add(`Expected ${controls.worked} worked time from Toggl Track. This file totals ${togglDuration(totals.workedSeconds)}.`)
+ if (togglDuration(totals.billableSeconds) !== controls.billable) findings.add(`Expected ${controls.billable} billable time from Toggl Track. This file totals ${togglDuration(totals.billableSeconds)}.`)
  const effects = new Map<string, TargetEffect>()
  for (const [kind, group] of groups) {
   // Make the lead available before any engagement batch, along with all other
@@ -189,8 +216,7 @@ export function togglReport(input: Value, currency: string) {
  }
  return {
   settings, filename, base64, namespace, leadId, leadInReport: groups.get('people')!.has(leadKey), totalSeconds,
-  rows: records.length, duplicateLines, evidenceColumns, bundle,
-  mapping: { version: togglMappingVersion, map: (r: { kind: string; sourceId: string }) => ({ effects: [effects.get(targetId(r.kind, r.sourceId))!] }) },
-  effects: [...effects.values()]
+  rows: records.length, duplicateLines, evidenceColumns, internalBillableLines, totals, breakdown: [...breakdown.values()], findings, bundle,
+  mapping: { version: togglMappingVersion, map: (r: { kind: string; sourceId: string }) => ({ effects: [effects.get(targetId(r.kind, r.sourceId))!] }) }
  }
 }

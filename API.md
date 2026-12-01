@@ -1198,13 +1198,21 @@ provider access. `data.floatAdoptions` is visible only to the native owner.
 ### Toggl Track Detailed Report
 
 Through `POST /api/gauge/command`, the native owner sends
-`import:toggl:preview` with `package: {account, leadEmail, timezone, filename, base64}`.
+`import:toggl:preview` with
+`package: {account, leadEmail, timezone, sourceAdmin, from, to, controls, filename, base64}`.
 Use the source workspace ID as `account`, the original CSV filename, and the exact
-CSV bytes encoded as base64. `import:toggl:create` takes the same package, the
-preview `fingerprint`, and a unique request `key`. Use `import:toggl:read`,
-`import:toggl:resume`, `import:toggl:rollback`, or `import:toggl:undo` with the
-returned job `id`. `GET /api/gauge/imports/{id}` returns the original CSV and
-review settings for the owner's job. See [MOVE-IN.md](MOVE-IN.md#toggl-track-move-in)
+CSV bytes encoded as base64. `sourceAdmin: true` attests that a workspace administrator
+exported the full date window unfiltered with rounding off. `from` and `to` are
+inclusive ISO dates. `controls: {rows, worked, billable}` contains the source report
+entry count and two independent duration totals in `HH:MM:SS`. The response includes
+physical and unique counts, client/month totals, existing mappings and blocking
+findings. `import:toggl:create` takes the reviewed package, the preview `fingerprint`
+and a unique request `key`. Use `import:toggl:read` with the returned job `id`.
+For `import:toggl:resume`, `import:toggl:rollback` and `import:toggl:undo`, send the
+job `id`, its `state`, its `fence` as `revision`, and the key
+`{id}:{verb}:{state}:{revision}` with the verb `resume`, `rollback` or `undo`.
+Retrying a committed step returns its recorded progress. `GET /api/gauge/imports/{id}` returns the original CSV and
+review settings as JSON. Add `?file=csv` for the exact CSV bytes. See [MOVE-IN.md](MOVE-IN.md#toggl-track-move-in)
 for export settings, identity rules and limits.
 
 ## Complete historical source controls and original custom fields

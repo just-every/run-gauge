@@ -245,8 +245,8 @@ Preview names invalid options, unknown money, inexact values and unmapped types,
 </pre>
 <section id="toggl-track">
 <h2>Toggl Track move-in</h2>
-<p>In Toggl Track, set your profile to <strong>Improved</strong> duration and YYYY-MM-DD dates. In <strong>Reports → Detailed</strong>, select your workspace and date range, then download the Detailed Report CSV with the standard columns. <a href="https://support.toggl.com/en-us/article/detailed-report-k9bzy2/">Toggl Track export guide</a></p>
+<p>In Toggl Track, set your profile to <strong>Improved</strong> duration and YYYY-MM-DD dates. As a workspace administrator, open <strong>Reports → Detailed</strong>, select the workspace and date range, clear filters, turn off rounding, and download the Detailed Report CSV. Record the source entry count and worked duration, then filter to billable entries to get the billable duration for the same dates. <a href="https://support.toggl.com/en-us/article/detailed-report-k9bzy2/">Toggl Track export guide</a></p>
 <p>In Gauge, sign in as the owner and go to <a href="/app/imports#toggl-import">Imports → Toggl Track move-in</a>. Upload the CSV, enter the workspace ID from the report URL and its IANA timezone, and enter the Toggl user's email for the engagement lead. Include that user in the first report. Reuse the same workspace ID, lead and timezone across later files. Upload up to 1,000 rows and 2 MiB per report.</p>
-<p>Review the row count, worked seconds and duplicate lines, then apply and continue until the job completes. Clients, people, engagements, tasks and time drafts appear in Gauge. The entries stay out of billing and retainers because the CSV omits invoice status.</p>
+<p>Enter the report dates and source totals, then review reconciliation, reused records, evidence-only columns and duplicate lines. Apply and continue until the job completes. Clients, people, engagements, tasks and time drafts appear in Gauge. The entries stay out of billing and retainers because the CSV omits invoice status. You can download the unchanged CSV from the import job.</p>
 </section>
 </main>

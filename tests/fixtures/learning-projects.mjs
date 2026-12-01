@@ -5,8 +5,8 @@ export async function seedLearningProjects(h) {
  const person=await h.cmd('save:people',{name:'Learning designer',timezone,role:'Designer'})
  await h.cmd('save:calendars',{personId:person.id,from:'2026-10-01',to:'2026-10-31',dailySeconds:28800,weekdays:'0,1,2,3,4,5,6',timezone})
  await h.cmd('save:rates',{personId:person.id,service:'*',effective:'2026-01-01',costMinor:5000,billMinor:20000})
- const usual=await h.cmd('save:clients',{name:'Learning usual client'})
- const atypical=await h.cmd('save:clients',{name:'Learning atypical client'})
+ const usual=await h.cmd('save:clients',{name:'Learning usual client',billingCurrency:currency})
+ const atypical=await h.cmd('save:clients',{name:'Learning atypical client',billingCurrency:currency})
  const estimatedHours=[1.5,2,3,4,4.5,3,1],actualHours=[2,3,4,5,6,4,6],projects=[]
  for(let i=0;i<estimatedHours.length;i++){
   const date=`2026-10-${String(5+i).padStart(2,'0')}`,client=i===6?atypical:usual

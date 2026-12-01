@@ -4598,7 +4598,7 @@
       "executable": false
     },
     "tests/fixtures/learning-projects.mjs": {
-      "sha256": "f224152a0c3be65dad8f1198c5c7a5adee8fbac5e4c83a1d66c0d1412363df09",
+      "sha256": "8c4bcffc6e58c71bba004d67c7d8cdf96af8c2aabdd02278985292017bb54564",
       "executable": false
     },
     "tests/fixtures/productive.mjs": {

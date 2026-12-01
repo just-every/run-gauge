@@ -22,7 +22,10 @@ try{
  })
  await flow('ACCESS-001 native personas, scoped data and direct transport denials',async()=>{
   staff=await h.invite('staff');leadUser=await h.invite('lead');financeUser=await h.invite('finance');const outsider=await h.invite('unrelated')
-  const ungranted=await request('/app/client-projects',staff.cookie)
+  const landing=await request('/app',staff.cookie)
+  assert.equal(landing.status,303)
+  assert.equal(landing.headers.get('location'),'/app/client-projects')
+  const ungranted=await request(landing.headers.get('location'),staff.cookie)
   assert.equal(ungranted.status,200)
   assert.match(await ungranted.text(),/ask the workspace owner to link your sign-in/)
   assert.equal((await request('/api/gauge/state',staff.cookie)).status,403)

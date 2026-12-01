@@ -36,7 +36,7 @@ Reload as staff. Under **Time**, create and submit your own entry on the
 assigned engagement. Confirm that an unrelated engagement is absent and check
 a direct **Rates** or **Billing** URL while still signed in as staff.
 Revoke the grant from the owner profile and confirm the next staff request to
-the workspace is refused. For the live team, use the native email sign-in with
+**Time** is refused. For the live team, use the native email sign-in with
 the intended operator instead of a development persona.
 
 ### Repeat the staff check after a restore

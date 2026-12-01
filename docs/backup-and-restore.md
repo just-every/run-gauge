@@ -54,8 +54,9 @@ rer export --output exports/restored.rer
 rer run --script scripts/installer/verify-backup.mjs /absolute/path/gauge.rer exports/restored.rer
 ```
 
-The comparison checks portable content and schema and accepts the provider
-sign-in reset that RER applies during import. The two archive files can have
+The comparison checks portable content, explicit SQLite row identities and
+schema. It accepts the expected provider sign-in reset on an immediate
+re-export. The two archive files can have
 different bytes because export metadata such as the creation time changes. An
 intentional schema change can also change the content hash. For an upgrade, do
 the comparison before the upgrade, then verify representative records, revision

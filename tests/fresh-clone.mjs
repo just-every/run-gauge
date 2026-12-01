@@ -33,6 +33,22 @@ try{
  const anonymous=await browser.newContext({viewport:{width:viewportWidth,height:1000}});assert.equal((await anonymous.request.get(origin+'/api/gauge/state')).status(),401)
  if(evidence){await mkdir(evidence,{recursive:true});const visitor=await anonymous.newPage();for(const [name,path] of [['lobby','/'],['signin','/signin']]){stage=`public ${name} ${viewportWidth}`;await visitor.goto(origin+path);await visitor.screenshot({path:join(evidence,`${name}-${viewportWidth}.png`),fullPage:true})}}
  await anonymous.close()
+ stage='ungranted development staff'
+ const staffContext=await browser.newContext({viewport:{width:viewportWidth,height:1000}}),staffPage=await staffContext.newPage()
+ await staffPage.goto(entry);await staffPage.waitForURL('**/app')
+ await staffPage.goto(origin+'/auth/dev/enter?as=signed-out')
+ await staffPage.goto(origin+'/signin?returnTo=%2Fapp')
+ await staffPage.getByRole('link',{name:/Dev staff/}).click()
+ assert.equal(await staffPage.getByRole('heading',{name:'Workspace access required'}).count(),1)
+ assert.equal((await staffContext.request.get(origin+'/api/gauge/state')).status(),403)
+ const staffId=(await(await staffContext.request.get(origin+'/auth/session')).json()).operator.id
+ await cmd('grant',{operatorId:staffId,personId:person.id,role:'staff',enabled:true})
+ assert.equal((await staffPage.reload()).status(),200)
+ assert.equal((await staffContext.request.get(origin+'/api/gauge/state')).status(),200)
+ assert.equal((await staffContext.request.get(origin+'/app/billing')).status(),404)
+ await cmd('grant',{operatorId:staffId,personId:person.id,role:'staff',enabled:false})
+ assert.equal((await staffContext.request.get(origin+'/api/gauge/state')).status(),403)
+ await staffContext.close()
  // Agent preparation: the dev agent persona prepares, the owner decides on the Review page.
  stage='agent persona and grant';await page.goto(origin+'/auth/dev/enter?as=agent');const agentId=(await(await context.request.get(origin+'/auth/session')).json()).operator.id;await page.goto(origin+'/auth/dev/enter?as=owner');await cmd('grant',{operatorId:agentId,role:'agent',enabled:true,purpose:'staffing',engagementIds:[eng.id]});await page.goto(origin+'/auth/dev/enter?as=agent')
  const evidenceItems=[{source:'calendar:journey-planning',summary:'Synthetic consented calendar entry'}],staffing=await cmd('proposal:prepare',{kind:'staffing',engagementId:eng.id,assumptions:'Synthetic browser acceptance proposal',evidence:evidenceItems,plan:{alternatives:[{personId:person.id,from:'2026-11-09',to:'2026-11-13',dailySeconds:7200,rationale:'Continues the design work'}]}})
@@ -47,7 +63,10 @@ try{
  await browser.close();browser=undefined;await stop()
  run(source,['build']);await cli.start(source,'preview',sourcePort);await stop()
  const archive=join(source,'exports/dataset.rer');run(source,['export','--output','exports/dataset.rer'])
+ const verifyScript=['run','--script','scripts/installer/verify-backup.mjs']
+ assert.match(run(source,[...verifyScript,archive]),/Archive 1 passed integrity checks/)
  execFileSync('git',['clone','--quiet','--no-hardlinks',resolve('.'),restore],{stdio:'pipe'});run(restore,['check']);run(restore,['describe']);run(restore,['install']);await mkdir(join(restore,'exports'),{recursive:true});await copyFile(archive,join(restore,'exports/dataset.rer'));run(restore,['import','--input','exports/dataset.rer','--yes']);run(restore,['export','--output','exports/restored.rer'])
+ assert.match(run(restore,[...verifyScript,archive,'exports/restored.rer']),/The archives (match|have identical schema)/)
  const restorePort=await freePort();run(restore,['setup','--owner-email','journey@example.test','--host','127.0.0.1','--port',String(restorePort)])
  const restoredEntry=await cli.start(restore,'dev',restorePort)
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']});const restoredContext=await browser.newContext({viewport:{width:viewportWidth,height:1000}}),restoredPage=await restoredContext.newPage();stage='restored native entry';await restoredPage.goto(restoredEntry);await restoredPage.waitForURL(url=>!url.pathname.startsWith('/__dev/'));await restoredPage.goto(new URL('/app/billing',restoredPage.url()).href);stage=`restored billing at ${new URL(restoredPage.url()).pathname}`;assert(await restoredPage.getByRole('link',{name:'Download approved CSV'}).count()>0);await restoredPage.goto(new URL('/app/review',restoredPage.url()).href);stage=`restored proposal at ${new URL(restoredPage.url()).pathname}`;assert.equal(await restoredPage.locator(`article[id="${change.id}"]`).count(),1)

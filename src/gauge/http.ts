@@ -88,7 +88,10 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   const session=await operatorAuth(env).getSession(request);if(!session&&path.startsWith('/app'))return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo=%2Fapp'}});need(session,'Sign in required',401)
   const a=await actor(env,session)
   if(a.role==='none'&&path==='/app'&&request.method==='GET'){
-   if(session.kind!=='native')return new Response('This development persona needs a Gauge role. As the owner, open Access and link the persona to a person and role.',{status:403,headers})
+   if(session.kind==='dev')return clientDeliveryPage(
+    '<p>Ask the workspace owner to open Access and link your sign-in to a person and Gauge role. Then reload this page.</p>',
+    403,'Workspace access required',
+   )
    return new Response(null,{status:303,headers:{...headers,location:'/app/client-projects'}})
   }
   await fence(env,a)

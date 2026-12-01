@@ -21,7 +21,7 @@ and a private copy of any configuration you need to reconstruct the installation
    git show v0.1.2:RELEASE.json
    git diff --name-status v0.1.1 v0.1.2 -- migrations/core
    git switch -c upgrade/gauge-v0.1.2
-   git merge --no-commit v0.1.2
+   git merge --no-ff --no-commit v0.1.2
    ```
 
 3. Use `git status` to see conflicts. Example files under your own directory
@@ -40,16 +40,16 @@ and a private copy of any configuration you need to reconstruct the installation
    rer install
    rer run source:lock
    rer run source:check
-   git add sources.lock.json
    rer verify
    ```
 
 5. Start development in the **same rehearsal checkout** to run pending local
    migrations against the restored data. Check the existing records and history,
    customer presentation, a staff sign-in and forbidden actions, a report
-   download and an attachment. Record the release and commit that passed before
-   updating the working installation. Repeat the backup with writes paused
-   immediately before updating the working installation.
+   download and an attachment. Stop the app, stage the resolved files and the
+   regenerated lock, and commit the tested merge. Record that commit and the
+   seed release. Repeat the backup with writes paused immediately before
+   updating the working installation.
 
 If the rehearsal fails, keep the source checkout and archive and investigate
 there. To roll back after a migration, use the pre-upgrade source with its

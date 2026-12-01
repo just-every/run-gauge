@@ -7,8 +7,9 @@ platform. This example uses synthetic people, sites and receipts.
 ## Set up the workspace
 
 In a committed business checkout, copy `examples/atlas-robotics/branding.json`
-to `src/branding.json` before starting the app. This applies the name and
-green accent to the lobby and sign-in. Keep the example as the reference copy
+to `src/branding.json` before starting the app. This sets the name in the
+lobby, sign-in, workspace and client project pages, along with the lobby
+and sign-in accent. Keep the example as the reference copy
 and commit the applied branding with a regenerated source lock in the
 business checkout. On first-run setup, choose **EUR** and **Europe/Berlin**
 and leave the optional US issuer details empty. Select **EUR** again as the
@@ -37,11 +38,12 @@ issuer form currently supports US addresses.
    engagement as a negative control.
 3. Open **Staffing → Search the staffing calendar**. Select **Lift L200** in
    **Robot platform certification equals** and search. The roster shows Rosa
-   and filters out Niko. To export the cohorts, use **Review → Custom reports**.
-   Save a **utilization** report grouped by **Robot platform certification**,
-   open the saved report and download **CSV**. It carries the cohort labels
-   and calculated hours. Use an installation archive to keep the underlying
-   people records and their revisions.
+   and filters out Niko. To export the cohorts, use **Review → Custom-field
+   reports → Save custom report**. Choose **utilization** with **Robot platform
+   certification** as the grouping field. Open the saved report and select
+   **Download CSV**. It carries the cohort labels and calculated time in
+   seconds. Use an installation archive to keep the underlying people records
+   and their revisions.
 
 ## Require a useful service note
 

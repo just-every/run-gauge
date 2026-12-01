@@ -514,7 +514,7 @@
       "executable": false
     },
     "docs/access.md": {
-      "sha256": "81f8d1e6c5a3737e5e7342e2e8c4d328b6763fe4d18e334cf222fff962270929",
+      "sha256": "450ee7f5cd812be79a31b3b2a868ed9468731c246be44a6de382047ca92e5bab",
       "executable": false
     },
     "docs/agents.md": {
@@ -522,7 +522,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "1bb0797a17e117825ba8c448d8d4dd5c99b9630cf4c057ef6caa50d215db842a",
+      "sha256": "f8d3c897549d64a5dc0edfd19cad6966f2ea0656b6a6f4b0e17e39efcff1e85c",
       "executable": false
     },
     "docs/billing.md": {
@@ -566,11 +566,11 @@
       "executable": false
     },
     "docs/time.md": {
-      "sha256": "3cea7c6ec6b0ee3d118471dda4f73d616d92788ef684a28f1b72e3dec96abf0a",
+      "sha256": "d16066ecea4ab86e435f0d3e1526c5d3ccbcf1ede48c4a0464b16d6bf157d7f3",
       "executable": false
     },
     "docs/upgrading-an-adapted-copy.md": {
-      "sha256": "910e25bafa0a4166f932dfa0adeaa11200f5447bd0aa8f8949ae55d5ed4743d0",
+      "sha256": "534be178af7ce0af81710183fc4d42559cb7feb53f5fcdc1b5d6f919b9ae01e7",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -586,7 +586,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "716bc27aa47090bf2552b096f1c2d997e20e484e831fe1513e89b8b98c246d41",
+      "sha256": "cc52fb1c4ba777a2ed5d2eda3407ae6c1d8cd56592b00913b64ab66c3c596c48",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1234,7 +1234,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "79782d366d470540d28c9fbd40716eb2f7747172cc17f62f6206b70a8a51a416",
+      "sha256": "37b1de11fe296a01387c0bcc673386fcd52e9d9d089700a5fec26e2b84ef540e",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1438,7 +1438,7 @@
       "executable": false
     },
     "scripts/installer/verify-backup.mjs": {
-      "sha256": "20fe697083be30e8410b722efa54d575ddf55840291febbe92ba3f090ee4d1a8",
+      "sha256": "73fac8b2fc0d40f53024e1fd567f32d75bcb3439fb0ca921dec1c29fdacd33d7",
       "executable": false
     },
     "scripts/integrations/webhook-receiver.mjs": {
@@ -1874,7 +1874,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "bf99e025274ce8b82add810eaf7a37b409fc03503d782d380dde70d1976904b7",
+      "sha256": "42d39a399bba6062262976d7f713ac6764becd896f84c59a90623080f9f86a1a",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2450,7 +2450,7 @@
       "executable": false
     },
     "src/gauge/ui-client-delivery.ts": {
-      "sha256": "094756bec20781ce9c952112386c140601a1e78a84b8be68889b2a85abf661a7",
+      "sha256": "fb423c579e799e2648c1a0786ffa6df69ed173d74f7d2c0840e63c43bd015013",
       "executable": false
     },
     "src/gauge/ui-clients.ts": {
@@ -2698,7 +2698,7 @@
       "executable": false
     },
     "src/gauge/ui-shell.ts": {
-      "sha256": "47c479f0b9d2649fdcab8e0fa4b994cb3d6c7c0ae08b98f67a3a32c0c29feca7",
+      "sha256": "de36b5375eb150e9c2837fed73ac1df4accbb7efadd525ce119b0b24069483af",
       "executable": false
     },
     "src/gauge/ui-specialist-handoff.ts": {
@@ -2738,7 +2738,7 @@
       "executable": false
     },
     "src/gauge/ui.ts": {
-      "sha256": "ab9a1d32eb362d6a9e982fd0ff2a105d9cfc6d0429a96f5c1e6eda75f0096c28",
+      "sha256": "3bd843dcf27c0bcbe72ab37e9eaf8cf4c40942d016df06f6abb333388ccb72e5",
       "executable": false
     },
     "src/gauge/utilization.ts": {
@@ -4674,7 +4674,7 @@
       "executable": false
     },
     "tests/fresh-clone.mjs": {
-      "sha256": "a846bfad71794891e3fe30c3fdaf20686bb50cdcf1888bd431d5d2973e9aad13",
+      "sha256": "9317c4775a3c29f0f13cd7f71a6d5770ebf4237ca3e721a88c53a3a48403810c",
       "executable": false
     },
     "tests/gauge-agency.mjs": {
@@ -4814,7 +4814,7 @@
       "executable": false
     },
     "tests/gauge-portability.mjs": {
-      "sha256": "4a2c46871054f62ca1bbf15cb4d86ef4636bc7bc8f82ae1b69125a5ae0c85269",
+      "sha256": "6b586c2efc3a1886222fd07885b293894753fe0703b0484a3c7a1dc2da5dcf70",
       "executable": false
     },
     "tests/gauge-portfolio.mjs": {
@@ -4954,7 +4954,7 @@
       "executable": false
     },
     "tests/gauge.mjs": {
-      "sha256": "2931f8651746264c0242b3cd18be2a59f4f2a96350218d2467c6d34ed0628baa",
+      "sha256": "c14454ba5ef4a665cdae2ea86ca902e249520c1cacf5051e788369431aff5234",
       "executable": false
     },
     "tests/journeys/agent-custody-browser.mjs": {

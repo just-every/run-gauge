@@ -1,14 +1,55 @@
 import assert from 'node:assert/strict'
 import {getPlatformProxy} from 'wrangler'
-import {mkdtemp,rm} from 'node:fs/promises'
-import {execFileSync} from 'node:child_process'
+import {mkdtemp,rm,writeFile} from 'node:fs/promises'
+import {execFileSync,spawnSync} from 'node:child_process'
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createPortability,readArchive} from '@runeditrun/rer/modules/portability'
+import {ArchiveVerifier,makePart} from '@runeditrun/rer/modules/portability/format'
 import {portabilityPolicy as policy} from '../scripts/installer/portability-policy.mjs'
+
+async function checkBackupCommand(directory,original,restored) {
+ const save=async(name,records)=>{
+  const path=join(directory,name)
+  await writeFile(path,records.map(record=>JSON.stringify(record)+'\n').join(''),{mode:0o600})
+  return path
+ }
+ const before=await save('original.rer',original)
+ const after=await save('restored.rer',restored)
+ const verify=(...paths)=>spawnSync(process.execPath,['scripts/installer/verify-backup.mjs',...paths],{encoding:'utf8'})
+ const matches=verify(before,after)
+ assert.equal(matches.status,0,matches.stderr)
+ assert.match(matches.stdout,/match after the expected provider sign-in reset/)
+ const truncated=verify(await save('truncated.rer',restored.slice(0,-1)))
+ assert.equal(truncated.status,1)
+ assert.match(truncated.stderr,/closing_missing/)
+
+ const [manifest,...body]=restored,closing=body.pop(),archive=new ArchiveVerifier(manifest)
+ const parts=[]
+ let changed=false
+ for(const part of body){
+  const items=part.items.map(item=>{
+   if(item.kind!=='row'||item.table!=='g_assert')return item
+   changed=true
+   return {...item,rowid:item.rowid+1}
+  })
+  const rewritten=await makePart(part.index,items)
+  archive.add(rewritten)
+  parts.push(rewritten)
+ }
+ assert(changed,'the archive carries an explicit SQLite rowid')
+ const different=await save('different.rer',[manifest,...parts,{...closing,archiveHash:archive.digest()}])
+ assert.equal(verify(different).status,0,'the rewritten archive still has valid integrity hashes')
+ const mismatch=verify(before,different)
+ assert.equal(mismatch.status,1)
+ assert.match(mismatch.stderr,/Portable row identities differ/)
+}
+
 export async function portability(source,{verifyRestored}={}){
  const proxy=await getPlatformProxy({configPath:resolve('wrangler.jsonc'),persist:{path:join(source,'v3')},remoteBindings:false});let archive,expected
  try{
+  // This table has no declared primary key, so the archive must carry its SQLite rowid.
+  await proxy.env.DB.prepare('INSERT INTO g_assert(rowid,ok) VALUES(17,1)').run()
   const service=await createPortability({db:proxy.env.DB,policy}),id=await service.exports.create();while((await service.exports.advance(id,{maxParts:16})).phase==='building'){}
   archive=await new Response(await service.exports.download(id)).text();expected=[];for await(const r of readArchive(new Response(archive).body))expected.push(r)
   for(const credential of ['synthetic-gauge-3001','synthetic-gauge-3002','synthetic-gauge-3003','synthetic-gauge-3007','synthetic-gauge-3008','https://hooks.zapier.com/hooks/catch/synthetic-gauge-3005/synthetic-gauge-3006/']){assert(!archive.includes(credential),'Provider credential never appears in the portable archive');assert(!JSON.stringify(expected).includes(credential))}
@@ -18,7 +59,7 @@ export async function portability(source,{verifyRestored}={}){
   assert((await proxy.env.DB.prepare('SELECT COUNT(*) n FROM g_app_keys').first()).n>0);assert(!expected[0].tables.some(t=>t.name==='g_app_keys'),'app credentials never leave')
   await service.exports.abort(id)
   const occupied=await service.imports.create(expected[0]);for(const part of expected.filter(r=>r.kind==='part'))await service.imports.uploadPart(occupied,part.index,part);await assert.rejects(()=>service.imports.finalize(occupied,{contentHash:expected.at(-1).contentHash,archiveHash:expected.at(-1).archiveHash}),/destination|empty|occupied/);await service.imports.abort(occupied)
- }finally{await proxy.dispose()}
+ }finally{await proxy.env.DB.prepare('DELETE FROM g_assert WHERE rowid=17').run();await proxy.dispose()}
  const destination=await mkdtemp(join(tmpdir(),'gauge-restored-'));let restored
  try{
   execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--persist-to',destination,'--config','wrangler.jsonc'],{stdio:'pipe',maxBuffer:8*1024*1024,env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}})
@@ -38,6 +79,8 @@ export async function portability(source,{verifyRestored}={}){
   // Restore turns provider sign-in off and advances the auth generation, so no pre-restore session survives; every other value round-trips.
   const restoredAuth=item=>item.table==='oa_auth_settings'?{...item,row:{...item.row,idp_sign_in:0,first_setup:0,generation:item.row.generation+1}}:item
   assert.deepEqual(values(after),values(expected).map(restoredAuth));await service.exports.abort(exportId)
+  await checkBackupCommand(destination,expected,after)
+  await restored.env.DB.prepare('DELETE FROM g_assert WHERE rowid=17').run()
   await restored.dispose();restored=undefined
   if(verifyRestored)await verifyRestored(destination)
  }finally{await restored?.dispose();await rm(destination,{recursive:true,force:true})}

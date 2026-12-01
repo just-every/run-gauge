@@ -14,6 +14,15 @@ On **Time**, **Manual time** records an interval: the engagement, the person, th
 
 Approval fixes the rate and rounding that applied on the day the work was done, so adding a new rate later never rewrites approved work.
 
+## Set the submission deadline and note policy
+
+The owner or finance uses **Time → Set timesheet policy** to set the
+weekly due weekday and time and the minimum number of note characters.
+The deadline for a Monday–Sunday work week falls in the following week
+and uses the workspace's time zone, including daylight-saving changes.
+Gauge trims spaces at the start and end of a note before checking its length
+at submission and approval.
+
 ## Correct approved time
 
 Approved time changes only through an audited correction. The lead chooses **Reopen with audited correction** and gives a reason; the entry returns to its person, who corrects it and submits it for approval again. **Review revision history** shows every earlier revision, who changed it and when. Time that is already in a billing packet cannot be reopened; correct it with an adjustment packet instead (see [Billing packets](/docs/billing)).

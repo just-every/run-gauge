@@ -28,3 +28,9 @@ The repository's `MOVE-IN.md` gives every manifest field, and `tests/fixtures/ha
 **Download retained originals and manifest** gives back the exact files you uploaded.
 
 Forecast source periods stay labeled on Imports, including unresolved aggregates and placeholders. Reviewed day distributions are planning allocations, not original daily facts. Team totals overlap project totals and are never added to them. See the [complete manifest and API capture mapping](https://github.com/just-every/run-gauge/blob/main/MOVE-IN.md).
+
+## Clockify move-in
+
+In Clockify, go to **Reports → Detailed**, select your date range and people, turn rounding off, and export the CSV with **Full duration**. In Gauge, sign in as the owner and open **Imports → Clockify move-in**. Upload the original CSV, enter its workspace ID, choose the report viewer’s timezone and date format, and enter the Clockify email of a person in the report who will lead the imported engagements. Review the counts and hours before applying. Use **Continue Clockify import** until the job is complete. [Clockify’s export instructions](https://clockify.me/help/reports/exporting-reports)
+
+Gauge creates clients, people, engagements, tasks and historical time drafts. Source invoice status is unknown, so Gauge holds the drafts from billing even after approval. The original CSV remains downloadable. Keep the same workspace ID and report timezone for repeat imports. [Format and replay details](https://github.com/just-every/run-gauge/blob/main/MOVE-IN.md#clockify-move-in)

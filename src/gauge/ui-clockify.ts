@@ -11,7 +11,7 @@ export async function clockifySection(env: Bindings, a: Actor, options: Value) {
  if (a.role !== 'owner' || a.session.kind !== 'native') return ''
  const preview = options.moveInPreview?.provider === 'clockify' ? options.moveInPreview : undefined
  const settings = preview?.package
- let html = `<section id="clockify-import"><h2>Clockify move-in</h2><p class="g-note">In Clockify, open Reports → Detailed and export CSV with Full duration and rounding off. Enter the report viewer’s timezone and date format. Choose one person in the report to lead the imported engagements.</p>`
+ let html = `<section id="clockify-import"><h2>Clockify move-in</h2><p class="g-note">In Clockify, open Reports → Detailed and export CSV with Full duration and rounding off. Enter the report viewer’s timezone and date format. Choose one person in the report to lead the imported engagements.</p><p><a href="/move-in.html#clockify-move-in">Read the Clockify move-in guide</a></p>`
  html += form(action('preview'), 'Upload Clockify Detailed Report',
   input('clockifyCsv', 'Clockify Detailed Report CSV', '', 'file').replace('type="file"', 'type="file" accept=".csv,text/csv"') +
   input('workspace', 'Clockify workspace ID', settings?.workspace) +

@@ -1094,7 +1094,7 @@
       "executable": false
     },
     "public/move-in.html": {
-      "sha256": "173728841e218baf9c6022fd09c6fff301789688b7da52736d94b7c12dee4394",
+      "sha256": "788b65adf4cfcdd8b755d073c6b7bc8119e85952c0e854761c48fcbc4da96047",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -1693,6 +1693,14 @@
       "sha256": "16390a620241f789381d14565b064d0411b40bd7947332c81dd16cc244c73572",
       "executable": false
     },
+    "src/gauge/clockify-import.ts": {
+      "sha256": "4f9133323d8ddc58a15f5aa331bd9c26e5f71281a09c59a9e8d1ca6e5e83c228",
+      "executable": false
+    },
+    "src/gauge/clockify.ts": {
+      "sha256": "3fe0bebcd469c90a3e07f4dd07bcd22aebad235bd445632b849cb1d850a22b14",
+      "executable": false
+    },
     "src/gauge/commands.ts": {
       "sha256": "d7a755c33bebdc17a448ba1c9078462b1a0c94157588ef07a18413479ac958c1",
       "executable": false
@@ -2030,7 +2038,7 @@
       "executable": false
     },
     "src/gauge/proposals.ts": {
-      "sha256": "7bb90d38a2c2f7a07250d08c79731c01b8aa22bb733bdb2f4ab761dd701cae48",
+      "sha256": "da58a6ed13d081fe6ad8b587d23d1e2674b7f976cc5077dff2a2b0fc67e3506e",
       "executable": false
     },
     "src/gauge/provider-custody.ts": {
@@ -2439,6 +2447,10 @@
     },
     "src/gauge/ui-clients.ts": {
       "sha256": "0232341558d7a70eca9593d97a7fb33f003c0b8d9bfed58c5cec45b85cf88408",
+      "executable": false
+    },
+    "src/gauge/ui-clockify.ts": {
+      "sha256": "0dbecd2b210541b199bd147d6420c66d8ae27dc7b19053463a4c1a762aef59ec",
       "executable": false
     },
     "src/gauge/ui-commercial-proposal-document.ts": {
@@ -4541,6 +4553,10 @@
       "sha256": "a0a2c8d9e1ce81a446273b43b21210a528c5505424caef7599346a6babfb4dab",
       "executable": false
     },
+    "tests/fixtures/clockify-detailed.csv": {
+      "sha256": "5bfad61c1c0a4c46f528ae9d93eb35f3a0ab4844e46a9bb827287030b3558853",
+      "executable": false
+    },
     "tests/fixtures/float-deletion-journey.mjs": {
       "sha256": "ad62eb38904b99143e705343464b6d01cc3f0f286db61da8fca9ba4c364d2b8e",
       "executable": false
@@ -4707,6 +4723,10 @@
     },
     "tests/gauge-clients.mjs": {
       "sha256": "4d9cec16202cfb0e6112005958166e7fc0dcb4d7b0cc032b9799a88fc940bd45",
+      "executable": false
+    },
+    "tests/gauge-clockify.mjs": {
+      "sha256": "89bd81c188582be97202e59d5c98c7c7451a15231491aa8a74d2181f95db8505",
       "executable": false
     },
     "tests/gauge-commercial-proposals.mjs": {

@@ -114,12 +114,23 @@ try {
   assert(both.tasks.some(task => task.id === row.value.taskId && fromOther(task)))
  }
  const otherOperator = await h.invite('other-agency-person')
- await cmd('grant', { operatorId: otherOperator.id, personId: both.people.find(fromOther).id, role: 'staff', enabled: true })
- assert.equal((await state(otherOperator.cookie)).data.time.length, 0)
+ const otherPerson = both.people.find(row => fromOther(row) && row.value.name === 'Zoë Nowak')
+ const otherProject = both.engagements.find(row => fromOther(row) && row.value.name === project.value.name)
+ await cmd('save:engagements', { ...otherProject.value, id: otherProject.id, revision: otherProject.revision, members: [otherPerson.id] })
+ await cmd('grant', { operatorId: otherOperator.id, personId: otherPerson.id, role: 'staff', enabled: true })
+ const otherTime = (await state(otherOperator.cookie)).data.time
+ assert(otherTime.length > 0 && otherTime.every(fromOther), 'staff see work in their assigned records only')
  await cmd('import:clockify:read', { id }, otherOperator.cookie, 403)
  assert.equal((await download(id, otherOperator.cookie)).status, 403)
  assert.equal((await download(id, '')).status, 401)
  assert.notEqual(other.id, id)
+
+ const rollbackSource = { ...source, workspace: 'rollback-agency' }
+ let partial = await apply(rollbackSource, (await preview(rollbackSource)).fingerprint)
+ assert.equal(partial.state, 'applying')
+ for (let i = 0; i < 10 && ['applying', 'rolling_back'].includes(partial.state); i++) partial = await cmd('import:clockify:rollback', { id: partial.id })
+ assert.equal(partial.state, 'rolled_back', partial.error)
+ assert.deepEqual((await state()).data.time, both.time)
 
  await cmd('budget:approve', await cmd('save:budgets', { engagementId: project.id, mode: 'hourly', amountMinor: 200000, effortSeconds: 72000, roundingSeconds: 60, reason: 'Reviewed native terms' }))
  await cmd('save:rates', { personId: person.id, service: 'Design', effective: '2026-01-01', costMinor: 5000, billMinor: 12500 })
@@ -127,7 +138,7 @@ try {
  assert.equal((await state()).data.time.find(row => row.id === design.id).value.status, 'approved')
  const refuse = await cmd('packet:create', { engagementId: project.id, title: 'Clockify historical work', sources: ['time:' + design.id] }, owner, 400)
  assert.match(refuse.error, /must be unbilled/)
- console.log('PASS Clockify CSV import, exact originals, historical billing hold, replay and workspace isolation')
+ console.log('PASS Clockify CSV import, exact originals, historical billing hold, replay, reversal and workspace isolation')
 } finally {
  await browser?.close()
  await h.dispose()

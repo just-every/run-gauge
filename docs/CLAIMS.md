@@ -60,7 +60,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `FINANCE-002` | done | `src/gauge/cash-forecast.ts`; `src/gauge/report-lineage-cash.ts`; `src/gauge/ui-cash.ts`; `src/gauge/catalog.ts`; `tests/gauge-cash-forecast.mjs`; `tests/gauge-invoices.mjs` |
 | `FINANCE-003` | done | `src/gauge/project-scenarios.ts`; `src/gauge/project-scenario-scope.ts`; `src/gauge/project-scenario-rates.ts`; `src/gauge/project-scenario-deadlines.ts`; `src/gauge/forecast-allocation-pricing.ts`; `tests/gauge-project-scenarios.mjs`; `tests/gauge-project-scenario-scope.mjs`; `tests/gauge-project-scenario-pricing.mjs`; `tests/gauge-project-scenario-rates.mjs`; `tests/gauge-project-scenario-deadlines.mjs` |
 | `FINANCE-004` | done | `tests/gauge-invoices.mjs`; `tests/gauge-base-portability.mjs` |
-| `FINANCE-005` | partial | `tests/gauge-handoffs.mjs` |
+| `FINANCE-005` | partial | `tests/gauge-handoffs.mjs`; `tests/gauge-base-portability.mjs` |
 | `FINANCE-006` | done | `src/gauge/finance-forecast.ts`; `src/gauge/report-lineage-forecast.ts`; `src/gauge/rate-cards.ts`; `src/gauge/ui-forecast.ts`; `migrations/core/0033_gauge_rate_withdrawals.sql`; `tests/gauge-finance-forecast.mjs` |
 | `FINANCE-007` | partial | `src/gauge/cash-forecast.ts`; `src/gauge/report-lineage-cash.ts`; `tests/gauge-expected-cash.mjs`; `tests/gauge-cash-forecast.mjs`; `tests/gauge-invoices.mjs`; `tests/gauge-portfolio.mjs` |
 | `INVOICE-001` | partial | `src/gauge/billing.ts`; `tests/gauge.mjs`; `tests/gauge-currency.mjs`; `src/gauge/invoices.ts`; `src/gauge/ui-invoices.ts`; `tests/gauge-invoices.mjs` |

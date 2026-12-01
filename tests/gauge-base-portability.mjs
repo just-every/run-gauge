@@ -260,8 +260,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const phaseTemplate=await cmd('template:save',{name:'Portable phase budget',purpose:'project',reason:'Portable immutable phase allowances',budget:{mode:'hourly',amountMinor:30000,effortSeconds:7200,roundingSeconds:60,expenseBudgetMinor:0,phases:[{key:'research',name:'Research',service:'Research',mode:'hourly',hourBudgetSeconds:3600,feeBudgetMinor:10000,expenseBudgetMinor:0,marginBasisPoints:2500},{key:'delivery',name:'Delivery',service:'Delivery',mode:'fixed',hourBudgetSeconds:3600,feeBudgetMinor:20000,expenseBudgetMinor:0,marginBasisPoints:2500}]},items:[{key:'research',kind:'task',name:'Portable phased research',phaseKey:'research',offsetDays:0,durationDays:1,predecessors:[],owner:'lead',effortSeconds:3600},{key:'delivery',kind:'task',name:'Portable phased delivery',phaseKey:'delivery',offsetDays:0,durationDays:1,predecessors:[],owner:'lead',effortSeconds:3600}]})
  const phaseProject=await cmd('save:engagements',{name:'Portable phased project',clientId:engagement.value.clientId,leadId:person.id,members:[person.id],scope:'Portable phase template application',timezone:zone})
  await cmd('template:apply',{templateId:phaseTemplate.id,engagementId:phaseProject.id,start:'2026-11-02',reason:'Portable selected phase version'})
- const phaseBudget=(await state()).data.budgets.find(b=>b.value.engagementId===phaseProject.id)
- await cmd('budget:approve',phaseBudget)
+ const phaseTerms=await cmd('budget:approve',(await state()).data.budgets.find(b=>b.value.engagementId===phaseProject.id))
  const portablePartialProject=await cmd('save:engagements',{name:'Portable partial hourly',clientId:engagement.value.clientId,leadId:person.id,members:[person.id],scope:'Portable partial sources',timezone:zone})
  await cmd('budget:approve',await cmd('save:budgets',{engagementId:portablePartialProject.id,mode:'hourly',amountMinor:100000,effortSeconds:7200,roundingSeconds:60,reason:'Portable partial terms'}))
  const portableTask=await cmd('save:tasks',{engagementId:portablePartialProject.id,name:'Portable partial work',remainingSeconds:0})
@@ -311,6 +310,27 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const extraExpense=await cmd('expense:approve',await cmd('expense:submit',await cmd('expense:save',{engagementId:invoiceProject.id,personId:person.id,date:'2026-10-10',description:'Portable consolidated materials',amountMinor:100,reimbursable:true})))
  const fixedPacket=await cmd('packet:approve',await cmd('packet:create',{engagementId:fixedProject.id,consolidate:true,title:'Portable deposit packet',sources:[`fixedCharges:${fixedCharge.id}`,`expenses:${extraExpense.id}`]}))
  await cmd('invoice:issue',{...fixedPacket,issueDate:'2026-10-11',dueDate:invoiceDue,billTo:invoiceClient.value.name,remitTo:'Portable agency account',reference:invoiceClient.value.poRequired?invoiceClient.value.poNumbers[0]:'Portable deposit invoice'})
+ // FINANCE-005: a consolidated void and reissue affect only this phase's invoice lines.
+ const phaseScope={engagementId:phaseProject.id,budgetId:phaseTerms.id,budgetRevision:phaseTerms.revision}
+ const phaseCharge=await cmd('fixed:approve',await cmd('fixed:prepare',{...phaseScope,phaseKey:'delivery',chargeType:'deposit',cumulativeBasisPoints:5000,name:'Portable phase deposit',date:'2026-10-11',reason:'Portable phase billing schedule'}))
+ const sharedExpense=await cmd('expense:approve',await cmd('expense:submit',await cmd('expense:save',{engagementId:invoiceProject.id,personId:person.id,date:'2026-10-10',description:'Portable separate engagement expense',amountMinor:100,reimbursable:true})))
+ const phasePacket=await cmd('packet:approve',await cmd('packet:create',{engagementId:phaseProject.id,consolidate:true,title:'Portable phase packet',sources:[`fixedCharges:${phaseCharge.id}`,`expenses:${sharedExpense.id}`]}))
+ const phaseInvoice=await cmd('invoice:issue',{...phasePacket,issueDate:'2026-10-11',dueDate:invoiceDue,billTo:invoiceClient.value.name,remitTo:'Portable agency account',reference:invoiceClient.value.poRequired?invoiceClient.value.poNumbers[0]:'Portable phase invoice'})
+ const schedule=await cmd('revenue:schedule',{...phaseScope,
+  mode:'service-delivery',accountant:'Portable accountant',policy:'Delivery by phase',reason:'Portable phase schedule',
+  accounts:{receivable:'1100',deferred:'2200',unbilled:'1150',revenue:'4000'}})
+ const revenueScope={scheduleId:schedule.id,scheduleRevision:schedule.revision,phaseKey:'delivery'}
+ const revenueDelivery=await cmd('revenue:approve',{...await cmd('revenue:prepare',{...revenueScope,date:'2026-11-03',amountMinor:5001,evidence:'Portable approved delivery'}),reason:'Reviewed delivery and issued phase lines'})
+ const invoiceLines=(await state()).data.invoices.find(r=>r.id===phaseInvoice.id).value.lines
+ const phaseIndex=invoiceLines.findIndex(line=>line.sourceId===phaseCharge.id),otherIndex=invoiceLines.findIndex(line=>line.sourceId===sharedExpense.id)
+ assert(phaseIndex>=0&&otherIndex>=0)
+ await cmd('invoice:void',{...phaseInvoice,date:'2026-11-04',reason:'Portable phase price reduction',reissue:[{line:phaseIndex,amountMinor:5000},{line:otherIndex,amountMinor:100}]})
+ const reconciledPhase=await cmd('revenue:approve',{...await cmd('revenue:prepare',{...revenueScope,journalType:'reconciliation',date:'2026-11-04',evidence:'Portable void and reissue'}),reason:'Reviewed changed phase billing'})
+ const phaseSnapshot=(await state()).data.revenueRecognitions.find(r=>r.id===reconciledPhase.id).value
+ assert.deepEqual(phaseSnapshot.previous,{billedMinor:10000,recognizedMinor:5001,deferredMinor:4999,unbilledMinor:0})
+ assert.deepEqual(phaseSnapshot.balances,{billedMinor:5000,recognizedMinor:5001,deferredMinor:0,unbilledMinor:1})
+ await cmd('handoff:prepare',{recipient:'Portable phase accountant',purpose:'accounting',reason:'Portable reviewed phase journals',
+  sources:[revenueDelivery,reconciledPhase].map(r=>({kind:'revenueRecognitions',id:r.id,revision:r.revision}))})
  // FINANCE-004: an agency close and manual reconciliation are business history, not authority.
  const closeMonth='2019-04'
  const agencyPreview=await cmd('period:preview',{month:closeMonth})

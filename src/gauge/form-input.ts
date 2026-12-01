@@ -102,6 +102,7 @@ export function formInput(form: FormData): Value {
   const raw=String(input.cumulativePercent).trim();need(/^\d+(\.\d{1,2})?$/.test(raw),'Cumulative percentage: enter up to two decimal places')
   input.cumulativeBasisPoints=cents(raw);delete input.cumulativePercent
  }
+ if(input.action==='revenue:schedule')input.accounts=Object.fromEntries(['receivable','deferred','unbilled','revenue'].map(account=>[account,form.get(account)]))
  if(input.gridDate){input.startLocal=`${input.gridDate}T${input.startClock}`;input.endLocal=`${input.gridDate}T${input.endClock}`;delete input.startClock;delete input.endClock;delete input.gridDate}
  if(form.get('action')==='task:progress')input.completedItems=form.getAll('completedItems')
  for (const name of lists) if (form.getAll(name).length) input[name] = form.getAll(name)

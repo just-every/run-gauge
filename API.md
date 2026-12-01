@@ -327,6 +327,42 @@ The comparison returns both projects' baseline and candidate dates, dated global
 
 Capacity excess returns an exact cost key, seconds, currency, amount and native rate revisions. Listing that exact cost under the alternative's `capacityCosts` permits only a conditional offer requiring separate lead acceptance; the labor cost is already inside FINANCE-006 and is never added twice. `commercialChanges: [{key, amountMinor, reason}]` explicitly names each returned client-date or commercial exception. Known change amounts must match. An unknown commercial price remains a human proposal and keeps the offer incomplete. These declarations authorize no lead decision, client acceptance, change order, invoice, collection or recovery execution. Changed sources require a new captured baseline. Agent grants, read-only accountants, staff, leads and API keys gain no access to these private comparisons.
 
+## RECOVER-002 native staffing confirmations
+
+A native project lead or owner uses the Staffing recovery confirmations panel
+on Review to replace one future committed booking on its existing inclusive
+dates and exact seconds per day. Only a worker with an active native Gauge grant
+can receive the offer. The offer appears on the worker's Review page even if
+the worker has yet to join the project.
+
+- `recovery:staffing-preview` takes `bookingId`, `bookingRevision` and `workerId`
+  (the worker's native operator ID). It checks committed project staffing
+  against dated capacity across all projects, along with native forecast
+  inputs and commercial exceptions. It returns the exact terms and a
+  `fingerprint`, plus `previousId` when a worker previously refused that booking.
+  Preview writes nothing. Both staffing preview and the two-project recovery
+  comparison refuse to reassign a worker the hours that worker refused.
+- `recovery:staffing-offer` takes the same selection and current `fingerprint`.
+  The lead's approval creates one open offer for the booking. It expires when
+  the first offered date begins in the project timezone.
+- `recovery:staffing-respond` takes the offer's exact `id` and `revision`, plus
+  an `outcome` of `confirmed` or `refused` and a `reason` for refusal. Only the
+  named worker can answer. A replacement after refusal needs a feasible preview
+  and a separate approval.
+- `recovery:staffing-apply` takes the confirmed offer's exact `id` and `revision`.
+  The project lead or owner rechecks current feasibility against the approved
+  project sources. Changes elsewhere matter when they affect the project's
+  dated capacity or forecasts. The same batch updates the booking and gives
+  the confirmed worker project access. Ordinary staffing edits, moves and
+  splits honor open offers and refusals on overlapping dates of the same booking. To abandon
+  an open or stale offer, use `recovery:staffing-withdraw` with the current
+  `id`, `revision` and `reason`.
+
+All writes take the usual request key. Offers, replies and applications retain
+revision and audit history in `staffingRecoveries`. Installation archives
+retain these records and require fresh native sessions after restore. This
+route delivers offers inside Gauge and applies the native staffing change.
+
 ## FINANCE-003 project scenarios
 
 Native finance/owner sessions use `POST /api/gauge/command`; leads, staff, agents and utilization Bearer keys cannot use this door. Leads keep the ordinary project-scoped delivery and staffing doors.

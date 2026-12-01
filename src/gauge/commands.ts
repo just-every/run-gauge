@@ -46,7 +46,7 @@ import { timeCommand } from './time'
 import { expenseCommand } from './expenses'
 import { billingCommand } from './billing'
 import { importCommand } from './imports'
-import { proposalCommand } from './proposals'
+import { proposalCommand, staffingRecoveryPreview } from './proposals'
 import { opportunityCommand } from './pipeline'
 import { resourceCommand } from './resources'
 import { scheduleCommand } from './schedule'
@@ -119,6 +119,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='recovery:outcome-capture'||action==='recovery:outcome-compare')return recoveryOutcome(env,a,action,input)
  if(action==='recovery:baseline')return recoveryBaseline(env,a,input)
  if(action==='recovery:preview')return recoveryFormPreview(env,a,input)
+ if(action==='recovery:staffing-preview')return staffingRecoveryPreview(env,a,input)
  if(action==='projectScenario:preview')return projectScenarioPreview(env,a,input)
  if(action==='retainer:preview')return retainerPreview(env,a,input)
  if(action==='delivery:preview')return deliveryPreview(env,a,input)

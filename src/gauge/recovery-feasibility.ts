@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import { type Row, type Value, type Kind, kinds, Fault, need, text, date, integer, charge, sum } from './model'
-import { type Actor, all, finance, fence } from './store'
+import { type Actor, type Transaction, all, finance, fence } from './store'
 import { capacity } from './reports'
 import { financeForecast } from './finance-forecast'
 import { cashForecast } from './cash-forecast'
@@ -17,11 +17,14 @@ import { allocationPricing } from './forecast-allocation-pricing'
 
 type Data = Record<Kind, Row[]>
 // Only native inputs used by delivery, pricing, entitlement and expected-cash calculations.
-const sourceKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','deliveryPlans','retainers','retainerPeriods','retainerCloses','retainerAdjustments','estimates','estimateConversions','resourceRequests','packets','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments']
+const sourceKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','deliveryPlans','retainers','retainerPeriods','retainerCloses','retainerAdjustments','estimates','estimateConversions','resourceRequests','packets','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments','vendorCommitments','vendorBills','cashAssumptions']
 const hash = (value: unknown) => sha256(canonicalJson(value))
 const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
 const days = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to; d = shift(d, 1)) out.push(d); return out }
 const list = (value: unknown, label: string, max = 50): Value[] => { need(Array.isArray(value) && value.length <= max, `${label} must be a bounded list`); return value }
+const readSources = async (env: Bindings) => Object.fromEntries(await Promise.all(
+ kinds.map(async k => [k, sourceKinds.includes(k) ? await all(env, k) : []])
+)) as Data
 const latestPlan = (data: Data, id: string) => data.deliveryPlans.filter(p => p.value.engagementId === id).at(-1)
 
 async function readBasis(env: Bindings, a: Actor, input: Value) {
@@ -29,7 +32,8 @@ async function readBasis(env: Bindings, a: Actor, input: Value) {
  await fence(env, a)
  const asOf = date(input.asOf), ids = list(input.projectIds, 'Projects', 2).map(id => text(id, 'Project'))
  need(ids.length === 2 && new Set(ids).size === 2, 'Choose two distinct native projects')
- const data = Object.fromEntries(await Promise.all(kinds.map(async k => [k, sourceKinds.includes(k) ? await all(env, k) : []]))) as Data
+ const data = await readSources(env)
+ data.staffingRecoveries = (await all(env, 'staffingRecoveries')).filter(r => r.value.status === 'refused' && ids.includes(r.value.engagementId))
  need(ids.every(id => data.engagements.some(e => e.id === id && e.value.type !== 'internal')), 'Choose two existing client projects', 404)
  const digest = hash({ asOf, ids, data })
  return { data, asOf, ids, digest }
@@ -57,7 +61,14 @@ export async function recoveryBaseline(env: Bindings, a: Actor, input: Value) {
  return { asOf, projectIds: ids, basisDigest: digest, sources: kinds.flatMap(kind => data[kind].map(r => ({ kind, id: r.id, revision: r.revision }))) }
 }
 
-/** Only explicit future planning fields are changed in memory. No native write planner is called. */
+function assertWorkerDidNotRefuse(refusals: Row[], booking: Row) {
+ const { personId, dailySeconds, from, to } = booking.value
+ need(!dailySeconds || !refusals.some(r => r.value.bookingId === booking.id &&
+  r.value.personId === personId && r.value.from <= to && r.value.to >= from),
+ 'This worker refused hours on these dates. Choose a different worker for the refused booking.', 409)
+}
+
+/** Only explicit future planning fields are changed in memory. */
 function candidateFor(data: Data, ids: string[], asOf: string, option: Value) {
  need(Object.keys(option).every(k => ['id','name','schedules','staffing','scopes','tasks','commercialChanges','capacityCosts'].includes(k)), 'Unsupported recovery change; use the explicit planning fields')
  const candidate = { ...data }, edits = new Set<string>()
@@ -115,6 +126,10 @@ function candidateFor(data: Data, ids: string[], asOf: string, option: Value) {
  for (const edit of list(option.scopes ?? [], 'Revised scopes', 2)) {
   const row = source('engagements', edit)
   put('engagements', row, { ...row.value, scope: text(edit.scope, 'Revised scope') })
+ }
+ const originalBookings = new Map(data.staffing.map(r => [r.id, r]))
+ for (const booking of candidate.staffing) {
+  if (originalBookings.get(booking.id) !== booking) assertWorkerDidNotRefuse(data.staffingRecoveries, booking)
  }
  return candidate
 }
@@ -207,6 +222,70 @@ function capacityRequirements(candidate: Data, ids: string[], from: string, to: 
   }
  }
  return { costs, unknowns }
+}
+
+function staffingDecisionInputs(result: ReturnType<typeof snapshot>, engagementId: string) {
+ return {
+  forecasts: result.projects.map(p => [p.currency, p.basis, p.eacFeesMinor, p.eacCostMinor, p.marginMinor]),
+  expectedCash: result.cash.months.map(m => [m.currency, m.month, m.expectedMinor, m.historicalExpectedMinor]),
+  capacity: result.loads.flatMap(p => p.days.filter(d => d.projectSeconds[engagementId] > 0)
+   .map(d => ({ personId: p.personId, date: d.date, available: d.availableSeconds,
+    committed: d.committedSeconds, projectSeconds: d.projectSeconds[engagementId] })))
+   .sort((a, b) => a.personId.localeCompare(b.personId) || a.date.localeCompare(b.date)),
+ }
+}
+
+/**
+ * A staffing-only recovery keeps the approved schedule and the exact hours of
+ * one committed booking. A lead may offer it only with known dated capacity and
+ * native forecasts and without exceptions that would require another decision.
+ */
+export async function staffingReplacement(env: Bindings, booking: Row, personId: string, asOf: string, tx?: Transaction) {
+ const data = await readSources(env)
+ const { engagementId, from, dailySeconds } = booking.value
+ need(data.staffing.some(r => r.id === booking.id && r.revision === booking.revision),
+  'Staffing booking changed; review the current version', 409)
+ need(from > asOf && booking.value.commitment === 'committed' && dailySeconds > 0,
+  'Choose a future committed booking with hours to replace', 409)
+ need(personId !== booking.value.personId, 'Choose a different worker from the current booking')
+ const refusals = (await all(env, 'staffingRecoveries')).filter(r => r.value.status === 'refused' && r.value.bookingId === booking.id)
+ data.staffingRecoveries = refusals
+ const ids = [engagementId]
+ const candidate = candidateFor(data, ids, asOf, { staffing: [{ id: booking.id, revision: booking.revision, personId }] })
+ const committed = candidate.staffing.filter(r => r.value.engagementId === engagementId &&
+  r.value.commitment === 'committed' && r.value.dailySeconds > 0 && r.value.to > asOf)
+ const starts = committed.map(r => r.value.from > asOf ? r.value.from : shift(asOf, 1)).sort()
+ const ends = committed.map(r => r.value.to).sort()
+ const baseline = snapshot(data, ids, asOf, starts[0], ends.at(-1)!)
+ const scenario = snapshot(candidate, ids, asOf, starts[0], ends.at(-1)!)
+ const commercial = commercialRequirements(data, candidate, ids, asOf, scenario)
+ for (const load of scenario.loads) {
+  const bookedDays = load.days.filter(d => d.projectSeconds[engagementId] > 0)
+  need(bookedDays.every(d => d.availableSeconds !== null), 'A worker on the proposed project plan has unknown dated capacity', 409)
+  need(bookedDays.every(d => d.committedSeconds <= d.availableSeconds!), 'A worker on the proposed project plan would exceed dated capacity', 409)
+ }
+ need(!commercial.requirements.length, 'The replacement needs a separate commercial decision before it can be offered', 409)
+ need(!commercial.unknowns.length && baseline.projects.every(p => p.complete) && baseline.cash.engagements.every(p => p.complete),
+  'Complete the approved schedule and native cost, rate and cash inputs before offering this replacement', 409)
+ const revisions = (rows: Row[]) => rows.map(r => [r.id, r.revision]).sort(([a], [b]) => a.localeCompare(b))
+ if (tx) {
+  // Fence even concurrent inserts and deletions during the final calculation.
+  for (const kind of sourceKinds) {
+   tx.guard(`(SELECT count(*) FROM g_${kind})=? AND NOT EXISTS(
+    SELECT 1 FROM json_each(?) s LEFT JOIN g_${kind} r ON r.id=json_extract(s.value,'$[0]')
+    WHERE r.revision IS NOT json_extract(s.value,'$[1]'))`, data[kind].length, JSON.stringify(revisions(data[kind])))
+  }
+  tx.guard("(SELECT count(*) FROM g_staffingRecoveries WHERE booking_id=? AND status='refused')=?", booking.id, refusals.length)
+  for (const refusal of refusals) tx.observe('staffingRecoveries', refusal)
+ }
+ // Standing approval follows the project and its feasibility. Activity on
+ // another project only invalidates it if it changes the proposed outcome.
+ const project = data.engagements.find(r => r.id === engagementId)!
+ const sources = Object.fromEntries(sourceKinds.map(kind => [kind, revisions(data[kind].filter(r =>
+  r.value.engagementId === engagementId || (kind === 'engagements' && r.id === engagementId) ||
+  (kind === 'clients' && r.id === project.value.clientId)))]))
+ const assessment = [baseline, scenario].map(result => staffingDecisionInputs(result, engagementId))
+ return { basis: hash({ sources, assessment, refusals: revisions(refusals) }), previous: refusals.at(-1) }
 }
 
 export async function recoveryPreview(env: Bindings, a: Actor, input: Value) {

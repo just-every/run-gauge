@@ -60,7 +60,7 @@ export async function get(env: Bindings, k: Kind, id: string): Promise<Row> { co
 export async function all(env: Bindings, k: Kind): Promise<Row[]> {
  // Portable restores need not retain SQLite rowids. Commercial latest-version and
  // provider/case history and native adoption inputs follow stable business ordering.
- const field=['estimates','commercialProposals'].includes(k)?'number':['commercialEvents','providerUses','caseEvents','privacyExits','privacyErasures','kantataAdoptions'].includes(k)?'at':k==='operationalCases'?'openedAt':['providerConnections','providerJobs'].includes(k)?'createdAt':null
+ const field=['estimates','commercialProposals'].includes(k)?'number':['commercialEvents','providerUses','caseEvents','privacyExits','privacyErasures','kantataAdoptions'].includes(k)?'at':k==='operationalCases'?'openedAt':k==='staffingRecoveries'?'offeredAt':['providerConnections','providerJobs'].includes(k)?'createdAt':null
  const order=k==='kantataRecords'?'id':field?`json_extract(data,'$.${field}'),id`:'rowid'
  return (await env.DB.prepare(`SELECT id,revision,data FROM g_${k} ORDER BY ${order}`).all<{id:string;revision:string;data:string}>()).results.map(decode)
 }

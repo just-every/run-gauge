@@ -5,6 +5,7 @@ import { type Kind, type Row, type Value, need, text, date, sum } from './model'
 import { type Actor, type Transaction, access, all, finance, fence, get } from './store'
 import { capacity } from './reports'
 import { resourceDemand } from './resource-demand'
+import { guardStaffingReassignment } from './staffing-recovery-guard'
 
 const dayBefore = (day:string) => new Date(Date.parse(day)-86400000).toISOString().slice(0,10)
 /** Preview is a real global availability read, without exposing competing projects. */
@@ -31,6 +32,7 @@ export async function schedulePreview(env:Bindings,a:Actor,input:Value,tx?:Trans
   Object.assign(normalized,{splitDate,secondPersonId})
   parts.push({...v,to:dayBefore(splitDate)},{...v,personId:secondPersonId,from:splitDate})
  }
+ for(const part of parts)await guardStaffingReassignment(env,booking,part,tx)
  const people=rows('people').filter(p=>parts.some(part=>part.personId===p.id))
  const from=parts.map(p=>p.from).sort()[0]!,to=parts.map(p=>p.to).sort().at(-1)!
  const staffing=[...rows('staffing').filter(r=>r.id!==booking.id),...parts.map((value,n)=>({id:`preview-${n}`,revision:'',value}))]

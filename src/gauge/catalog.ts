@@ -12,6 +12,7 @@ import { estimateLineage } from './estimate-attestation'
 import { currencies } from './agency'
 import { calendarFields, protectCalendar } from './work-calendar'
 import { activeClient, claimIdentities, clientDetails } from './clients'
+import { guardStaffingReassignment } from './staffing-recovery-guard'
 export async function catalog(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value): Promise<Row | Value | null> {
  let calendarParent:Row|undefined
  if (action === 'grant') {
@@ -140,6 +141,7 @@ export async function catalog(env: Bindings, a: Actor, tx: Transaction, action: 
    v.service = text(input.service ?? previous?.value.service ?? 'Unspecified','Service',200)
    v.billable = input.billable === undefined ? previous?.value.billable ?? engagement.value.type!=='internal' : flag(input.billable)
    need(engagement.value.type!=='internal'||!v.billable,'Internal allocations cannot be billable')
+   if(previous)await guardStaffingReassignment(env,previous,v,tx)
   }
  }
  if(k==='staffing'&&previous&&(v.from!==previous.value.from||v.to!==previous.value.to)){

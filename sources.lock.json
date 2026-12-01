@@ -538,7 +538,7 @@
       "executable": false
     },
     "docs/engagements.md": {
-      "sha256": "8499739713c0c33c696a564a4b87cfd4a965db4d0c57c1370bec9ded42591c4e",
+      "sha256": "6809547a0ae22be10732fd1a59de2a7725ba83b28558a0422339198ac3927541",
       "executable": false
     },
     "docs/expenses.md": {
@@ -546,7 +546,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "8fc3030de92daac693f38d43b4c024dc7f4a07a31980762830d1673080327eb3",
+      "sha256": "6944b32eca356289266f7036e9f49ffeb61d7a9ef4d7a246c7ffc8e569d109f1",
       "executable": false
     },
     "docs/move-in.md": {
@@ -558,7 +558,7 @@
       "executable": false
     },
     "docs/rates.md": {
-      "sha256": "a897f8adf2e2f0cf22075af224d999614b7fb7d4beebc37a9e64542603f7ddba",
+      "sha256": "1bfddc667bdb2d51abec25d290ee99fcfef77079ba6cb99bae1f43df5ca5039e",
       "executable": false
     },
     "docs/site.json": {
@@ -586,7 +586,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "690dc9d2226a396c03954bbc3d49239fda01f7b7a363eea80ad0970bf0c2f88c",
+      "sha256": "91468921aa25af2fa0b744b3e814b2d126f44622b239a7506f4e88b11e005f48",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -2342,7 +2342,7 @@
       "executable": false
     },
     "src/gauge/setup.ts": {
-      "sha256": "d90a8f519471350997dc4be9add54cfb6b00ad86d94d84443e7900e54ec39e7d",
+      "sha256": "99697935afda4de1a6406de95e7c92fe6dc4dcdd1a4b82eb07c3c58a9d4d3350",
       "executable": false
     },
     "src/gauge/source-custom-fields.ts": {

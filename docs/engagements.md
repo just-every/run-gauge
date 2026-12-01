@@ -6,7 +6,7 @@ Add each **Client** by name. Finance can also keep its legal name, billing and p
 
 ## Engagements
 
-New engagements use the agency currency saved during setup. Existing engagements keep their stored currency. Terms, milestones, approved time economics, expenses and billing packets must use the same currency; Gauge refuses mismatches without converting amounts.
+Choose **Default billing currency** on each client. New clients start at USD even when the workspace uses another reporting currency. A new client engagement inherits the client currency unless you set **Engagement billing currency**. Check it before approving terms. Approval expects the applicable bill rate and terms to match the engagement currency.
 
 An **Engagement** has a name, a client, a **Responsible lead**, **Assigned people**, the **Agreed scope** and a work timezone. The list on **Engagements** shows each one with its approved hours on the estimate. Open an engagement to see its facts, scope, terms, tasks, milestones and economics on one page.
 

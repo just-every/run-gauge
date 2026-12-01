@@ -11,7 +11,9 @@ to `src/branding.json` before starting the app. This applies the name and
 green accent to the lobby and sign-in. Keep the example as the reference copy
 and commit the applied branding with a regenerated source lock in the
 business checkout. On first-run setup, choose **EUR** and **Europe/Berlin**
-and leave the optional US issuer details empty.
+and leave the optional US issuer details empty. Select **EUR** again as the
+client’s **Default billing currency** before creating the engagement. The
+client form starts at USD even when the workspace reports in EUR.
 
 In **Billing**, find **Invoice presentation settings** and open **Agency
 default**. Save this footer in **Document defaults**.
@@ -31,7 +33,8 @@ issuer form currently supports US addresses.
    and test engineer **Niko Brandt** with **Pallet P400**. The People list shows
    the labels for roles permitted to see the field. Create a customer engagement
    **Nordhafen L200 commissioning**, with Niko as delivery lead and Rosa as a
-   member. Add an unrelated engagement as a negative control.
+   member. Add a **Gate 4 acceptance** task for time entry and an unrelated
+   engagement as a negative control.
 3. Open **Staffing → Search the staffing calendar**. Select **Lift L200** in
    **Robot platform certification equals** and search. The roster shows Rosa
    and filters out Niko. To export the cohorts, use **Review → Custom reports**.

@@ -1394,7 +1394,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "8a52a65fa68f80937cf98ef6a6f3c0d91877e5bd72cef6e70bc9ce9f9fcf77b9",
+      "sha256": "49d0dc84b49038f73120d1511ace4e5b112a009f641db671e4b731d64462463b",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -4978,7 +4978,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "fa8b1b794fa1186280e5e05e96e1c7928e60da7dbdb568348386728058bbf367",
+      "sha256": "77b199f03183dbf429c325c1c70a39dcf1b1ab04df90988108d4b7d301bf25f2",
       "executable": false
     },
     "vite.config.ts": {

@@ -43,5 +43,6 @@ The budget covers the Worker runtime smoke test and the full `test:gauge`
 inventory. `node scripts/gauge-tests.mjs --count` counts each standalone
 journey once. In files with named cases, declare each case with a direct
 `flow()`, `test()` or `it()` call so the counter can find it. Update
-`current` in `test-budget.json` when the count changes. Verify checks the
-recorded count and the cap before running the suite.
+`current` in `test-budget.json` when the count changes. CI and an unsharded
+local `test:gauge` check the recorded count and enforce the cap of at most
+200 before running the journeys.

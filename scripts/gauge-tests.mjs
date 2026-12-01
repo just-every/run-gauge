@@ -163,15 +163,26 @@ const groups = [
   "gauge-schedule.mjs"
  ]
 ]
-const names=suites.map(s=>basename(s.at(-1))),assigned=groups.flat()
-if(new Set(assigned).size!==assigned.length||assigned.length!==names.length||names.some(n=>!assigned.includes(n))||suites.some(s=>!existsSync(s.at(-1))))throw Error('Gauge shard inventory must contain every suite exactly once')
-let selected=suites
-if(process.env.GAUGE_TEST_SHARD){
- const m=/^([1-9]\d*)\/([1-9]\d*)$/.exec(process.env.GAUGE_TEST_SHARD)
- if(!m||Number(m[2])!==groups.length||Number(m[1])>groups.length)throw Error(`GAUGE_TEST_SHARD must be 1/${groups.length} through ${groups.length}/${groups.length}`)
- const group=groups[Number(m[1])-1];selected=suites.filter(s=>group.includes(basename(s.at(-1))))
+const names = suites.map(suite => basename(suite.at(-1)))
+const assigned = groups.flat()
+if (new Set(names).size !== names.length || new Set(assigned).size !== assigned.length ||
+    assigned.length !== names.length || names.some(name => !assigned.includes(name)) ||
+    suites.some(suite => !existsSync(suite.at(-1)))) {
+ throw Error('Gauge shard inventory must contain every suite exactly once')
 }
-if (process.argv.includes('--count') || process.argv.includes('--check-budget')) {
+
+const shard = process.env.GAUGE_TEST_SHARD
+let selected = suites
+if (shard) {
+ const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(shard)
+ if (!match || Number(match[2]) !== groups.length || Number(match[1]) > groups.length) {
+  throw Error(`GAUGE_TEST_SHARD must be 1/${groups.length} through ${groups.length}/${groups.length}`)
+ }
+ const group = groups[Number(match[1]) - 1]
+ selected = suites.filter(suite => group.includes(basename(suite.at(-1))))
+}
+
+async function countCases() {
  const { default: ts } = await import('typescript')
  // A standalone journey counts once. Files with named cases use direct
  // flow(), test() or it() calls to declare each case.
@@ -190,21 +201,35 @@ if (process.argv.includes('--count') || process.argv.includes('--check-budget'))
   visit(source)
   count += cases || 1
  }
+ return count
+}
 
- if (process.argv.includes('--check-budget')) {
-  const { current, cap } = JSON.parse(readFileSync(new URL('../test-budget.json', import.meta.url), 'utf8'))
-  if (!Number.isInteger(cap) || cap < 1) {
-   throw Error('test-budget.json must record a positive integer cap')
-  }
-  if (count > cap) {
-   throw Error(`Gauge has ${count} tests, above its budget of ${cap}`)
-  }
-  if (count !== current) {
-   throw Error(`Gauge has ${count} tests, but test-budget.json records ${current}`)
-  }
-  console.log(`Gauge test budget: ${count}/${cap}`)
- } else {
-  console.log(count)
+async function checkBudget() {
+ const { current, cap } = JSON.parse(readFileSync(new URL('../test-budget.json', import.meta.url), 'utf8'))
+ if (!Number.isInteger(cap) || cap < 1 || cap > 200) {
+  throw Error('test-budget.json must record an integer cap between 1 and 200')
  }
-} else if(process.argv.includes('--list'))process.stdout.write(JSON.stringify(selected)+'\n')
-else for(const suite of selected){const result=spawnSync(process.execPath,suite.slice(1),{stdio:'inherit'});if(result.error)throw result.error;if(result.status!==0)process.exit(result.status??1)}
+ const count = await countCases()
+ if (count > cap) {
+  throw Error(`Gauge has ${count} tests, above its budget of ${cap}`)
+ }
+ if (count !== current) {
+  throw Error(`Gauge has ${count} tests, but test-budget.json records ${current}`)
+ }
+ console.log(`Gauge test budget: ${count}/${cap}`)
+}
+
+if (process.argv.includes('--check-budget')) {
+ await checkBudget()
+} else if (process.argv.includes('--count')) {
+ console.log(await countCases())
+} else if (process.argv.includes('--list')) {
+ console.log(JSON.stringify(selected))
+} else {
+ if (!shard) await checkBudget()
+ for (const suite of selected) {
+  const result = spawnSync(process.execPath, suite.slice(1), { stdio: 'inherit' })
+  if (result.error) throw result.error
+  if (result.status !== 0) process.exit(result.status ?? 1)
+ }
+}

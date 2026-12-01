@@ -5,6 +5,7 @@ import {
  resumeD1Import, rollbackD1Import, undoD1Import, type D1ImportContext,
 } from '../modules/import-kit/src/d1/index'
 import { clockifyDestination, clockifyFileLimit, clockifyMappingVersion, clockifyPackage } from './clockify'
+import { reviewClockifyPlan } from './clockify-review'
 import { targets } from './import-targets'
 import { need, text, type Value } from './model'
 import { authority, fence, type Actor } from './store'
@@ -31,23 +32,16 @@ export async function clockifyCommand(env: Bindings, a: Actor, action: string, i
    if (error instanceof Error && error.message === 'CREDENTIAL_IN_DURABLE_DATA') need(false, 'Remove credential fields or credential-shaped text from the CSV')
    throw error
   })
-  const findings = parsed.findings
-  const required = (a.customDefinitions ?? []).filter(field => field.value.required && !field.value.retired)
-  for (const field of required) {
-   const effects = plan.entries.flatMap(entry => entry.effects).filter(effect => effect.targetKind === field.value.scope)
-   for (const effect of effects) {
-    if (await targets.read(env.DB, ctx.destination, effect.targetKind, effect.targetId)) continue
-    findings.push(`Required ${field.value.scope} field “${field.value.name}” needs a value before these records can be imported`)
-    break
-   }
-  }
+  const review = await reviewClockifyPlan(env, a, plan)
+  const findings = [...parsed.findings, ...review.findings]
   const canApply = !findings.length
   if (action === 'preview') {
    await fence(env, a)
    return {
     provider: 'clockify', namespace: parsed.namespace, leadName: parsed.leadName, canApply, findings,
     fingerprint: plan.fingerprint, counts: parsed.counts, projects: parsed.projects,
-    duplicates: parsed.duplicates, package: parsed.package,
+    duplicates: parsed.duplicates, previouslyImported: review.previouslyImported, package: parsed.package,
+    totals: parsed.totals, evidenceColumns: parsed.evidenceColumns,
    }
   }
   need(canApply, 'Resolve the Clockify preview findings before applying')

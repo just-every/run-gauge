@@ -3,27 +3,39 @@ import { clockifyDateFormats, clockifyDestination } from './clockify'
 import type { Value } from './model'
 import type { Actor } from './store'
 import { hours } from './ui-format'
-import { choices, decision, escape as e, form, input } from './ui-forms'
+import { check, choices, decision, escape as e, form, input } from './ui-forms'
 
 const action = (verb: string) => `import:clockify:${verb}`
+const fullDuration = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, '0')).join(':')
 
 export async function clockifySection(env: Bindings, a: Actor, options: Value) {
  if (a.role !== 'owner' || a.session.kind !== 'native') return ''
  const preview = options.moveInPreview?.provider === 'clockify' ? options.moveInPreview : undefined
  const settings = preview?.package
- let html = `<section id="clockify-import"><h2>Clockify move-in</h2><p class="g-note">In Clockify, open Reports → Detailed and export CSV with Full duration and rounding off. Enter the report viewer’s timezone and date format. Choose one person in the report to lead the imported engagements.</p><p><a href="/move-in.html#clockify-move-in">Read the Clockify move-in guide</a></p>`
+ let html = `<section id="clockify-import"><h2>Clockify move-in</h2><p class="g-note">Export an unfiltered Detailed Report from Clockify with Full duration and rounding off. Copy the entry count and durations independently from Clockify for those dates.</p><p><a href="/move-in.html#clockify-move-in">Read the Clockify move-in guide</a></p>`
  html += form(action('preview'), 'Upload Clockify Detailed Report',
   input('clockifyCsv', 'Clockify Detailed Report CSV', '', 'file').replace('type="file"', 'type="file" accept=".csv,text/csv"') +
   input('workspace', 'Clockify workspace ID', settings?.workspace) +
   input('timezone', 'Report timezone (IANA)', settings?.timezone ?? a.timezone) +
   choices('dateFormat', 'Report date format', [...clockifyDateFormats], settings?.dateFormat ?? clockifyDateFormats[0]) +
-  input('leadEmail', 'Responsible lead’s Clockify email', settings?.leadEmail, 'email'), undefined, 'Preview Clockify import')
+  input('leadEmail', 'Responsible lead’s Clockify email', settings?.leadEmail, 'email') +
+  input('from', 'Report start date', settings?.from, 'date') +
+  input('to', 'Report end date', settings?.to, 'date') +
+  input('entryCount', 'Clockify entry count', settings?.entryCount, 'number') +
+  input('worked', 'Clockify worked duration (HH:MM:SS)', settings?.worked) +
+  input('billableDuration', 'Clockify billable duration (HH:MM:SS)', settings?.billableDuration) +
+  check('administrator', 'I exported with Clockify administrator access', settings?.administrator) +
+  check('unfiltered', 'The export includes all entries for these dates', settings?.unfiltered), undefined, 'Preview Clockify import')
  if (preview) {
   const counts = preview.counts
   const duplicates = preview.duplicates as number[]
-  html += `<section id="clockify-preview" class="g-card"><h3>Clockify preview</h3><p>${counts.rows} report rows → ${counts.time} time drafts, ${counts.clients} clients, ${counts.people} people, ${counts.engagements} engagements and ${counts.tasks} tasks.</p>
+  const prior = preview.previouslyImported as number[]
+  html += `<section id="clockify-preview" class="g-card"><h3>Clockify preview</h3><p>${counts.rows} report rows → ${counts.time} distinct time entries, ${counts.clients} clients, ${counts.people} people, ${counts.engagements} engagements and ${counts.tasks} tasks.</p>
+   <p>${fullDuration(preview.totals.workedSeconds)} worked · ${fullDuration(preview.totals.billableSeconds)} marked billable in Clockify</p>
    ${preview.leadName ? `<p>Responsible lead for imported engagements: ${e(preview.leadName)}</p>` : ''}
    ${duplicates.length ? `<p>Skipped identical CSV records ${e(duplicates.join(', '))}.</p>` : ''}
+   ${prior.length ? `<p>Previously imported time records: ${e(prior.join(', '))}.</p>` : ''}
+   <p>Original CSV fields retained as evidence: ${e(preview.evidenceColumns.join(', '))}.</p>
    ${preview.findings.length ? `<ul role="alert">${preview.findings.map((finding: string) => `<li>${e(finding)}</li>`).join('')}</ul>` : ''}
    <div class="g-table"><table><caption>Imported time by engagement</caption><thead><tr><th scope="col">Client</th><th scope="col">Engagement</th><th scope="col">Entries</th><th scope="col">Hours</th></tr></thead><tbody>${preview.projects.map((project: Value) => `<tr><td>${e(project.client)}</td><td>${e(project.project)}</td><td>${project.entries}</td><td>${hours(project.seconds)}</td></tr>`).join('')}</tbody></table></div></section>`
   if (preview.canApply) html += form(action('create'), 'Apply reviewed Clockify import',

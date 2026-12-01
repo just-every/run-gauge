@@ -10,6 +10,8 @@ const bytes = Buffer.from('\uFEFF' + csv.replaceAll('\n', '\r\n'))
 const source = {
  workspace: 'cafe-production', timezone: 'America/New_York', dateFormat: 'MM/DD/YYYY',
  leadEmail: 'zoe@example.test', filename: 'Clockify_Detailed_Report.csv', base64: bytes.toString('base64'),
+ from: '2026-10-14', to: '2026-10-20', administrator: true, unfiltered: true,
+ entryCount: 13, worked: '08:16:05', billableDuration: '06:55:05',
 }
 const h = await harness({ currency: 'USD', timezone: source.timezone })
 const { cmd, owner, request, state } = h
@@ -28,10 +30,19 @@ try {
  assert(p.canApply, JSON.stringify(p.findings))
  assert.deepEqual(p.counts, { rows: 14, clients: 3, people: 2, engagements: 4, tasks: 11, time: 13 })
  assert.deepEqual(p.duplicates, [15])
+ assert.deepEqual(p.totals, { entries: 13, workedSeconds: 29765, billableSeconds: 24905 })
+ assert.deepEqual(p.evidenceColumns, ['Group', 'Email', 'Tags', 'Start Time', 'End Date', 'End Time', 'Duration (decimal)', 'Billable Rate (USD)', 'Billable Amount (USD)'])
  assert.equal(p.leadName, 'Zoë Nowak')
  assert.equal(p.projects.find(r => r.client === 'Café Rivière, LLC').seconds, 12905)
  assert.equal((await state()).data.time.length, 0, 'preview leaves Gauge empty')
  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM ik_jobs').first()).n, 0)
+ const incomplete = await preview({ ...source, administrator: false, unfiltered: false, from: '2026-10-15', entryCount: 14 })
+ assert.equal(incomplete.canApply, false)
+ assert.match(incomplete.findings.join('\n'), /outside the declared report window[\s\S]+administrator access[\s\S]+includes all entries[\s\S]+entry count differs[\s\S]+worked duration differs[\s\S]+billable duration differs/)
+ const changedTag = { ...source, base64: Buffer.from(csv.replace(/"design,review"(?=[^\n]*\n$)/, '"review"')).toString('base64') }
+ const tagPreview = await preview(changedTag)
+ assert.equal(tagPreview.canApply, false)
+ assert.match(tagPreview.findings.join('\n'), /same person and interval/)
 
  const conflictingRow = csv.split('\n').find(line => line.includes('Reviewed brand kit'))
  const bad = { ...source, base64: Buffer.from(csv.replace('"01:20:05"', '"01:20"') + conflictingRow.replace('Reviewed brand kit', 'Revised brand kit') + '\n').toString('base64') }
@@ -56,8 +67,16 @@ try {
  await section.getByLabel('Report timezone (IANA)').fill(source.timezone)
  await section.getByLabel('Report date format').selectOption(source.dateFormat)
  await section.getByLabel('Responsible lead’s Clockify email').fill(source.leadEmail)
+ await section.getByLabel('Report start date').fill(source.from)
+ await section.getByLabel('Report end date').fill(source.to)
+ await section.getByLabel('Clockify entry count').fill(String(source.entryCount))
+ await section.getByLabel('Clockify worked duration (HH:MM:SS)').fill(source.worked)
+ await section.getByLabel('Clockify billable duration (HH:MM:SS)').fill(source.billableDuration)
+ await section.getByLabel('I exported with Clockify administrator access').check()
+ await section.getByLabel('The export includes all entries for these dates').check()
  await section.getByRole('button', { name: 'Preview Clockify import' }).click()
  await section.getByText('Skipped identical CSV records 15.').waitFor()
+ await section.getByText(/Original CSV fields retained as evidence:.*Tags/).waitFor()
  await section.getByRole('button', { name: 'Apply first Clockify batch' }).click()
  await section.getByText('10 of 33 records', { exact: false }).waitFor()
  const path = await section.getByRole('link', { name: 'Download Clockify original and settings' }).getAttribute('href')
@@ -66,6 +85,8 @@ try {
  await section.getByRole('heading', { name: 'Clockify import · completed' }).waitFor()
  const originals = await (await download(id)).json()
  assert.deepEqual(Buffer.from(originals.find(a => a.name === source.filename).original.base64, 'base64'), bytes)
+ assert.deepEqual(JSON.parse(Buffer.from(originals.find(a => a.name === 'clockify-settings.json').original.base64, 'base64')).controls,
+  { entryCount: 13, workedSeconds: 29765, billableSeconds: 24905 })
 
  const imported = (await state()).data
  const { clients, people, engagements, tasks, time } = imported
@@ -96,6 +117,11 @@ try {
  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM g_grants').first()).n, 0)
 
  await finish(await apply(source, p.fingerprint))
+ assert.equal((await preview(source)).previouslyImported.length, 13)
+ const revisedSource = { ...source, base64: Buffer.from(csv.replace('Reviewed brand kit', 'Updated brand kit')).toString('base64') }
+ const revised = await preview(revisedSource)
+ assert.equal(revised.canApply, false)
+ assert.match(revised.findings.join('\n'), /Clockify time mapping differs from an earlier import/)
  const changingDateFormat = {
   ...source, dateFormat: 'DD/MM/YYYY',
   base64: Buffer.from(csv.replace(/"10\/(\d{2})\/2026"/g, '"$1/10/2026"').replaceAll('\n', '\r\n')).toString('base64'),
@@ -138,6 +164,9 @@ try {
  assert.equal((await state()).data.time.find(row => row.id === design.id).value.status, 'approved')
  const refuse = await cmd('packet:create', { engagementId: project.id, title: 'Clockify historical work', sources: ['time:' + design.id] }, owner, 400)
  assert.match(refuse.error, /must be unbilled/)
+ const afterEdit = await preview(source)
+ assert.equal(afterEdit.canApply, false)
+ assert.match(afterEdit.findings.join('\n'), /earlier Clockify time record has native changes/)
  console.log('PASS Clockify CSV import, exact originals, historical billing hold, replay, reversal and workspace isolation')
 } finally {
  await browser?.close()

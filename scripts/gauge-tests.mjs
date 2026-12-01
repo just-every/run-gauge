@@ -4,6 +4,7 @@ import { basename } from 'node:path'
 
 // Verify runs the full suite across disjoint groups.
 const suites = [
+ ["node", "tests/gauge-engagement-register.mjs"],
  ["node", "tests/gauge-retainer-overage-review.mjs"],
  ["node", "tests/gauge-client-status.mjs"],
  ["node", "tests/gauge-invoice-reminders.mjs"],
@@ -138,6 +139,7 @@ const groups = [
   "gauge-pipeline.mjs"
  ],
  [
+  "gauge-engagement-register.mjs",
   "gauge-client-status.mjs",
   "gauge-client-financials.mjs",
   "gauge-float.mjs",

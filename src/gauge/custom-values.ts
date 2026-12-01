@@ -16,6 +16,23 @@ export function visibleCustom(a:Actor,scope:string,value:Value):Value {
  }
  return out
 }
+export function fieldMoney(minor: number, currency: string) {
+ const format = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+ const digits = format.resolvedOptions().maximumFractionDigits ?? 2
+ return format.format(minor / 10 ** digits)
+}
+
+export function customValueLabels(field: Row, raw: unknown, people: Row[]): string[] {
+ if (empty(raw)) return []
+ const { type, currency, options } = field.value
+ if (type === 'currency') return [fieldMoney(Number(raw), currency)]
+ const values = Array.isArray(raw) ? raw : [raw]
+ return values.map(value => {
+  if (type === 'person') return people.find(p => p.id === value)?.value.name ?? 'Unavailable person'
+  if (type === 'single-select' || type === 'multi-select') return options.find((o: Value) => o.id === value)?.name ?? String(value)
+  return String(value)
+ })
+}
 export function filters(a:Actor,raw:any,scope?:string,displayUnits=false):Value {
  need(raw===undefined||raw&&typeof raw==='object'&&!Array.isArray(raw),'Custom filters must be a field/value object')
  const result:Value={};for(const [id,v]of Object.entries(raw??{})){const f=a.customDefinitions?.find(f=>f.id===id);need(f&&canField(a,f)&&(!scope||f.value.scope===scope),'Custom filter is unavailable',403);need(typeof v==='string'||typeof v==='number','Choose one filter value');let value:any=v;if(displayUnits&&f.value.type==='currency'){const digits=new Intl.NumberFormat('en-US',{style:'currency',currency:f.value.currency}).resolvedOptions().maximumFractionDigits??2,s=String(v);need(/^-?\d+(?:\.\d+)?$/.test(s),'Use a decimal currency filter');const [whole,fraction='']=s.replace('-','').split('.');need(fraction.length<=digits,'Currency filter has too many decimal places');const minor=(BigInt(whole)*10n**BigInt(digits)+BigInt(fraction.padEnd(digits,'0')||'0'))*(s.startsWith('-')?-1n:1n);need(minor<=BigInt(Number.MAX_SAFE_INTEGER)&&minor>=BigInt(Number.MIN_SAFE_INTEGER),'Currency filter exceeds exact range');value=Number(minor)}if(f.value.type==='number'&&/^-?\d{1,9}(?:\.\d{1,6})?$/.test(String(value)))value=String(Number(value));result[id]=value}return result

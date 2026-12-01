@@ -18,6 +18,8 @@ If the Time page is already open when you go offline, **Confirm and save draft t
 
 Approval fixes the rate and rounding that applied on the day the work was done, so adding a new rate later never rewrites approved work.
 
+An owner or finance operator sets the weekly deadline in **Time → Set timesheet policy**. Choose the weekday and time in the following week. Gauge reads that deadline in the saved agency timezone and shows it in the reviewer queue. Each time entry still uses its own work timezone.
+
 ## Correct approved time
 
 Approved time changes only through an audited correction. The lead chooses **Reopen with audited correction** and gives a reason; the entry returns to its person, who corrects it and submits it for approval again. **Review revision history** shows every earlier revision, who changed it and when. Time that is already in a billing packet cannot be reopened; correct it with an adjustment packet instead (see [Billing packets](/docs/billing)).

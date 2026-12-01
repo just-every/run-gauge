@@ -39,22 +39,23 @@ the checkout can read that key and sign in as the owner. Private settings are
 kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
 Local export creates a private archive with an integrity receipt and explicit
-exclusions. Gauge's archive contains every `g_` domain table (records, revision history,
-receipt bytes, billing sources, export receipts, agent proposals) and import-kit
-custody, plus the owner records its adapter declares in
-`scripts/installer/portability-policy.mjs`; Gauge has no background jobs. Sessions and sign-in credentials, historical development mail,
-bookkeeping, private settings and
-transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
+exclusions. Gauge's archive carries business records, revision history, receipt
+bytes, billing sources, export receipts, proposals, provider job history and
+import-kit custody, plus the owner records its adapter declares in
+`scripts/installer/portability-policy.mjs`. The archive excludes sessions, sign-in
+and provider credentials, execution authority, historical development mail,
+bookkeeping, private settings and transient runtime state. Import validates and
+restores atomically into an empty destination. Confirmed reset preserves export archives. Run setup
 after restore to establish a fresh owner. Each first-party seed verifies local
 export/import/export equivalence across its supported resources. Remote transfer
 is available only when the adapter declares complete resource coverage.
 
-For an archive from the schema immediately before bank statement matching
-(`0091`), restore into an empty installation on the same schema and then apply
-the forward migrations. The archive importer refuses to cross the `0092`
-payment-table rebuild directly. Applying the migration to a restored database
-carries its existing payment rows forward.
+See [Back up and restore](docs/backup-and-restore.md) for the source, data and private configuration to preserve and the local upgrade rehearsal.
+
+For an archive from before bank statement matching, restore into an empty
+installation on the archive's schema, then apply the forward migrations. The
+archive importer refuses to cross the `0101_gauge_bank_matching.sql` payment-table
+rebuild directly. The migration carries the restored payment rows forward.
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs

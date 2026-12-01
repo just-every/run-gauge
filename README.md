@@ -25,7 +25,13 @@ rer dev
 
 `rer dev` alone also works on a fresh checkout: it installs, sets up a local owner and starts the app. Open the `RER_OPEN` link it prints on this computer (it is a sign-in credential: keep it private). The owner finishes first-run setup at `/setup`; afterwards `/` is the Base Lobby with **Sign in**, and Gauge lives at `/app`. Stop the server with `rer dev --stop`.
 
-Gauge starts with no business records. Local operation uses the real Worker with persistent local D1 and Base's native sessions; no model, calendar, mail, accounting or cloud account is needed. The checkout pins Node 22.20.0, pnpm 10.12.4 and the published `@runeditrun/rer` 0.2.4.
+Gauge starts with no business records. Local operation uses the real Worker with persistent local D1 and Base's native sessions; no model, calendar, mail, accounting or cloud account is needed. Use the Node version in [`.node-version`](.node-version) and the exact pnpm and `@runeditrun/rer` versions in [`package.json`](package.json).
+
+## Adapt Gauge for your business
+
+The [Juniper Legal example](examples/juniper-legal/README.md) walks through public branding, client invoice wording, an engagement field carried through search and CSV, and an owner-set billing approval rule. See [Back up and restore](docs/backup-and-restore.md) to preserve the edition and rehearse an upgrade.
+
+Use `rer run source:lock` and `rer run source:check` to run these scripts with the checkout’s pinned package manager.
 
 ## Daily use
 

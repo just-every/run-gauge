@@ -203,6 +203,10 @@ Finance and the owner keep the client workspace with `save:clients` beside `name
 
 `client:merge` (finance and owner) takes `survivorId`, `survivorRevision`, `duplicateId`, `duplicateRevision` and `reason` (the page form sends `survivor` as `id@revision`), and `terms: "survivor"|"duplicate"` whenever the two clients' payment terms, approved days late or collection probability differ (409 otherwise). A duplicate with client rate cards in force is refused until `rate:withdraw`. Every engagement and opportunity of the duplicate moves to the survivor as a new revision; the survivor keeps its scalar fields (filling empty ones from the duplicate) and gains the duplicate's contacts, addresses, exemption references, PO numbers, tags and external identities; the duplicate keeps `merge: {into, reason, terms, by, at}` and refuses new work, edits and a second merge. Each changed record is audited as `client:merge`.
 
+## Engagement register
+
+`GET /api/gauge/engagements.csv?q=` downloads the current engagement list for a native owner or finance session. The optional query accepts up to 200 characters and matches a case-insensitive substring of the engagement name, client name or displayed active custom-field value. An empty query includes all engagements. Each row includes the engagement ID and one column per active engagement field. Names that collide with another column include the field ID. This report carries display labels and formats. Use the installation archive to recover exact typed values, reference IDs, definitions and history.
+
 ## Agent preparation
 
 The owner invites an operator for the agent, has it accept, then on **Access** grants it the `agent` role with no person. In local development the `agent` dev persona (`rer dev --as agent`) is such an operator once granted. An agent may send only these two actions; anything else answers 403.

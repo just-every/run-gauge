@@ -7,7 +7,8 @@ import { providerCustodySection } from './ui-provider-custody'
 import { agentPurposes } from './agent-grants'
 import { fixedChargesSection } from './ui-fixed-charges'
 import { invoicesSection } from './ui-invoices'
-import { harvestControls } from './ui-harvest-history'
+import { harvestControls, harvestCutoverSection } from './ui-harvest-history'
+import { harvestCutoverJobs } from './harvest-cutover'
 import type { Bindings } from '../auth.server'
 import { type Actor, finance } from './store'
 import type { Row, Value } from './model'
@@ -52,7 +53,7 @@ export async function operations(env:Bindings,a:Actor,section:string,options:Val
   for(const x of eligible){const [k,id]=x.source.split(':'),engagementId=(d as any)[k].find((r:Row)=>r.id===id)?.value.engagementId??'';groups.set(engagementId,[...(groups.get(engagementId)??[]),x])}
   body='<div class="g-titlebar"><h1>Billing preparation packets</h1><a class="g-btn g-btn--secondary" href="#bank-statements">Bank payment matching</a></div><p class="g-lede">Select approved unbilled sources. Combine projects only for the same client and currency. Draft packets reserve sources. Approval fixes the exact downloadable artifact; cancelled drafts release their reservations.</p>'+form('packet:create','Prepare packet',eng+check('consolidate','Combine projects for this client')+i('title','Packet title')+`<fieldset class="g-checklist"><legend>Eligible source lines</legend>${[...groups].map(([id,lines])=>`<div class="g-check-group" id="unbilled-${e(id)}"><p class="g-check-head">${e(nameOf(d.engagements,id,'Engagement'))}</p>${lines.map(x=>check('sources',describeSource(d,x.source).text,false,x.source)).join('')}</div>`).join('')||'<p class="g-empty">No eligible work yet.</p>'}</fieldset>`,undefined,'Save','g-card--form')
   const titleOf=(id:string)=>d.packets.find(p=>p.id===id)?.value.title??'Earlier packet'
-  body+=table('Packets',d.packets,[
+  body+=table('Packets',d.packets.filter(p=>p.value.status!=='opening-balance'),[
    {label:'Packet',wrap: true,line:1,cell:r=>`${e(r.value.title)}${r.value.correctsPacketId?`<span class="g-sub">Adjusts ${e(titleOf(r.value.correctsPacketId))}${r.value.reason?`: ${e(r.value.reason)}`:''}</span>`:''}`},
    {label:'Engagement',line:1,cell:r=>e((r.value.engagementIds??[r.value.engagementId]).map((id:string)=>nameOf(d.engagements,id)).join(' · '))},
    {label:'Total',num:true,size:'num',line:2,cell:r=>money(r.value.totalMinor,r.value.currency)},
@@ -87,6 +88,7 @@ export async function operations(env:Bindings,a:Actor,section:string,options:Val
   const jobs=(await env.DB.prepare("SELECT id,state,checkpoint,total,error FROM ik_jobs WHERE principal_id=? AND destination='gauge' ORDER BY rowid DESC").bind(a.session.operator.id).all<any>()).results
   if(jobs.length)body+=`<section class="g-block"><h2>Imports</h2>${jobs.map(j=>{const r={id:j.id,revision:'',value:j};return `<article class="g-card g-job"><header class="g-card-head"><h3>Harvest import</h3>${chip(humanState(j.state))}</header><p class="g-num">${Number(j.checkpoint).toLocaleString('en-US')} of ${Number(j.total).toLocaleString('en-US')} records</p>${j.error?`<p class="g-note">${e(j.error)}</p>`:''}<div class="g-row-actions">${decision('import:resume','Resume bounded work',r,false,'secondary')}${decision('import:rollback','Roll back partial import',r,false,'secondary')}${decision('import:undo','Undo untouched imported records',r,false,'secondary')}<a class="g-link" href="/api/gauge/imports/${e(j.id)}">Download retained originals and manifest</a></div></article>`}).join('')}</section>`
   body+=forecastSchedule(d.archives.filter(r=>r.value.forecast).map(r=>r.value.forecast))
+  body+=harvestCutoverSection(await harvestCutoverJobs(env),options.harvestCutover,a.role==='owner',d.invoices)
   body+=table('Historical documents',d.archives,[{label:'Document',cell:r=>e(r.value.name??'Historical document')},{label:'Kept as',cell:r=>e(r.value.semantics??'')}],r=>`<a class="g-link" href="/api/gauge/archives/${e(r.id)}">${r.value.mediaType==='application/json'?(r.value.harvestFinance?'Download retained Harvest finance':'Download retained Forecast source'):'Download historical PDF'}</a>`)
  }
  if(section==='access'){

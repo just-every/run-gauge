@@ -648,6 +648,12 @@
       "name": "0104_gauge_timesheet_reminders.sql",
       "sha256": "7b2d715a9f5f6417bae397454992341204283b32d9d54e34861256aea5062a2f",
       "sql": "CREATE TABLE g_timesheet_nudges (\n person_id TEXT NOT NULL REFERENCES g_people(id) ON DELETE CASCADE,\n week_start TEXT NOT NULL,\n first_reminded_at INTEGER NOT NULL,\n PRIMARY KEY (person_id, week_start)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0105_gauge_harvest_openings.sql",
+      "sha256": "0cf902fc37e653f681155b6f8fc050378acf674fa62faffb0a35776b9af5161a",
+      "sql": "-- A Harvest invoice is adopted once per original account, even if imported\n-- through multiple package namespaces or approved in concurrent requests.\nCREATE UNIQUE INDEX g_harvest_opening_once ON g_invoices(\n json_extract(data,'$.harvestOpening.account'), json_extract(data,'$.harvestOpening.invoiceId')\n) WHERE json_extract(data,'$.harvestOpening.account') IS NOT NULL;\n\n-- Preserve the completed source provenance and the original finance artifacts\n-- while Gauge owns an opening from that namespace.\nCREATE TRIGGER g_harvest_opening_keeps_source BEFORE UPDATE OF state ON ik_jobs\nWHEN OLD.destination='gauge' AND NEW.state IN ('undoing','rolling_back')\n AND EXISTS(SELECT 1 FROM g_invoices WHERE json_extract(data,'$.harvestOpening.namespace')=OLD.namespace)\nBEGIN SELECT RAISE(ABORT,'SOURCE_RETAINED_FOR_HARVEST_OPENING'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -13,7 +13,7 @@ export function cashLineage(c: Lineage) {
   for (const [field, [label, formula]] of Object.entries(formulas)) {
    const e = c.evidence()
    for (const x of cash.engagements.filter((x: any) => x.currency === row.currency)) {
-    const items = x.items.filter((i: any) => (field === 'invoicesMinor' ? i.invoiceMonth : field === 'expectedMinor' ? i.cashMonth : i.historicalMonth ?? i.cashMonth) === row.month)
+    const items = x.items.filter((i: any) => (field === 'invoicesMinor' ? (i.invoiceSnapshot?.value.harvestOpening?null:i.invoiceMonth) : field === 'expectedMinor' ? i.cashMonth : i.historicalMonth ?? i.cashMonth) === row.month)
     if (!items.length && x.complete) continue
     c.row(e, 'engagements', x.engagementId); c.row(e, 'clients', x.clientId)
     for (const i of items) {

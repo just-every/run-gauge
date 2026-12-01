@@ -6,7 +6,7 @@ import { workbook } from './fixtures/harvest-workbook.mjs'
 
 // MIGRATE-002: source raw/rounded time, historical rates, invoice and approval/lock evidence
 // through native preview, apply, state, retained originals, billing refusal and browser doors.
-const h = await harness({ currency: 'USD', timezone: 'America/New_York' })
+const h = await harness({ currency: 'USD', timezone: 'America/New_York', now: '2026-12-01T16:00:00Z' })
 let browser
 try {
  const { cmd, state, request, owner } = h
@@ -25,10 +25,17 @@ try {
  const referenceManifest=JSON.parse(await readFile('tests/fixtures/harvest/manifest.json','utf8'))
  pack.manifest.sourceCoverage=referenceManifest.sourceCoverage
  pack.manifest.finance=referenceManifest.finance
- pack.files['finance.json']=JSON.stringify({expenses:[],estimates:[],retainers:[],invoices:[{id:'INV-204',clientId:'northstar',projectId:'launch',date:'2026-09-30',amountMinor:22500,paidMinor:5000,outstandingMinor:17500,currency:'USD'}],payments:[{id:'synthetic-gauge-payment-1',invoiceId:'INV-204',date:'2026-10-02',amountMinor:5000,currency:'USD'}]})
- pack.manifest.sourceCoverage.invoices.count=1;pack.manifest.sourceCoverage.payments.count=1
+ Object.assign(pack.manifest.finance.columns.invoices,{reference:'number',dueDate:'dueDate',projectId:'projectId'})
+ pack.files['finance.json']=JSON.stringify({expenses:[],estimates:[],retainers:[],invoices:[
+  {id:'INV-204',number:'204-A',clientId:'northstar',projectId:'launch',date:'2026-09-30',dueDate:'2026-10-30',amountMinor:22500,paidMinor:5000,outstandingMinor:17500,currency:'USD',sourceMemo:'Keep this unmapped field in the original'},
+  {id:'INV-205',number:'205-A',clientId:'northstar',projectId:'launch',date:'2026-10-04',dueDate:'2026-11-03',amountMinor:1500,paidMinor:1500,outstandingMinor:0,currency:'USD'},
+ ],payments:[
+  {id:'synthetic-gauge-payment-1',invoiceId:'INV-204',date:'2026-10-02',amountMinor:5000,currency:'USD'},
+  {id:'synthetic-gauge-payment-2',invoiceId:'INV-205',date:'2026-10-20',amountMinor:1500,currency:'USD'},
+ ]})
+ pack.manifest.sourceCoverage.invoices.count=2;pack.manifest.sourceCoverage.payments.count=2
  const zero={expenseMinor:0,estimateMinor:0,invoiceMinor:0,invoicePaidMinor:0,paidMinor:0,outstandingMinor:0,openingMinor:0,allowanceMinor:0,usedMinor:0,closingMinor:0,carryInMinor:0,carryOutMinor:0}
- pack.manifest.finance.controls={counts:{expenses:0,estimates:0,invoices:1,payments:1,retainers:0},financial:{'northstar/2026-09/USD':{...zero,invoiceMinor:22500,invoicePaidMinor:5000,outstandingMinor:17500},'northstar/2026-10/USD':{...zero,paidMinor:5000}}}
+ pack.manifest.finance.controls={counts:{expenses:0,estimates:0,invoices:2,payments:2,retainers:0},financial:{'northstar/2026-09/USD':{...zero,invoiceMinor:22500,invoicePaidMinor:5000,outstandingMinor:17500},'northstar/2026-10/USD':{...zero,invoiceMinor:1500,invoicePaidMinor:1500,paidMinor:6500}}}
  pack.manifest.sourceCoverage.time.count=2
  const rows = pack.files['time.csv'].trimEnd().split('\n').map(line => line.split(','))
  rows[1][3] = 46269 // 2026-09-04 in the Excel 1900 date system.
@@ -40,6 +47,7 @@ try {
  const xlsx = structuredClone(pack); delete xlsx.files['time.csv']
  xlsx.manifest.timeWorksheet = 'Detailed time'; xlsx.workbook = { base64: bytes.toString('base64') }
  const xlsxPreview = await cmd('import:preview', { package: xlsx })
+ assert(xlsxPreview.omissions.some(reason=>reason.includes('Unmapped finance fields')))
  assert.deepEqual(xlsxPreview.timeControls, pack.manifest.timeReconciliation, 'MIGRATE-002 XLSX controls match independent report')
  assert.deepEqual(xlsxPreview.timeSources, ['brand', 'web'].map((sourceId, i) => ({ sourceId, location: { artifact: 'time.xlsx', row: [2, 4][i], pointer: 'Detailed time' } })), 'MIGRATE-002 worksheet and original row locations')
  const modern = structuredClone(xlsx), modernRows = structuredClone(rows)
@@ -120,6 +128,10 @@ try {
  await capture('harvest-preview')
  await page.getByRole('button', { name: 'Apply first bounded batch' }).click()
  const workbookOriginalsPath = await page.getByRole('link', { name: 'Download retained originals and manifest' }).first().getAttribute('href')
+ const jobId=workbookOriginalsPath.split('/').at(-1)
+ let job=await cmd('import:read',{id:jobId})
+ while(job.state==='applying')job=await cmd('import:resume',{id:jobId})
+ assert.equal(job.state,'completed')
  let data = await state()
  assert.equal(data.data.time.length, 2)
  const brand = data.data.time.find(r => r.value.source.externalId === 'brand'), web = data.data.time.find(r => r.value.source.externalId === 'web')
@@ -138,6 +150,12 @@ try {
  let replay = await cmd('import:create', { package: pack, fingerprint: again.fingerprint })
  while (['queued', 'applying'].includes(replay.state)) replay = await cmd('import:resume', { id: replay.id })
  assert.equal((await state()).data.time.length, 2)
+ const relabelled = structuredClone(pack)
+ for(const coverage of Object.values(relabelled.manifest.sourceCoverage))coverage.account='synthetic-different-harvest-account'
+ const relabelledPreview=await cmd('import:preview',{package:relabelled})
+ let relabelledJob=await cmd('import:create',{package:relabelled,fingerprint:relabelledPreview.fingerprint})
+ while(['queued','applying'].includes(relabelledJob.state))relabelledJob=await cmd('import:resume',{id:relabelledJob.id})
+ assert.equal(relabelledJob.state,'completed')
 
  // Source billing flags still refuse re-billing after ordinary native review; source rounding never replaces actual time.
  const engagement = data.data.engagements[0]
@@ -157,6 +175,165 @@ try {
  const afterEdit = await cmd('import:preview', { package: xlsx })
  await cmd('import:create', { package: xlsx, fingerprint: afterEdit.fingerprint }, owner, 409)
  assert.deepEqual((await state()).data.time.find(r => r.id === final.id), final, 'Reimport preserves later native approval')
+ await page.goto(h.origin + '/app/imports')
+ const comparison={jobId,cutoverDate:'2026-11-01',invoiceCount:1,invoiceMinor:1500,paymentCount:2,paymentMinor:6500}
+ const compare='import:harvest:cutover-preview',adopt='import:harvest:cutover-adopt'
+ const finance=await h.invite('cutover-finance')
+ await cmd('grant',{operatorId:finance.id,personId:data.data.people[0].id,role:'finance',enabled:true})
+ const staff=await h.invite('cutover-staff')
+ await cmd('grant',{operatorId:staff.id,personId:data.data.people[0].id,role:'staff',enabled:true})
+ await cmd(compare,comparison,staff.cookie,403)
+ const earlier=await cmd(compare,{...comparison,cutoverDate:'2026-10-01',invoiceMinor:22500,paymentCount:0,paymentMinor:0},finance.cookie)
+ assert(earlier.candidates[0].problems.includes('Harvest has payment activity on or after cutover.'))
+ const canAdopt=await cmd(compare,comparison,finance.cookie)
+ assert.equal(canAdopt.canAdopt,true,JSON.stringify(canAdopt.candidates))
+ assert.deepEqual(canAdopt.totals,{invoiceCount:1,invoiceMinor:1500,paymentCount:2,paymentMinor:6500})
+ assert.deepEqual(canAdopt.candidates.map(c=>[c.invoiceId,c.reference,c.openingMinor]),[['INV-204','204-A',17500]])
+ const decision={...comparison,invoiceId:'INV-204',fingerprint:canAdopt.candidates[0].fingerprint,confirm:'adopt-harvest-opening',reason:'Move reviewed October balances to Gauge'}
+ await cmd(adopt,decision,finance.cookie,403)
+ assert.equal((await h.post('/api/gauge/command',{action:compare,...comparison})).status,401)
+ await cmd(adopt,{...decision,fingerprint:'stale'},owner,409)
+ const mismatch=await cmd(compare,{...comparison,paymentMinor:6499})
+ assert.equal(mismatch.canAdopt,false)
+ const blocked=await cmd(adopt,{...decision,paymentMinor:6499,fingerprint:mismatch.candidates[0].fingerprint},owner,409)
+ assert.match(blocked.error,/totals differ/)
+ assert.equal((await state()).data.invoices.length,0)
+
+ const unmapped=structuredClone(xlsx)
+ unmapped.manifest.namespace='harvest-cutover-unmapped-reference'
+ for(const coverage of Object.values(unmapped.manifest.sourceCoverage))coverage.account='synthetic-unmapped-reference'
+ delete unmapped.manifest.finance.columns.invoices.reference
+ const unmappedPreview=await cmd('import:preview',{package:unmapped},finance.cookie)
+ let unmappedJob=await cmd('import:create',{package:unmapped,fingerprint:unmappedPreview.fingerprint},finance.cookie)
+ while(unmappedJob.state==='applying')unmappedJob=await cmd('import:resume',{id:unmappedJob.id},finance.cookie)
+ assert.equal(unmappedJob.state,'completed')
+ const unmappedComparison=await cmd(compare,{...comparison,jobId:unmappedJob.id})
+ assert.equal(unmappedComparison.canAdopt,false)
+ assert.deepEqual(unmappedComparison.findings,[])
+ const [unmappedInvoice]=unmappedComparison.candidates
+ assert.equal(unmappedInvoice.reference,null)
+ assert.match(unmappedInvoice.problems.join(' '),/Map the original Harvest invoice reference/)
+ await cmd(adopt,{...decision,jobId:unmappedJob.id,fingerprint:unmappedInvoice.fingerprint},owner,409)
+
+ // A complete comparison month can still omit earlier payments on an open invoice.
+ const shortened=structuredClone(xlsx)
+ shortened.manifest.namespace='harvest-cutover-short-payment-history'
+ for(const coverage of Object.values(shortened.manifest.sourceCoverage))coverage.account='synthetic-short-payment-history'
+ const paymentCoverage=shortened.manifest.sourceCoverage.payments
+ paymentCoverage.historyRange.from='2026-10-01'
+ paymentCoverage.windows[0].from='2026-10-01'
+ const shortenedPreview=await cmd('import:preview',{package:shortened})
+ assert.equal(shortenedPreview.canApply,true,'The original payment capture reconciles within its declared range')
+ let shortenedJob=await cmd('import:create',{package:shortened,fingerprint:shortenedPreview.fingerprint})
+ while(shortenedJob.state==='applying')shortenedJob=await cmd('import:resume',{id:shortenedJob.id})
+ assert.equal(shortenedJob.state,'completed')
+ const shortenedComparison=await cmd(compare,{...comparison,jobId:shortenedJob.id},finance.cookie)
+ assert.deepEqual(shortenedComparison.totals,canAdopt.totals)
+ assert.deepEqual(shortenedComparison.findings,[],'The full comparison month itself reconciles')
+ assert.equal(shortenedComparison.canAdopt,false)
+ const [held]=shortenedComparison.candidates
+ assert.equal(held.invoiceId,'INV-204')
+ const missingHistory=/Harvest payment history starts on 2026-10-01.*original invoice date, 2026-09-30/
+ assert.match(held.problems.join(' '),missingHistory)
+ const incomplete=await cmd(adopt,{...decision,jobId:shortenedJob.id,fingerprint:held.fingerprint},owner,409)
+ assert.match(incomplete.error,missingHistory)
+ assert.equal((await state()).data.invoices.length,0)
+
+ await page.reload()
+ await page.getByLabel('Completed Harvest import').selectOption(shortenedJob.id)
+ await page.getByLabel('Cutover date (first day after the comparison month)',{exact:true}).fill(comparison.cutoverDate)
+ await page.getByLabel('Shadow invoice count').fill('1')
+ await page.getByLabel('Shadow invoice total (USD)').fill('15.00')
+ await page.getByLabel('Shadow payment count').fill('2')
+ await page.getByLabel('Shadow payment total (USD)').fill('65.00')
+ await page.getByRole('button',{name:'Compare month'}).click()
+ assert.match(await page.locator('#harvest-cutover').innerText(),missingHistory)
+ assert.equal(await page.getByRole('button',{name:'Adopt opening balance'}).count(),0)
+
+ await page.getByLabel('Completed Harvest import').selectOption(jobId)
+ await page.getByLabel('Cutover date (first day after the comparison month)',{exact:true}).fill(comparison.cutoverDate)
+ await page.getByLabel('Shadow invoice count').fill('1')
+ await page.getByLabel('Shadow invoice total (USD)').fill('15.00')
+ await page.getByLabel('Shadow payment count').fill('2')
+ await page.getByLabel('Shadow payment total (USD)').fill('64.99')
+ await page.getByRole('button',{name:'Compare month'}).click()
+ assert.match(await page.locator('#harvest-cutover').innerText(),/totals differ/)
+ assert.equal(await page.getByRole('button',{name:'Adopt opening balance'}).count(),0)
+ await page.getByLabel('Shadow payment total (USD)').fill('65.00')
+ await page.getByRole('button',{name:'Compare month'}).click()
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1100})
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`MIGRATE-010 comparison fits ${width}`)
+ }
+ assert.equal(await page.getByRole('button',{name:'Adopt opening balance'}).count(),1,await page.locator('#harvest-cutover').innerText())
+ await page.getByLabel('Cutover reason').fill(decision.reason)
+ const [submission]=await Promise.all([
+  page.waitForRequest(r=>r.method()==='POST'&&new URL(r.url()).pathname==='/app/action'),
+  page.getByRole('button',{name:'Adopt opening balance'}).click(),
+ ])
+ const [retry]=await Promise.all([
+  request('/app/action',owner,{method:'POST',body:submission.postDataBuffer(),headers:{origin:h.origin,'content-type':submission.headers()['content-type']}}),
+  page.waitForURL('**/app/billing?saved=1#invoice-*'),
+ ])
+ assert.equal(retry.status,303)
+ assert.equal(retry.headers.get('location'),new URL(page.url()).pathname+new URL(page.url()).search+new URL(page.url()).hash)
+ await cmd(adopt,decision,owner,409)
+ const mismatchedAccount=await cmd(compare,{...comparison,jobId:relabelledJob.id},finance.cookie)
+ assert.equal(mismatchedAccount.canAdopt,false)
+ assert.match(mismatchedAccount.findings.join(' '),/linked to a different Harvest account/)
+ await cmd(adopt,{...decision,jobId:relabelledJob.id,fingerprint:mismatchedAccount.candidates[0].fingerprint},owner,409)
+ await cmd('import:undo',{id:jobId},owner,409)
+ const ledger=await state()
+ assert.equal(ledger.data.invoices.length,1)
+ assert.equal(ledger.data.payments.length,0,'Historical cash remains in Harvest')
+ const [opening]=ledger.data.invoices
+ assert.equal(opening.value.totalMinor,17500)
+ assert.equal(opening.value.harvestOpening.openingMinor,17500)
+ assert.equal(opening.value.harvestOpening.priorPaidMinor,5000)
+ assert.equal(opening.value.reference,'204-A')
+ assert.equal(opening.value.harvestOpening.invoiceId,'INV-204')
+ assert.equal(opening.value.harvestOpening.cutoverDate,'2026-11-01')
+ assert.equal(opening.value.dueDate,'2026-10-30')
+ assert.match(await page.locator('#invoice-'+opening.id).innerText(),/Harvest invoice 204-A.*Opening balance \$175\.00/s)
+ const historyResponse=await request('/api/gauge/archives/'+opening.value.harvestOpening.archiveId,owner)
+ assert.equal(historyResponse.status,200)
+ assert.equal((await historyResponse.json()).record.reference,'204-A')
+ assert.equal((await request('/api/gauge/archives/'+opening.value.harvestOpening.archiveId,staff.cookie)).status,403)
+ const financeOriginal=retained.find(o=>o.kind==='artifact'&&o.name==='finance.json')
+ assert.equal(Buffer.from(financeOriginal.original.base64,'base64').toString(),pack.files['finance.json'])
+ const readReceivables=async asOf=>(await request('/api/gauge/receivables?asOf='+asOf,owner)).json()
+ assert.equal((await readReceivables('2026-10-31')).invoices.length,0)
+ const atCutover=await readReceivables('2026-11-01')
+ assert.equal(atCutover.invoices[0].harvestOpening.reference,'204-A')
+ for(const row of [atCutover.invoices[0],atCutover.totals[0],atCutover.clients[0].totals[0]]){
+  assert.deepEqual([row.invoicedMinor,row.openingBalanceMinor,row.openMinor],[0,17500,17500])
+ }
+ const statementResponse=await request('/api/gauge/receivables.csv?asOf=2026-11-01&fingerprint='+atCutover.fingerprint,owner)
+ assert.equal(statementResponse.status,200)
+ const statement=await statementResponse.text()
+ assert.match(statement,/^"row".*"opening balance minor"\r?$/m)
+ assert.match(statement,/^"opening balance".*"204-A","0","0","17500".*,"17500"\r?$/m)
+ const unrelatedClient=(await state()).data.clients.find(r=>r.id!==opening.value.clientId)
+ const otherStatement=await request('/api/gauge/receivables?asOf=2026-11-01&clientId='+unrelatedClient.id,finance.cookie)
+ assert.deepEqual((await otherStatement.json()).invoices,[])
+ assert.equal((await request('/api/gauge/receivables?asOf=2026-11-01',staff.cookie)).status,403)
+ const priorReceipt=await cmd('receipt:record',{clientId:opening.value.clientId,currency:'USD',date:'2026-10-31',amountMinor:1000,reference:'Pre-cutover bank receipt'},finance.cookie)
+ const oldAllocation=await cmd('receipt:allocate',{...priorReceipt,invoiceId:opening.id,date:'2026-11-01',amountMinor:1000},finance.cookie,400)
+ assert.match(oldAllocation.error,/Receipt predates the Harvest cutover/)
+ assert.equal(await page.locator('#stripe-'+opening.id).count(),0)
+ const checkout=await cmd('stripe:checkout',{id:opening.id,revision:opening.revision,amountMinor:1000},owner,409)
+ assert.match(checkout.error,/Record received payments/)
+ const match=await cmd('period:match',{invoiceId:opening.id,invoiceRevision:opening.revision,month:'2026-11'},finance.cookie,409)
+ assert.match(match.error,/reconciled through Imports/)
+ const receipt={id:opening.id,revision:opening.revision,amountMinor:2500,reference:'Post-cutover bank receipt'}
+ await cmd('payment:record',{...receipt,date:'2026-10-31'},finance.cookie,400)
+ await cmd('payment:record',{...receipt,date:'2026-11-01'},finance.cookie)
+ assert.equal((await readReceivables('2026-11-01')).invoices[0].openMinor,15000)
+ const report=await (await request('/api/gauge/state?from=2026-11-01&to=2026-11-30&asOf=2026-11-01',owner)).json()
+ for(const row of [report.cash.issuedTotals[0],report.revenueDashboard.wip[0]]){
+  assert.deepEqual([row.invoicedMinor,row.openingBalanceMinor,row.paidMinor,row.openMinor],[0,17500,2500,15000])
+ }
+ console.log('PASS MIGRATE-010 Harvest monthly finance mismatch blocks cutover; owner adoption, exact replay, original reference and opening balance, dated receipt, and 1440/390 Imports forms')
  console.log('PASS MIGRATE-002 XLSX bounded value-only decoding, worksheet selection, binary custody, cross-format replay; raw 7596 / rounded 8100 seconds, historical rates, invoice reference, source approval/lock evidence, independent controls, preview/apply, native approval, duplicate-billing refusal and original custody')
 } finally { await browser?.close(); await h.dispose() }
 

@@ -20,7 +20,7 @@ const revisions = (rows: Pick<Row, 'id' | 'revision'>[]) => rows.map(r => [r.id,
 async function reminderSnapshot(env: Bindings, a: Actor, invoiceId: string | null) {
  need(finance(a), 'Finance access required', 403)
  const today = workDate(Date.now(), a.timezone)
- const invoices = "FROM g_invoices WHERE json_extract(data,'$.issueDate')<=? AND json_extract(data,'$.dueDate')<? AND (? IS NULL OR id=?)"
+ const invoices = "FROM g_invoices WHERE json_extract(data,'$.issueDate')<=? AND json_extract(data,'$.dueDate')<? AND json_type(data,'$.harvestOpening') IS NULL AND (? IS NULL OR id=?)"
  const selected = `(SELECT id ${invoices})`
  const args = [today, today, invoiceId, invoiceId]
  const results = await env.DB.batch<RecordRow>([

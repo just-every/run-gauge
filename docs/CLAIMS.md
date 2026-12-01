@@ -116,7 +116,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `MIGRATE-007` | done | `src/gauge/productive.ts`; `src/gauge/ui-productive.ts`; `tests/gauge-productive.mjs` |
 | `MIGRATE-008` | partial | `src/gauge/rocketlane.ts`; `src/gauge/rocketlane-cutover.ts`; `src/gauge/ui-rocketlane.ts`; `tests/gauge-rocketlane.mjs` |
 | `MIGRATE-009` | done | `tests/gauge-float.mjs`; `tests/fixtures/float-native-journey.mjs`; `tests/fixtures/float-deletion-journey.mjs`; `tests/fixtures/scoro-restore.mjs` |
-| `MIGRATE-010` | partial | `src/gauge/harvest.ts`; `src/gauge/imports.ts`; `tests/gauge.mjs` |
+| `MIGRATE-010` | partial | `src/gauge/harvest-finance.ts`; `src/gauge/harvest-cutover.ts`; `src/gauge/imports.ts`; `tests/gauge-harvest-history.mjs` |
 | `GOVERN-001` | done | `src/gauge/approval-policy.ts`; `src/gauge/catalog.ts`; `tests/gauge-approvals.mjs` |
 | `GOVERN-002` | done | `src/gauge/store.ts`; `src/gauge/reports.ts`; `src/gauge/time-review.ts`; `tests/gauge.mjs` |
 | `GOVERN-003` | partial | `tests/gauge-handoffs.mjs`; `migrations/core/0085_gauge_client_roles.sql`; `tests/gauge-client-roles.mjs`; `tests/gauge-handoffs.mjs` |

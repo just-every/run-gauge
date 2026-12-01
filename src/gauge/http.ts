@@ -169,6 +169,8 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='retainer:preview')return new Response(await appPage(env,a,'engagements',{edit:result.engagementId,retainerPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='delivery:preview')return new Response(await appPage(env,a,'engagements',{edit:result.engagementId,deliveryPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='staffing:preview')return new Response(await appPage(env,a,'capacity',{edit:input.id,from:result.parts[0].from,schedulePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action==='import:harvest:cutover-preview')return new Response(await appPage(env,a,'imports',{harvestCutover:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action==='import:harvest:cutover-adopt')return new Response(null,{status:303,headers:{...headers,location:`/app/billing?saved=1#invoice-${encodeURIComponent(result.id)}`}})
    if(action==='import:rocketlane:cutover-preview')return new Response(await appPage(env,a,'imports',{rocketlaneCutover:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='import:toggl:preview')return new Response(await appPage(env,a,'imports',{togglPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action.startsWith('import:toggl:'))return new Response(null,{status:303,headers:{...headers,location:'/app/imports?saved=1#toggl-import'}})

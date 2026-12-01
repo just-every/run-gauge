@@ -29,6 +29,7 @@ async function account(env:Bindings,a:Actor,key:string,digest:string,input:Value
 
 async function checkout(env:Bindings,a:Actor,key:string,digest:string,input:Value){
  const tx=stripeTx(env,a,key,'stripe:checkout'),invoice=await get(env,'invoices',text(input.id??input.invoiceId,'Invoice'))
+ need(!invoice.value.harvestOpening,'Record received payments against Harvest opening balances in Billing',409)
  need(invoice.revision===(input.revision??input.invoiceRevision),'Choose the exact invoice revision',409);tx.observe('invoices',invoice)
  const connection=await stripeConnection(env,tx,input.connectionId)
  const method=text(input.method,'Payment method')

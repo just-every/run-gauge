@@ -44,7 +44,7 @@ export async function periodPreview(env:Bindings,a:Actor,input:Value,tx?:Transac
   const recorded=sum(time.filter(t=>t.value.personId===person.id&&t.value.durationSeconds>0).map(t=>t.value.durationSeconds))
   if(expected>recorded)blocking.push({kind:'people',id:person.id,reason:'Missing time against the recorded calendar',expectedSeconds:expected,recordedSeconds:recorded})
  }
- const invoices=data.invoices.filter(i=>inWindow(i.value.issueDate,window.from,window.to)),standings=liveInvoices(data,window.to)
+ const invoices=data.invoices.filter(i=>!i.value.harvestOpening&&inWindow(i.value.issueDate,window.from,window.to)),standings=liveInvoices(data,window.to)
  for(const invoice of invoices){const standing=standings.find(s=>s.invoice.id===invoice.id),net=standing?.netMinor??0,credits=data.invoiceCorrections.filter(c=>c.value.invoiceId===invoice.id&&c.value.status==='issued'&&c.value.date<=window.to).map(c=>({id:c.id,revision:c.revision})),basis=sha256(canonicalJson({invoice,credits,net})),match=data.periodMatches.find(m=>m.value.invoiceId===invoice.id&&m.value.month===window.month&&m.value.basis===basis&&m.value.amountMinor===net&&m.value.currency===invoice.value.currency)
   if(!match)blocking.push({kind:'invoices',id:invoice.id,reason:'Unmatched invoice or changed reconciliation basis',amountMinor:net,currency:invoice.value.currency,basis})
  }
@@ -74,6 +74,7 @@ export async function periodCommand(env:Bindings,a:Actor,tx:Transaction,action:s
  need(finance(a),'Finance access required',403)
  if(action==='period:match'){
   const invoice=await get(env,'invoices',text(input.invoiceId,'Invoice'));need(invoice.revision===input.invoiceRevision,'Invoice changed; review its exact revision',409);tx.observe('invoices',invoice)
+  need(!invoice.value.harvestOpening,'Harvest opening balances are reconciled through Imports',409)
   const window=bounds(input.month);need(inWindow(invoice.value.issueDate,window.from,window.to),'Invoice is outside this agency month')
   const corrections=await all(env,'invoiceCorrections');for(const c of corrections)tx.observe('invoiceCorrections',c);tx.guard('(SELECT COUNT(*) FROM g_invoiceCorrections)=?',corrections.length)
   const standing=liveInvoices({invoices:[invoice],invoiceCorrections:corrections},window.to)[0],net=standing?.netMinor??0

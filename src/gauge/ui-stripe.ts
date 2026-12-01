@@ -31,6 +31,7 @@ function processorPayment(payment: Row, currency: string, connected: boolean): s
 /** Called only within the native owner's invoice view. All writes bind exact revisions. */
 export function stripeInvoiceControls(report: any, invoice: Row, today: string, connected: ReadonlySet<string>): string {
  const d = report.data, v = invoice.value
+ if(v.harvestOpening)return ''
  const links: Row[] = d.paymentLinks.filter((r: Row) => r.value.invoiceId === invoice.id)
  const payments: Row[] = d.processorPayments.filter((r: Row) => r.value.invoiceId === invoice.id)
  const corrections: Row[] = d.invoiceCorrections.filter((r: Row) => r.value.invoiceId === invoice.id && r.value.status === 'issued')

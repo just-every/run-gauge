@@ -3,13 +3,19 @@ import { type Row, type Value, sum } from './model'
 /** Finance report projection. One immutable document remains one receivable.
  * Receipts and promises use cumulative half-up shares of the live line balances,
  * so project and phase figures reconcile exactly, including the final cent. */
-export function projectBillingData(data:Record<string,Row[]>,engagementId:string,asOf='9999-12-31',phaseKey?:string):Record<string,Row[]> {
+export function projectBillingData(data:Record<string,Row[]>,engagementId:string,asOf='9999-12-31',phaseKey?:string,includeOpenings=false):Record<string,Row[]> {
  const matches=(line:Value,parent:Row)=>{
   const source=line.sourceSnapshot?.value??(data[line.kind]??[]).find(r=>r.id===line.sourceId)?.value
   return (line.engagementId??source?.engagementId??parent.value.engagementId)===engagementId && (phaseKey===undefined||(line.phaseKey??source?.phaseKey)===phaseKey)
  }
  const projected={...data},weights=new Map<string,{before:number;through:number;total:number}>()
  projected.invoices=(data.invoices??[]).flatMap(invoice=>{
+  if(invoice.value.harvestOpening){
+   if(!includeOpenings||phaseKey!==undefined||invoice.value.engagementId!==engagementId)return []
+   const total=invoice.value.totalMinor
+   weights.set(invoice.id,{before:0,through:total,total})
+   return [invoice]
+  }
   const all:Value[]=invoice.value.lines,lines=all.filter(l=>matches(l,invoice));if(!lines.length)return []
   // Group by stable project and phase identity before allocating each amount.
   const key=(l:Value)=>JSON.stringify([l.engagementId??l.sourceSnapshot?.value.engagementId??invoice.value.engagementId,l.phaseKey??l.sourceSnapshot?.value.phaseKey??null])

@@ -97,6 +97,7 @@ export async function receiptCommand(env: Bindings, a: Actor, tx: Transaction, a
   tx.observe('clientReceipts', receipt); tx.observe('invoices', invoice)
   need(invoice.value.clientId === receipt.value.clientId, 'A receipt allocates only to its own client\'s invoices')
   need(invoice.value.currency === receipt.value.currency, 'Receipt and invoice currencies differ; no implicit FX')
+  need(!invoice.value.harvestOpening || receipt.value.date >= invoice.value.harvestOpening.cutoverDate, 'Receipt predates the Harvest cutover')
   const on = date(input.date), amountMinor = integer(input.amountMinor, 'Allocated amount', 1, Number.MAX_SAFE_INTEGER)
   need(on >= receipt.value.date && on >= invoice.value.issueDate, 'Allocation date precedes the receipt or the invoice issue date')
   const openMinor = invoice.value.totalMinor - await settledMinor(env, invoice.id)

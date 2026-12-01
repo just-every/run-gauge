@@ -93,6 +93,7 @@ const suites = [
   "node",
   "tests/gauge-timesheets.mjs"
  ],
+ ["node", "tests/gauge-timer-recovery.mjs"],
  [
   "node",
   "tests/gauge-handoffs.mjs"
@@ -150,6 +151,7 @@ const groups = [
   "gauge-rocketlane.mjs",
   "gauge-retainers.mjs",
   "gauge-timesheets.mjs",
+  "gauge-timer-recovery.mjs",
   "gauge-tasks.mjs",
   "gauge-audit.mjs"
  ],

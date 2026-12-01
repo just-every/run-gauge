@@ -1089,6 +1089,10 @@
       "sha256": "26c380e6dd4d3078b0111db3e486fd9ff3e81f93f5b27a61a2d8d7cc80608085",
       "executable": false
     },
+    "public/gauge-timer-recovery.js": {
+      "sha256": "8c42ef60e63e7218f9adc569b63c3ef07cc5810ad9dbe495baa7ec8e6dd29c09",
+      "executable": false
+    },
     "public/gauge.css": {
       "sha256": "beb4002a780d3509c7686c524d06b50b0438d9bcd773f715fe20e5ee62243e56",
       "executable": false
@@ -1394,7 +1398,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "a23ad79de7f443d07d324d27d87173f43660c34e194261ddddea1d49f6d8ae67",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1810,7 +1814,7 @@
       "executable": false
     },
     "src/gauge/form-input.ts": {
-      "sha256": "1066568c0d7f01e432b85e10133d81917690d4d396e1d7ba171da8855c151948",
+      "sha256": "a405f48ede2a552062038a80b05e29287b1ff018feac1c93c1c2c1022f02b843",
       "executable": false
     },
     "src/gauge/fx-rates.ts": {
@@ -1858,7 +1862,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "b2490f95dafa9b67ca1b1105a93cf95e17d194d734edb864c97838c9ad162314",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2382,7 +2386,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "c3d677d4ce01952180c21f210bc68039e11a05146636fe660248173cefb0a67f",
+      "sha256": "6fa00f0a78c7351d83e7b960931e0565a7633dde8f5ffba6a98144a733a5d08d",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -2706,7 +2710,7 @@
       "executable": false
     },
     "src/gauge/ui-time.ts": {
-      "sha256": "2f04813473e3c482bfca00f93a54687eea7f67d9ee334d2770cff8f03333a79c",
+      "sha256": "156b470c8419de0e6c7a61d13810df3990f2006421e5bc65b4cb4cce16b898e2",
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
@@ -4754,7 +4758,7 @@
       "executable": false
     },
     "tests/gauge-harness.mjs": {
-      "sha256": "6c3fa2f1a86e57bcc0b81000eaec5bb5196c84a3fa19633cceeeb2148e8bf051",
+      "sha256": "98abde02036d09c35f1dff05fa600b2275afe5662ffd2fa93002f35583892913",
       "executable": false
     },
     "tests/gauge-harvest-history.mjs": {
@@ -4923,6 +4927,10 @@
     },
     "tests/gauge-time-review.mjs": {
       "sha256": "e9e48a3136c2d5b10a9b96825c9f4bc04667659d96bddc31bd290b4ce7d25310",
+      "executable": false
+    },
+    "tests/gauge-timer-recovery.mjs": {
+      "sha256": "db364db18376ac90d0c823ac7e6a7e2d816f8dcd956a438b74972ed49e843e7e",
       "executable": false
     },
     "tests/gauge-timesheets.mjs": {

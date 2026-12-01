@@ -29,10 +29,30 @@ export function zonedInstant(local: string, timeZone: string) {
 }
 
 /** An instant as a datetime-local value in its work timezone. */
-export function localValue(ms: number | string | null | undefined, timeZone: string) {
+export function localValue(ms: number | string | null | undefined, timeZone: string, seconds = false) {
  if (ms == null || ms === '') return ''
- const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]))
- return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+ const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined }).formatToParts(new Date(ms)).map(x => [x.type, x.value]))
+ return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}${seconds ? `:${p.second}` : ''}`
+}
+
+/** Resolve a confirmed wall time without guessing during a repeated clock hour. */
+export function confirmedWallTime(value: unknown, offset: unknown, timezone: string) {
+ const local = String(value ?? '')
+ need(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(local), 'Enter the actual stop date and time')
+ const clock = local.length === 16 ? `${local}:00` : local
+ const wall = Date.parse(`${clock}Z`)
+ need(Number.isFinite(wall), 'Enter a valid stop date and time')
+ if (offset) {
+  need(typeof offset === 'string' && /^[+-]\d{2}:\d{2}$/.test(offset), 'Enter a UTC offset such as -05:00')
+  const stop = Date.parse(`${clock}${offset}`)
+  need(Number.isFinite(stop) && localValue(stop, timezone, true) === clock, 'That stop time and offset do not match the work timezone')
+  return stop
+ }
+ const offsets = new Set([wall - 86400000, wall, wall + 86400000].map(at => offsetMinutes(at, timezone)))
+ const matches = [...offsets].map(minutes => wall - minutes * 60000).filter(at => localValue(at, timezone, true) === clock)
+ need(matches.length > 0, 'That stop time does not exist in the work timezone')
+ need(matches.length === 1, 'That clock time occurs twice. Enter the UTC offset for the occurrence you worked')
+ return matches[0]
 }
 
 function readCustomForm(form:FormData,input:Value,prefix:string,destination:string){

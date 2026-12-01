@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b7148cdf1032d80a862e19d38c58d8d672e0914c75be6c8baef14468252e7edd",
+      "sha256": "d5d8437a6319adb158e277eaf2350b251075346dff0bf12ccdff1336a352c99a",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "3c423cf711bed2cddee7f476f81af7fb228cda0ba7c0cf484635e10a318831da",
+      "sha256": "f377eb89dddcbf5297d0e3785a7ab1138a45693a74fa1227200b9d92598c8af4",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c59afa26efc09b67338d8a703a1c99a425c0fecda1d25ff8cff07e2501899e93",
+      "sha256": "f46cc778b17903e164d4d572db79ca384fb481dd9cc352f196c82ade6f33aa8d",
       "executable": false
     },
     "DEMO.md": {
@@ -2095,7 +2095,7 @@
       "executable": false
     },
     "src/gauge/recovery-feasibility.ts": {
-      "sha256": "21caa5b926d17fcc7db4d149b12d24d19a79eef19f2aec6ac25e7872b247fe26",
+      "sha256": "1a6963db7ce9e1c58042cf2387e66db1e93b627e082f376e19663ca9f38727c3",
       "executable": false
     },
     "src/gauge/recovery-outcomes.ts": {
@@ -2343,7 +2343,7 @@
       "executable": false
     },
     "src/gauge/staffing-recovery-guard.ts": {
-      "sha256": "fca83e588a28c58865d2f34c40a2e347b3f8b91659767e2f412aa4f176720176",
+      "sha256": "ff5399f61c8d417c16d8e4d735a9d6da16a8e7bd39ee6aa4877e0d0c90b057e3",
       "executable": false
     },
     "src/gauge/store.ts": {
@@ -2631,7 +2631,7 @@
       "executable": false
     },
     "src/gauge/ui-recovery.ts": {
-      "sha256": "589d536b5df461deb256404da7fdc1594753022522c45ccca711efa60aa9a310",
+      "sha256": "72db88636d3616837d66a065766a6773be239beb123ee72e5a1105176e3fb864",
       "executable": false
     },
     "src/gauge/ui-report-evidence.ts": {
@@ -4867,7 +4867,7 @@
       "executable": false
     },
     "tests/gauge-recovery-feasibility.mjs": {
-      "sha256": "654831d012c0ce9f7659a862a9f6669a4d636f9ed7cb15b1fa45546141d42a81",
+      "sha256": "cfeafaef50b5225755262da106e07765fff69624077de43c7db5d6027ba66336",
       "executable": false
     },
     "tests/gauge-recovery-outcomes.mjs": {

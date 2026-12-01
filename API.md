@@ -341,9 +341,10 @@ the worker has yet to join the project.
   and a separate approval.
 - `recovery:staffing-apply` takes the confirmed offer's exact `id` and `revision`.
   The project lead or owner rechecks current feasibility against the approved
-  sources. The same batch updates the booking and gives the confirmed worker
-  project access. Ordinary staffing edits, moves and splits honor an open
-  offer or refusal for the same booking on the overlapping dates. To abandon
+  project sources. Changes elsewhere matter when they affect the project's
+  dated capacity or forecasts. The same batch updates the booking and gives
+  the confirmed worker project access. Ordinary staffing edits, moves and
+  splits honor open offers and refusals on overlapping dates of the same booking. To abandon
   an open or stale offer, use `recovery:staffing-withdraw` with the current
   `id`, `revision` and `reason`.
 

@@ -129,8 +129,7 @@ function candidateFor(data: Data, ids: string[], asOf: string, option: Value) {
  }
  const originalBookings = new Map(data.staffing.map(r => [r.id, r]))
  for (const booking of candidate.staffing) {
-  const original = originalBookings.get(booking.id)
-  if (original !== booking || edits.has(`staffing:${booking.id}`)) assertWorkerDidNotRefuse(data.staffingRecoveries, booking)
+  if (originalBookings.get(booking.id) !== booking) assertWorkerDidNotRefuse(data.staffingRecoveries, booking)
  }
  return candidate
 }
@@ -225,6 +224,17 @@ function capacityRequirements(candidate: Data, ids: string[], from: string, to: 
  return { costs, unknowns }
 }
 
+function staffingDecisionInputs(result: ReturnType<typeof snapshot>, engagementId: string) {
+ return {
+  forecasts: result.projects.map(p => [p.currency, p.basis, p.eacFeesMinor, p.eacCostMinor, p.marginMinor]),
+  expectedCash: result.cash.months.map(m => [m.currency, m.month, m.expectedMinor, m.historicalExpectedMinor]),
+  capacity: result.loads.flatMap(p => p.days.filter(d => d.projectSeconds[engagementId] > 0)
+   .map(d => ({ personId: p.personId, date: d.date, available: d.availableSeconds,
+    committed: d.committedSeconds, projectSeconds: d.projectSeconds[engagementId] })))
+   .sort((a, b) => a.personId.localeCompare(b.personId) || a.date.localeCompare(b.date)),
+ }
+}
+
 /**
  * A staffing-only recovery keeps the approved schedule and the exact hours of
  * one committed booking. A lead may offer it only with known dated capacity and
@@ -258,18 +268,24 @@ export async function staffingReplacement(env: Bindings, booking: Row, personId:
  need(!commercial.unknowns.length && baseline.projects.every(p => p.complete) && baseline.cash.engagements.every(p => p.complete),
   'Complete the approved schedule and native cost, rate and cash inputs before offering this replacement', 409)
  const revisions = (rows: Row[]) => rows.map(r => [r.id, r.revision]).sort(([a], [b]) => a.localeCompare(b))
- const sources = sourceKinds.map(kind => ({ kind, revisions: revisions(data[kind]) }))
  if (tx) {
-  // Also fence inserts and deletions since the feasibility calculation.
-  for (const source of sources) {
-   tx.guard(`(SELECT count(*) FROM g_${source.kind})=? AND NOT EXISTS(
-    SELECT 1 FROM json_each(?) s LEFT JOIN g_${source.kind} r ON r.id=json_extract(s.value,'$[0]')
-    WHERE r.revision IS NOT json_extract(s.value,'$[1]'))`, source.revisions.length, JSON.stringify(source.revisions))
+  // Fence even concurrent inserts and deletions during the final calculation.
+  for (const kind of sourceKinds) {
+   tx.guard(`(SELECT count(*) FROM g_${kind})=? AND NOT EXISTS(
+    SELECT 1 FROM json_each(?) s LEFT JOIN g_${kind} r ON r.id=json_extract(s.value,'$[0]')
+    WHERE r.revision IS NOT json_extract(s.value,'$[1]'))`, data[kind].length, JSON.stringify(revisions(data[kind])))
   }
   tx.guard("(SELECT count(*) FROM g_staffingRecoveries WHERE booking_id=? AND status='refused')=?", booking.id, refusals.length)
   for (const refusal of refusals) tx.observe('staffingRecoveries', refusal)
  }
- return { basis: hash({ sources, refusals: revisions(refusals) }), previous: refusals.at(-1) }
+ // Standing approval follows the project and its feasibility. Activity on
+ // another project only invalidates it if it changes the proposed outcome.
+ const project = data.engagements.find(r => r.id === engagementId)!
+ const sources = Object.fromEntries(sourceKinds.map(kind => [kind, revisions(data[kind].filter(r =>
+  r.value.engagementId === engagementId || (kind === 'engagements' && r.id === engagementId) ||
+  (kind === 'clients' && r.id === project.value.clientId)))]))
+ const assessment = [baseline, scenario].map(result => staffingDecisionInputs(result, engagementId))
+ return { basis: hash({ sources, assessment, refusals: revisions(refusals) }), previous: refusals.at(-1) }
 }
 
 export async function recoveryPreview(env: Bindings, a: Actor, input: Value) {

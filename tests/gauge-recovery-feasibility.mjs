@@ -225,8 +225,8 @@ try {
  const overbooked = await cmd('recovery:staffing-preview', firstInput, lead.cookie, 409)
  assert.match(overbooked.error, /would exceed dated capacity/, 'Every committed worker on the plan must fit global dated capacity')
  await cmd('save:staffing', { ...companionDraft, ...companion, commitment: 'tentative' })
- const reviewAs = async cookie => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true })
+ const reviewAs = async (cookie, width = 1440) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 960 } })
   await context.addCookies(cookie.split('; ').map(part => {
    const i = part.indexOf('=')
    return { name: part.slice(0, i), value: part.slice(i + 1), url: h.origin }
@@ -253,13 +253,14 @@ try {
  assert.equal((await h.state(firstWorker.cookie)).data.engagements.some(r => r.id === replacementProject.id), false)
  assert.deepEqual(await recoveryOffers(nextWorker.cookie), [])
  assert.deepEqual(await recoveryOffers(unrelatedLead.cookie), [], 'A grant for the same person does not transfer an offer to another operator')
+ assert.equal((await h.request(`/api/gauge/history/staffingRecoveries/${offered.id}`, unrelatedLead.cookie)).status, 403)
  const offerRef = { id: offered.id, revision: offered.revision }
  await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, nextWorker.cookie, 403)
  await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, unrelatedLead.cookie, 403)
  await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, lead.cookie, 403)
  await cmd('recovery:staffing-apply', offerRef, lead.cookie, 409)
 
- const workerReview = await reviewAs(firstWorker.cookie)
+ const workerReview = await reviewAs(firstWorker.cookie, 390)
  const firstOffer = workerReview.panel.locator(`[id="${offered.id}"]`)
  assert.match(await firstOffer.innerText(), /Staffing confirmation project.*Unpriced recovery contractor/)
  await firstOffer.locator('summary').filter({ hasText: 'Refuse these hours' }).click()
@@ -313,7 +314,12 @@ try {
  await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: candidate.fingerprint }, lead.cookie, 409)
  const reviewed = await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: refreshed.fingerprint }, lead.cookie)
  const accepted = await cmd('recovery:staffing-respond', { ...reviewed, outcome: 'confirmed' }, nextWorker.cookie)
- await cmd('recovery:staffing-apply', accepted, lead.cookie)
+ await cmd('save:clients', { name: 'Unrelated customer after confirmation' })
+ assert.equal((await recoveryOffers(nextWorker.cookie)).find(r => r.id === reviewed.id).revision, accepted.revision)
+ await leadReview.page.goto(h.origin + '/app/review')
+ const confirmedCard = leadReview.panel.locator(`[id="${reviewed.id}"]`)
+ await confirmedCard.getByRole('button', { name: 'Apply confirmed replacement' }).click()
+ await confirmedCard.getByText('Replacement booked').waitFor({ state: 'visible' })
  const applied = await savedBooking()
  assert.equal(applied.value.personId, foreign.id)
  assert.equal(applied.value.commitment, 'committed')

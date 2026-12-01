@@ -143,13 +143,15 @@ export async function staffingConfirmationPanel(env: Bindings, a: Actor, report:
    a.grantVersion === v.workerGrantVersion && a.session.operator.version === v.workerVersion
   const reply = mayReply ? decision('recovery:staffing-respond', 'Confirm these hours', row, false, 'primary', recoveryField('outcome', 'confirmed')) +
    decision('recovery:staffing-respond', 'Refuse these hours', row, true, 'secondary', recoveryField('outcome', 'refused')) : ''
+  const mayApply = v.status === 'confirmed' && current && canManage(v)
   const manage = open && canManage(v) ?
-   (v.status === 'confirmed' && current ? decision('recovery:staffing-apply', 'Apply confirmed replacement', row) : '') +
+   (mayApply ? decision('recovery:staffing-apply', 'Apply confirmed replacement', row) : '') +
    decision('recovery:staffing-withdraw', 'Withdraw offer', row, true, 'quiet') : ''
   const state = open && !current ? 'Expired' : offerStatus[v.status]
   return `<article class="g-card" id="${e(row.id)}"><h3>${e(v.engagementName)} · ${e(nameOf(d.people, v.personId, 'Worker'))}</h3>
    <p>${e(recoveryDates(v))} · ${e(v.timezone)}${v.service ? ` · ${e(v.service)}` : ''}</p><p class="g-note">${e(state)}${v.reason ? ` · ${e(v.reason)}` : ''}</p>
    ${v.status === 'refused' && canManage(v) ? '<p>Check a different worker and approve a new offer for this booking.</p>' : ''}
+   ${mayApply ? '<p>Applying the replacement also gives the worker access to this project.</p>' : ''}
    <div class="g-row-actions">${reply}${manage}</div></article>`
  }).join('')
  if (!bookings.length && !offers) return ''

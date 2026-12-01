@@ -1,12 +1,14 @@
 import { Buffer } from 'node:buffer'
-import { canonicalJson, sha256, type SourceBundle, type TargetEffect } from '../modules/import-kit/src/d1/index'
-import type { Json } from '../modules/import-kit/src/types'
+import { canonicalJson, sha256, type Json, type SourceBundle, type TargetEffect } from '../modules/import-kit/src/d1/index'
 import { Fault, date, need, text, zone, type Value } from './model'
 
 export const togglDestination = 'gauge-toggl'
 export const togglMappingVersion = 'toggl-detailed-report-v1'
 export const togglMaxBytes = 2 * 1024 * 1024
 const maxRows = 1000
+const nativeColumns = new Set([
+ 'user', 'member', 'email', 'client', 'project', 'task', 'description', 'billable', 'start date', 'start time', 'duration'
+])
 
 // Track exports commas, doubled quotes and multiline descriptions. Keep the
 // starting line of each record so a finding points to the original file.
@@ -49,14 +51,15 @@ function csvRecords(csv: string) {
  }
  need(state !== 'quoted', `CSV line ${start}: unclosed quote`)
  if (cells.length || cell || state === 'closed') endRecord()
- const header = records.shift()?.cells.map(h => h.trim())
- need(header && new Set(header).size === header.length, 'Supply a Toggl Track CSV with unique column headers')
- const name = header.includes('User') ? 'User' : 'Member'
- for (const column of [name, 'Email', 'Client', 'Project', 'Description', 'Billable', 'Start date', 'Start time', 'Duration']) {
-  need(header.includes(column), `Toggl Track Detailed Report CSV is missing "${column}"`)
+ const labels = records.shift()?.cells.map(h => h.trim())
+ const header = labels?.map(h => h.toLowerCase())
+ need(header && labels && new Set(header).size === header.length, 'Supply a Toggl Track CSV with unique column headers')
+ const name = header.includes('user') ? 'user' : 'member'
+ for (const column of ['Email', 'Client', 'Project', 'Description', 'Billable', 'Start date', 'Start time', 'Duration']) {
+  need(header.includes(column.toLowerCase()), `Toggl Track Detailed Report CSV is missing "${column}"`)
  }
  need(records.length, 'The Toggl Track Detailed Report CSV has no time entries')
- return { records, header, name }
+ return { records, header, name, evidenceColumns: labels.filter(label => !nativeColumns.has(label.toLowerCase())) }
 }
 
 function email(raw: unknown, label: string) {
@@ -98,7 +101,7 @@ export function togglReport(input: Value, currency: string) {
  let csv: string
  try { csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
  catch { throw new Fault('Use a UTF-8 Toggl Track CSV') }
- const { records, header, name: userColumn } = csvRecords(csv)
+ const { records, header, name: userColumn, evidenceColumns } = csvRecords(csv)
  const reportHash = sha256(bytes)
  const settings = { account, leadEmail, timezone, currency }
  const settingsBytes = Buffer.from(canonicalJson(settings))
@@ -106,12 +109,18 @@ export function togglReport(input: Value, currency: string) {
   { name: filename, size: bytes.length, sha256: reportHash, original: { status: 'available', base64 } },
   { name: 'toggl-import-settings.json', size: settingsBytes.length, sha256: sha256(settingsBytes), original: { status: 'available', base64: settingsBytes.toString('base64') } }
  ] }
+ if (evidenceColumns.length) bundle.diagnostics.push({
+  severity: 'warning', code: 'EVIDENCE_ONLY_COLUMNS', message: 'These columns do not create native fields: ' + evidenceColumns.join(', '),
+  location: { artifact: filename, row: 1 }
+ })
+ const duplicateLines: number[] = []
  const groups = new Map<string, Map<string, { payload: Json; line: number; value: Json }>>(
   ['clients', 'people', 'engagements', 'tasks', 'time'].map(kind => [kind, new Map()])
  )
  const targetId = (kind: string, key: string) => 'tt_' + sha256(canonicalJson([namespace, kind, key])).slice(0, 32)
  const source = (externalId: string) => ({ namespace, externalId })
- const leadId = targetId('people', leadEmail)
+ const leadKey = sha256(leadEmail)
+ const leadId = targetId('people', leadKey)
  let totalSeconds = 0
  function add(kind: string, key: string, payload: Json, line: number, value: Json) {
   const group = groups.get(kind)!, prior = group.get(key)
@@ -123,30 +132,31 @@ export function togglReport(input: Value, currency: string) {
   try {
    need(cells.length === header.length, 'Column count does not match the header')
    const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]))
-   const personKey = email(row.Email, 'Email')
-   const name = text(row[userColumn].trim() || personKey, userColumn)
-   const client = row.Client.trim() ? text(row.Client, 'Client') : null
-   const project = row.Project.trim() ? text(row.Project, 'Project') : null
-   const task = row.Task?.trim() ? text(row.Task, 'Task') : null
-   const day = date(row['Start date'])
-   const clock = startTime(row['Start time'])
-   const seconds = duration(row.Duration)
-   const billableFlag = row.Billable.trim().toLowerCase()
+   const address = email(row.email, 'Email')
+   const personKey = sha256(address)
+   const name = text(row[userColumn]?.trim() || address, 'User', 200)
+   const client = row.client.trim() ? text(row.client, 'Client', 200) : null
+   const project = row.project.trim() ? text(row.project, 'Project', 200) : null
+   const task = row.task?.trim() ? text(row.task, 'Task', 200) : null
+   const day = date(row['start date'])
+   const clock = startTime(row['start time'])
+   const seconds = duration(row.duration)
+   const billableFlag = row.billable.trim().toLowerCase()
    need(['yes', 'y', '1', 'no', 'n', '0'].includes(billableFlag), 'Billable must be Yes or No, Y or N, or 1 or 0')
    const billable = ['yes', 'y', '1'].includes(billableFlag)
-   const notes = row.Description.replace(/\r\n?/g, '\n')
+   const notes = row.description.replace(/\r\n?/g, '\n')
    need(notes.length <= 4000, 'Description is limited to 4000 characters')
-   const tags = (row.Tags ?? '').trim()
+   const tags = (row.tags ?? '').trim()
    const projectKey = sha256(canonicalJson([client, project]))
    const taskKey = sha256(canonicalJson([projectKey, task]))
    const engagementId = targetId('engagements', projectKey)
    const payload = { personKey, projectKey, taskKey, day, clock, seconds, billable, notes, tags }
    const entryKey = sha256(canonicalJson(payload))
-   if (client) add('clients', client, { name: client }, line, { name: client, source: source(client) })
+   if (client) add('clients', client, { name: client }, line, { name: client, billingCurrency: currency, source: source(client) })
    add('people', personKey, { name }, line, { name, timezone, contractor: false, source: source(personKey) })
    add('engagements', projectKey, { client, project }, line, {
     name: project ?? 'Unassigned Toggl Track time', type: client ? 'client' : 'internal',
-    clientId: client ? targetId('clients', client) : null, leadId, members: [],
+    clientId: client ? targetId('clients', client) : null, ...(!client ? { internalCategory: 'other' } : {}), leadId, members: [],
     scope: 'Imported Toggl Track time history', timezone, currency, source: source(projectKey)
    })
    const service = task ?? 'Unspecified task'
@@ -158,7 +168,10 @@ export function togglReport(input: Value, currency: string) {
     source: { ...source(entryKey), clockInstants: 'not-supplied', localStartTime: clock, billingStatus: 'unknown', billable }
    })
    if (inserted) totalSeconds += seconds
-   else bundle.diagnostics.push({ severity: 'warning', code: 'DUPLICATE_TIME', message: 'Identical time entry counted once', kind: 'time', location: { artifact: filename, row: line } })
+   else {
+    duplicateLines.push(line)
+    bundle.diagnostics.push({ severity: 'warning', code: 'DUPLICATE_TIME', message: 'Identical time entry counted once', kind: 'time', location: { artifact: filename, row: line } })
+   }
   } catch (error) {
    if (!(error instanceof Fault)) throw error
    throw new Fault(`Toggl Track CSV line ${line}: ${error.message}`)
@@ -175,8 +188,8 @@ export function togglReport(input: Value, currency: string) {
   }
  }
  return {
-  settings, namespace, leadId, leadInReport: groups.get('people')!.has(leadEmail), totalSeconds,
-  rows: records.length, duplicates: bundle.diagnostics, bundle,
+  settings, filename, base64, namespace, leadId, leadInReport: groups.get('people')!.has(leadKey), totalSeconds,
+  rows: records.length, duplicateLines, evidenceColumns, bundle,
   mapping: { version: togglMappingVersion, map: (r: { kind: string; sourceId: string }) => ({ effects: [effects.get(targetId(r.kind, r.sourceId))!] }) },
   effects: [...effects.values()]
  }

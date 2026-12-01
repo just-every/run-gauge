@@ -44,8 +44,8 @@ export async function togglImportCommand(env: Bindings, a: Actor, action: string
    return {
     fingerprint: plan.fingerprint, canApply: findings.size === 0, findings: [...findings],
     namespace: report.namespace, settings: report.settings, counts: plan.counts.byKind,
-    rows: report.rows, totalSeconds: report.totalSeconds, duplicates: report.duplicates.map(warning => warning.location!.row),
-    package: input.package
+    rows: report.rows, totalSeconds: report.totalSeconds, duplicates: report.duplicateLines, evidenceColumns: report.evidenceColumns,
+    package: { ...report.settings, filename: report.filename, base64: report.base64 }
    }
   }
   need(!findings.size, 'Resolve required custom fields before importing')

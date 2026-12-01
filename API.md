@@ -1195,6 +1195,18 @@ financial cutover authority. MIGRATE-010 retains cutover; CONNECT-013 retains li
 provider access. `data.floatAdoptions` is visible only to the native owner.
 
 
+### Toggl Track Detailed Report
+
+Through `POST /api/gauge/command`, the native owner sends
+`import:toggl:preview` with `package: {account, leadEmail, timezone, filename, base64}`.
+Use the source workspace ID as `account`, the original CSV filename, and the exact
+CSV bytes encoded as base64. `import:toggl:create` takes the same package, the
+preview `fingerprint`, and a unique request `key`. Use `import:toggl:read`,
+`import:toggl:resume`, `import:toggl:rollback`, or `import:toggl:undo` with the
+returned job `id`. `GET /api/gauge/imports/{id}` returns the original CSV and
+review settings for the owner's job. See [MOVE-IN.md](MOVE-IN.md#toggl-track-move-in)
+for export settings, identity rules and limits.
+
 ## Complete historical source controls and original custom fields
 
 Harvest completeness now requires original `finance.json`, coverage and independent counts for expenses, estimates, invoices, payments and retainers, mandatory raw and billable time-cost controls, and independent client, month and currency financial totals. Preview returns `financialCounts` and `financialControls`. Signed retainer carry, refunds and invoice-cohort paid amounts remain distinct from dated cash. Original source finance uses finance-only archive downloads and grants no native issuance or settlement authority.

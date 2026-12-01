@@ -16,6 +16,7 @@ const suites = [
  ["node", "tests/gauge-rocketlane.mjs"],
  ["node", "tests/gauge-productive.mjs"],
  ["node", "tests/gauge-teamwork.mjs"],
+ ["node", "tests/gauge-toggl.mjs"],
  ["node", "tests/gauge-scoro.mjs"],
  [
   "node",
@@ -138,6 +139,7 @@ const groups = [
   "gauge-learning.mjs",
   "gauge-analyst.mjs",
   "gauge-teamwork.mjs",
+  "gauge-toggl.mjs",
   "gauge-agent.mjs",
   "gauge-finance-forecast.mjs",
   "gauge-project-scenarios.mjs",

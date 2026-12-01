@@ -77,7 +77,7 @@ export async function invoiceClientResponse(request:Request,env:Bindings):Promis
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   const project=url.searchParams.get('project')
   const session=await operatorAuth(env).getSession(request)
-  if(!session)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(url.pathname+(project===null?'':'?project='+encodeURIComponent(project)))}})
+  if(!session)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(url.pathname+url.search)}})
   need(session.kind==='native','Confirm your invited email through native sign-in',403)
   const portal=project===null?null:await env.DB.prepare('SELECT id,revision FROM g_client_portal_authority WHERE engagement_id=? AND recipient_id=?').bind(project,session.operator.id).first<{id:string;revision:string}>()
   need(project===null||portal,'Project is not invited',403)

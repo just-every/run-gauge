@@ -59,10 +59,14 @@ try {
  assert.equal((await request(portal(birch),sponsorA.cookie)).status,403)
  assert.equal((await request(itemsB[0].pdfHref,sponsorA.cookie)).status,403)
  assert.equal((await request(`/app/client-invoices/${separateRelease.id}?project=${alder.id}&format=pdf`,sponsorA.cookie)).status,403)
+ const redirect=await request(item.pdfHref)
+ assert.equal(redirect.status,303)
+ assert.equal(new URL(redirect.headers.get('location'),h.origin).searchParams.get('returnTo'),item.pdfHref)
  const pdf=await request(item.pdfHref,sponsorA.cookie)
  assert.equal(pdf.status,200)
  assert.equal(pdf.headers.get('content-type'),'application/pdf')
- assert.equal((await pdf.text()).slice(0,4),'%PDF')
+ const pdfBytes=Buffer.from(await pdf.arrayBuffer())
+ assert.equal(pdfBytes.subarray(0,4).toString(),'%PDF')
 
  const reason='Please review the rush charge on the handover'
  const body={key:randomUUID(),accessId:item.accessId,accessRevision:item.accessRevision,revision:item.revision,amountMinor:1500,reason}
@@ -83,6 +87,10 @@ try {
  const section=page.locator('#financials')
  assert.match(await section.innerText(),/Outstanding\s+\$65\.00/)
  assert.equal(await section.getByRole('link',{name:'Download invoice PDF'}).getAttribute('href'),item.pdfHref)
+ const [download]=await Promise.all([page.waitForEvent('download'),section.getByRole('link',{name:'Download invoice PDF'}).click()])
+ const downloaded=[]
+ for await(const chunk of await download.createReadStream())downloaded.push(chunk)
+ assert.deepEqual(Buffer.concat(downloaded),pdfBytes)
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Financials fits the phone viewport')
  await section.getByText('Raise a dispute',{exact:true}).click()
  const form=section.locator('form')
@@ -133,6 +141,31 @@ try {
  assert.match(resolvedText,/Outstanding\s+\$50\.00/)
  assert(!resolvedText.includes(resolution))
  await context.close()
+
+ const birchItem=itemsB[0]
+ const birchBody={key:randomUUID(),accessId:birchItem.accessId,accessRevision:birchItem.accessRevision,revision:birchItem.revision,amountMinor:2000,reason:'Wrong billing address'}
+ const concurrent=await Promise.all([submit(birchBody,sponsorB.cookie,birch),submit(birchBody,sponsorB.cookie,birch)])
+ assert.deepEqual(concurrent.map(r=>r.status),[200,200])
+ const [birchDispute,birchRetry]=await Promise.all(concurrent.map(r=>r.json()))
+ assert.deepEqual(birchDispute,birchRetry)
+ await cmd('invoice:void',{...second,date:'2026-12-12',reason:'Reissue with the correct billing address',reissue:[{line:0,amountMinor:72000}]},reviewer.cookie)
+ const [voided]=await financials(birch,sponsorB.cookie)
+ assert.deepEqual([voided.voided,voided.openMinor,voided.latestClientDispute.status],[true,0,'open'])
+ assert.equal((await submit({...birchBody,key:randomUUID()},sponsorB.cookie,birch)).status,409)
+ const financeContext=await browser.newContext({ignoreHTTPSErrors:true})
+ await financeContext.addCookies(reviewer.cookie.split('; ').map(part=>{const at=part.indexOf('=');return {name:part.slice(0,at),value:part.slice(at+1),url:h.origin}}))
+ const financePage=await financeContext.newPage()
+ await financePage.goto(h.origin+'/app/billing')
+ const invoiceCard=financePage.locator(`#invoice-${second.id}`)
+ await invoiceCard.locator('summary').filter({hasText:'Resolve dispute'}).click()
+ const resolveForm=invoiceCard.locator('form').filter({has:financePage.locator('[name=action][value="invoice:dispute-resolve"]')})
+ await resolveForm.getByLabel('Outcome').selectOption('withdrawn')
+ await resolveForm.getByLabel('Resolution note').fill('Client withdrew the dispute after receiving the corrected invoice')
+ await resolveForm.getByRole('button',{name:'Resolve dispute'}).click()
+ await financePage.waitForURL('**/app/billing?saved=1')
+ await financeContext.close()
+ const [voidResolved]=await financials(birch,sponsorB.cookie)
+ assert.deepEqual([voidResolved.openMinor,voidResolved.latestClientDispute.outcome],[0,'withdrawn'])
 
  await cmd('invoice:revoke-access',{...releaseA,reason:'Withdraw invoice release'},owner)
  assert.deepEqual(await financials(alder,sponsorA.cookie),[])

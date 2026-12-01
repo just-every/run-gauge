@@ -189,6 +189,41 @@ try {
  assert.match(blocked.error,/totals differ/)
  assert.equal((await state()).data.invoices.length,0)
 
+ // A complete comparison month can still omit earlier payments on an open invoice.
+ const shortened=structuredClone(xlsx)
+ shortened.manifest.namespace='harvest-cutover-short-payment-history'
+ for(const coverage of Object.values(shortened.manifest.sourceCoverage))coverage.account='synthetic-short-payment-history'
+ const paymentCoverage=shortened.manifest.sourceCoverage.payments
+ paymentCoverage.historyRange.from='2026-10-01'
+ paymentCoverage.windows[0].from='2026-10-01'
+ const shortenedPreview=await cmd('import:preview',{package:shortened})
+ assert.equal(shortenedPreview.canApply,true,'The original payment capture reconciles within its declared range')
+ let shortenedJob=await cmd('import:create',{package:shortened,fingerprint:shortenedPreview.fingerprint})
+ while(shortenedJob.state==='applying')shortenedJob=await cmd('import:resume',{id:shortenedJob.id})
+ assert.equal(shortenedJob.state,'completed')
+ const shortenedComparison=await cmd(compare,{...comparison,jobId:shortenedJob.id},finance.cookie)
+ assert.deepEqual(shortenedComparison.totals,canAdopt.totals)
+ assert.deepEqual(shortenedComparison.findings,[],'The full comparison month itself reconciles')
+ assert.equal(shortenedComparison.canAdopt,false)
+ const [held]=shortenedComparison.candidates
+ assert.equal(held.invoiceId,'INV-204')
+ const missingHistory=/Harvest payment history starts on 2026-10-01.*original invoice date, 2026-09-30/
+ assert.match(held.problems.join(' '),missingHistory)
+ const incomplete=await cmd(adopt,{...decision,jobId:shortenedJob.id,fingerprint:held.fingerprint},owner,409)
+ assert.match(incomplete.error,missingHistory)
+ assert.equal((await state()).data.invoices.length,0)
+
+ await page.reload()
+ await page.getByLabel('Completed Harvest import').selectOption(shortenedJob.id)
+ await page.getByLabel('Cutover date (first day after the comparison month)',{exact:true}).fill(comparison.cutoverDate)
+ await page.getByLabel('Shadow invoice count').fill('1')
+ await page.getByLabel('Shadow invoice total (USD)').fill('15.00')
+ await page.getByLabel('Shadow payment count').fill('2')
+ await page.getByLabel('Shadow payment total (USD)').fill('65.00')
+ await page.getByRole('button',{name:'Compare month'}).click()
+ assert.match(await page.locator('#harvest-cutover').innerText(),missingHistory)
+ assert.equal(await page.getByRole('button',{name:'Adopt opening balance'}).count(),0)
+
  await page.getByLabel('Completed Harvest import').selectOption(jobId)
  await page.getByLabel('Cutover date (first day after the comparison month)',{exact:true}).fill(comparison.cutoverDate)
  await page.getByLabel('Shadow invoice count').fill('1')

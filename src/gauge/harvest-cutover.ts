@@ -35,6 +35,7 @@ export async function planHarvestCutover(env:Bindings,a:Actor,input:Value,job:Ha
  const findings=[]
  if(a.currency!=='USD'||manifest.currency!=='USD')findings.push('Cutover requires a USD agency and USD Harvest capture.')
  if(cutoverDate>workDate(Date.now(),a.timezone))findings.push('Cutover can be confirmed once the comparison month has ended in the agency timezone.')
+ const paymentRange=manifest.sourceCoverage?.payments?.historyRange
  if(['invoices','payments'].some(kind=>{
   const range=manifest.sourceCoverage?.[kind]?.historyRange
   return !range||range.from>from||range.to<priorDay
@@ -57,6 +58,9 @@ export async function planHarvestCutover(env:Bindings,a:Actor,input:Value,job:Ha
   const project=projectRows.get(harvestTargetId(job.namespace,'engagements',invoice.projectId))
   const client=clientRows.get(harvestTargetId(job.namespace,'clients',invoice.clientId))
   const prior=adopted.get(invoice.id)
+  if(paymentRange?.from>invoice.date){
+   problems.push(`Harvest payment history starts on ${paymentRange.from}. Include payment history back to the original invoice date, ${invoice.date}.`)
+  }
   if(invoice.currency!=='USD'||!invoice.dueDate)problems.push('A USD invoice with its original due date is required.')
   if(!client||client.value.mergedInto||!project||project.value.clientId!==client.id||project.value.currency!=='USD'||project.value.type==='internal')problems.push('Link the invoice to an active Harvest client and its USD engagement.')
   if(!archive||canonicalJson(archive.value.harvestFinance.record)!==canonicalJson(invoice))problems.push('The retained source invoice is unavailable or changed.')

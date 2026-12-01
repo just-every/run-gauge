@@ -22,8 +22,8 @@ Staff and leads never see private costs or rates.
 ## Check a staff account locally
 
 Use a separate browser profile so an owner cookie cannot make a staff check
-pass. In local development, open the **Dev** switcher in that profile and
-choose **Dev staff** once to create its operator. Development suppresses mail.
+pass. Run `rer dev --as staff` and open its private sign-in link in that
+profile to create the **Dev staff** operator. Development suppresses mail.
 Back in the owner profile, add the person in **Engagements → People**, add
 them as a **member** of the intended engagement, and map **Dev staff** to
 that person with the **staff** role on **Access**. A sign-in that has no

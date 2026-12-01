@@ -16,10 +16,15 @@ the intended access with fresh sign-ins before reopening the restored workspace.
 
 ## Restore into an empty Gauge
 
-A restore only goes into an empty installation, and it refuses a damaged archive. On a fresh copy of Gauge, or after a reset:
+A restore only goes into an empty installation, and it refuses a damaged
+archive. Use the business checkout at the version that made the backup.
+In a fresh checkout, install dependencies first. Use an absolute path
+to the original archive so the destination does not depend on its own
+`exports/` directory:
 
 ```sh
-rer import --input exports/gauge.rer --yes
+rer install
+rer import --input /absolute/path/gauge.rer --yes
 rer setup --owner-email you@example.com
 rer dev
 ```

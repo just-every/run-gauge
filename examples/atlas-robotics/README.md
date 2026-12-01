@@ -19,7 +19,7 @@ default**. Save this footer in **Document defaults**.
 > Atlas Robotics · Warehouse commissioning and site acceptance
 
 Finance can verify the copy on an approved packet's invoice draft under
-**Preview invoice**. Use the preview for the Berlin rehearsal. The legal
+**Preview invoice and source detail**. Use the preview for the Berlin rehearsal. The legal
 issuer form currently supports US addresses.
 
 ## Track commissioning certification

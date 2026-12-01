@@ -514,7 +514,7 @@
       "executable": false
     },
     "docs/access.md": {
-      "sha256": "88f41b09c84d66076ac3327cfbd2b3bbbcc4a31dfbc4cff8d273908aaa78d9a8",
+      "sha256": "44b74392b037694ee04b07ff9aff0595dae32aa99c8f01c5e73af80dc99be3d0",
       "executable": false
     },
     "docs/agents.md": {
@@ -522,7 +522,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "e53f7a635bfe45a60836f3be1e9a6333a04ddea5a78d81ae1f231e4397f8a102",
+      "sha256": "fa01fb4ce5d6b6863dcc5a1d8cc7b945efaf28dc966dbb859f55dd121f8e375f",
       "executable": false
     },
     "docs/billing.md": {
@@ -562,11 +562,15 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "529f5665dc6add46f406b627511911bb7de2bc4eaed813de541fd6d1833c1865",
+      "sha256": "9a55f4247157742054d82b0fdb142e1e5340db299d6ca63db6885355b951aab9",
       "executable": false
     },
     "docs/time.md": {
       "sha256": "3cea7c6ec6b0ee3d118471dda4f73d616d92788ef684a28f1b72e3dec96abf0a",
+      "executable": false
+    },
+    "docs/upgrading-an-adapted-copy.md": {
+      "sha256": "6753b0411b81c58c4c3c4bfc3acc3836464115af61ad136167f5b4e321a8de54",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -575,6 +579,14 @@
     },
     "edition.json": {
       "sha256": "65bd49d9d7f53044b0db26efea8965e081b782ecf6b45a6add0c1db93b2b7fbe",
+      "executable": false
+    },
+    "examples/atlas-robotics/branding.json": {
+      "sha256": "8936327996611eb871164c330d5570e601c4a6a00e3a54943d20313dc237e099",
+      "executable": false
+    },
+    "examples/atlas-robotics/README.md": {
+      "sha256": "690dc9d2226a396c03954bbc3d49239fda01f7b7a363eea80ad0970bf0c2f88c",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {

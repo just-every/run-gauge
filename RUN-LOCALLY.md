@@ -43,6 +43,26 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
+### Headless and proxied checkouts
+
+If `rer` is missing from a shell that already has Node, run
+`npx -y @runeditrun/rer cli install` and add `$HOME/.local/bin` to that shell's
+PATH. If the launcher cannot download the pinned pnpm or Node but npm can
+reach its registry, install them into your user cache and put the exact
+versions first on PATH. Run these from the checkout root:
+
+```sh
+gauge_node=$(node -p 'require("./package.json").engines.node')
+gauge_pnpm=$(node -p 'require("./package.json").packageManager.split("@")[1]')
+npm install --prefix "$HOME/.rer/pnpm/manual-$gauge_pnpm" --no-save "pnpm@$gauge_pnpm"
+export PATH="$HOME/.local/bin:$HOME/.rer/pnpm/manual-$gauge_pnpm/node_modules/.bin:$PATH"
+npm exec --yes --package="node@$gauge_node" -- rer dev
+```
+
+Keep the same PATH and use the same `npm exec --yes --package="node@$gauge_node" --`
+prefix for later RER and pnpm commands in that shell. The full verify also needs
+Chromium via `pnpm exec playwright install chromium`.
+
 ## Install for a real owner
 
 To install with a real owner mailbox, run the verbs yourself from the runnable

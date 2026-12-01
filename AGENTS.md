@@ -18,7 +18,8 @@ rer dev
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
-  the cause and the next command: run that command.
+  the cause and the next command when available. For generic failures or pinned
+  tool download errors, see [local launch troubleshooting](RUN-LOCALLY.md#headless-and-proxied-checkouts).
 
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
@@ -28,7 +29,7 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 To install for a real owner instead of a review launch, run the verbs yourself
 from the checkout root. `rer` runs each verb with the exact `@runeditrun/rer`
-version this checkout pins in `package.json` (0.2.134); do not add a local CLI copy.
+version this checkout pins in `package.json`; do not add a local CLI copy.
 
 ```sh
 rer install

@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {chromium} from '@playwright/test'
+import {harness, recordMilestoneAcceptance} from './gauge-harness.mjs'
+
+const h=await harness({currency:'USD',timezone:'America/New_York',now:'2026-12-12T16:00:00Z'})
+let browser
+try {
+ const {cmd,request,post,owner}=h
+ const person=await cmd('save:people',{name:'Agency finance',timezone:'America/New_York'})
+ const reviewer=await h.invite('finance-reviewer')
+ await cmd('grant',{operatorId:reviewer.id,personId:person.id,role:'finance',enabled:true})
+ const sponsorA=await h.invite('alder-sponsor')
+ const sponsorB=await h.invite('birch-sponsor')
+ const clients=await Promise.all(['Alder','Birch'].map(name=>cmd('save:clients',{name})))
+ const project=async(client,name)=>{
+  const engagement=await cmd('save:engagements',{name,clientId:client.id,leadId:person.id,members:[person.id],scope:'Delivery and handover',timezone:'America/New_York'})
+  await cmd('budget:approve',await cmd('save:budgets',{engagementId:engagement.id,mode:'fixed',amountMinor:100000,effortSeconds:36000,roundingSeconds:60,reason:'Agreed project terms'}))
+  return engagement
+ }
+ const alder=await project(clients[0],'Alder launch'),birch=await project(clients[1],'Birch launch')
+ const privateProject=await project(clients[0],'Alder separate engagement')
+ const invite=(engagementId,contact)=>cmd('client:invite-project',{engagementId,contact,days:14,reason:'Client sponsor access'})
+ const alderGrant=await invite(alder.id,'alder-sponsor@example.test')
+ await invite(birch.id,'birch-sponsor@example.test')
+
+ const issue=async(project,name,amountMinor)=>{
+  const milestone=await cmd('milestone:approve',await cmd('save:milestones',{engagementId:project.id,name,due:'2026-12-02',amountMinor}))
+  await recordMilestoneAcceptance(h,milestone.id)
+  const packet=await cmd('packet:approve',await cmd('packet:create',{engagementId:project.id,title:name,sources:[`milestones:${milestone.id}`]}))
+  return cmd('invoice:issue',{...packet,issueDate:'2026-12-03',dueDate:'2027-01-02',billTo:name,remitTo:'Gauge agency',reference:name})
+ }
+ const first=await issue(alder,'Alder delivered work',10000),second=await issue(birch,'Birch delivered work',72000)
+ const unreleased=await issue(alder,'Unreleased milestone',13000)
+ const separate=await issue(privateProject,'Separate engagement delivery',24000)
+ const release=(invoice,contact)=>cmd('invoice:release',{...invoice,contact,days:7,reason:'Release retained original to sponsor'})
+ const releaseA=await release(first,'alder-sponsor@example.test'),releaseB=await release(second,'birch-sponsor@example.test')
+ const separateRelease=await release(separate,'alder-sponsor@example.test')
+ await cmd('invoice:credit',{...first,type:'credit',lines:[{line:0,amountMinor:1000}],date:'2026-12-04',reason:'Agreed allowance'})
+ const receipt=await cmd('receipt:record',{clientId:clients[0].id,currency:'USD',amountMinor:3500,date:'2026-12-05',reference:'PRIVATE-BANK-REF'})
+ await cmd('receipt:allocate',{...receipt,invoiceId:first.id,date:'2026-12-05',amountMinor:2500})
+ const portal=project=>`/api/gauge/client-projects/${project.id}`
+ const financials=async(project,cookie)=>{
+  const r=await request(portal(project),cookie)
+  assert.equal(r.status,200)
+  return (await r.json()).financials
+ }
+ const itemsA=await financials(alder,sponsorA.cookie),itemsB=await financials(birch,sponsorB.cookie)
+ assert.deepEqual(itemsA.map(x=>x.accessId),[releaseA.id],'Only an exact release for the invited project appears')
+ assert.deepEqual(itemsB.map(x=>x.accessId),[releaseB.id])
+ const [item]=itemsA
+ assert.deepEqual([item.totalMinor,item.creditedMinor,item.receivedMinor,item.openMinor],[10000,1000,2500,6500])
+ assert(!JSON.stringify(item).includes('PRIVATE-BANK-REF'))
+ assert(!JSON.stringify(itemsA).includes(unreleased.revision))
+ assert.equal((await request(portal(birch),sponsorA.cookie)).status,403)
+ assert.equal((await request(itemsB[0].pdfHref,sponsorA.cookie)).status,403)
+ assert.equal((await request(`/app/client-invoices/${separateRelease.id}?project=${alder.id}&format=pdf`,sponsorA.cookie)).status,403)
+ const pdf=await request(item.pdfHref,sponsorA.cookie)
+ assert.equal(pdf.status,200)
+ assert.equal(pdf.headers.get('content-type'),'application/pdf')
+ assert.equal((await pdf.text()).slice(0,4),'%PDF')
+
+ const reason='Please review the rush charge on the handover'
+ const body={key:randomUUID(),accessId:item.accessId,accessRevision:item.accessRevision,revision:item.revision,amountMinor:1500,reason}
+ const submit=(input,cookie=sponsorA.cookie,project=alder)=>post(portal(project)+'/disputes',input,cookie)
+ assert.equal((await submit(body,sponsorB.cookie)).status,403)
+ assert.equal((await submit(body,sponsorA.cookie,birch)).status,403)
+ assert.equal((await submit({...body,accessId:releaseB.id,accessRevision:releaseB.revision,revision:second.revision})).status,403)
+ assert.equal((await submit({...body,accessRevision:randomUUID()})).status,403)
+ assert.equal((await submit({...body,revision:randomUUID()})).status,409)
+ assert.equal((await submit({...body,amountMinor:6501})).status,409)
+ assert.equal((await request(portal(alder)+'/disputes',sponsorA.cookie,{method:'POST',headers:{origin:'https://outside.example.test','content-type':'application/json'},body:JSON.stringify(body)})).status,403)
+
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']})
+ const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:950}})
+ await context.addCookies(sponsorA.cookie.split('; ').map(part=>{const at=part.indexOf('=');return {name:part.slice(0,at),value:part.slice(at+1),url:h.origin}}))
+ const page=await context.newPage(),projectPath=`/app/client-projects/${alder.id}`
+ await page.goto(h.origin+projectPath)
+ const section=page.locator('#financials')
+ assert.match(await section.innerText(),/Outstanding\s+\$65\.00/)
+ assert.equal(await section.getByRole('link',{name:'Download invoice PDF'}).getAttribute('href'),item.pdfHref)
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Financials fits the phone viewport')
+ await section.getByText('Raise a dispute',{exact:true}).click()
+ const form=section.locator('form')
+ await form.getByLabel('Disputed amount (USD)').fill('15.00')
+ await form.getByLabel('Dispute reason').fill(reason)
+ body.key=await form.locator('[name=key]').inputValue()
+ await form.getByRole('button',{name:'Send dispute to finance'}).click()
+ await page.waitForURL(h.origin+projectPath+'#financials')
+ assert.match(await section.innerText(),/Finance review pending/)
+ await context.close()
+
+ const retry=await submit(body);assert.equal(retry.status,200)
+ const ack=await retry.json()
+ const again=await submit(body);assert.equal(again.status,200);assert.deepEqual(await again.json(),ack)
+ assert.equal((await submit({...body,reason:'Changed reason'})).status,409)
+ assert.equal((await submit({...body,key:randomUUID()})).status,409,'A second key cannot open a duplicate dispute')
+ const financeState=await h.state(reviewer.cookie)
+ const disputes=financeState.data.invoiceDisputes
+ assert.equal(disputes.length,1)
+ assert.deepEqual([disputes[0].id,disputes[0].value.invoiceId,disputes[0].value.recordedBy,disputes[0].value.amountMinor],[ack.id,first.id,sponsorA.id,1500])
+ const billing=await request('/app/billing',reviewer.cookie)
+ assert.equal(billing.status,200)
+ const billingHtml=await billing.text()
+ assert.match(billingHtml,/Submitted by client/)
+ assert.match(billingHtml,/Please review the rush charge on the handover/)
+ assert.match(billingHtml,/Resolve dispute/)
+ assert.equal((await financials(alder,sponsorA.cookie))[0].openMinor,6500,'A dispute does not change the balance')
+ assert.equal((await request(`/api/gauge/history/invoiceDisputes/${ack.id}`,sponsorA.cookie)).status,403)
+
+ await cmd('invoice:revoke-access',{...releaseA,reason:'Withdraw invoice release'},owner)
+ assert.deepEqual(await financials(alder,sponsorA.cookie),[])
+ assert.equal((await request(item.pdfHref,sponsorA.cookie)).status,403)
+ assert.equal((await submit(body)).status,403,'A revoked release cannot replay a successful dispute')
+ const renewed=await release(first,'alder-sponsor@example.test')
+ const [renewedItem]=await financials(alder,sponsorA.cookie)
+ assert.equal(renewedItem.accessId,renewed.id)
+ const deliveryOnly=await cmd('client:configure-role',{...alderGrant,clientRole:'collaborator',reviewEnabled:'no',reason:'Limit access to delivery'})
+ assert.equal(await financials(alder,sponsorA.cookie),undefined)
+ assert.equal((await request(renewedItem.pdfHref,sponsorA.cookie)).status,403)
+ assert.equal((await submit({...body,accessId:renewed.id,accessRevision:renewed.revision})).status,403)
+ const sponsorAgain=await cmd('client:configure-role',{...deliveryOnly,clientRole:'sponsor',reviewEnabled:'no',reason:'Restore sponsor role'})
+ await cmd('client:revoke-project',{...sponsorAgain,reason:'End project access'})
+ assert.equal((await request(portal(alder),sponsorA.cookie)).status,403)
+ assert.equal((await request(renewedItem.pdfHref,sponsorA.cookie)).status,403)
+ assert.equal((await submit({...body,accessId:renewed.id,accessRevision:renewed.revision})).status,403)
+ assert.equal((await request(itemsB[0].pdfHref,sponsorB.cookie)).status,200,'The other sponsor keeps independent access')
+ console.log('PASS CLIENT-003 sponsor financials: released invoice balances, retained downloads, one finance-visible dispute on retry, and cross-client and revocation denials')
+} finally {
+ await browser?.close()
+ await h.dispose()
+}

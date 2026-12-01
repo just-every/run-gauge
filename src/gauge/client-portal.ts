@@ -5,11 +5,14 @@ import { latestBudget } from './budget-caps'
 import { fieldMoney } from './ui-custom-fields'
 import { operatorAuth, type Bindings } from '../auth.server'
 import { type Actor, type Transaction, actor, all, get, fence, finance } from './store'
-import { type Value, type Row, type Kind, need, text, integer, uuid, Fault, sum } from './model'
+import { type Value, type Row, type Kind, need, text, integer, uuid, Fault, sum, workDate } from './model'
 import { visibleCustom } from './custom-values'
 import { retainerStatements } from './retainer-statements'
 import { clientDeliveryPage } from './ui-client-delivery'
-import { escape as e, form, input, area, choices } from './ui-forms'
+import { projectInvoiceFinancials } from './invoice-access'
+import { formInput } from './form-input'
+import { command } from './commands'
+import { escape as e, form, input, area, choices, amount } from './ui-forms'
 
 const moneyChoices=['shareBudget','shareBurn','shareRemaining','shareValue','shareFields']
 export async function clientPortalCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Value|null>{
@@ -66,11 +69,60 @@ export async function clientPortalCommand(env:Bindings,a:Actor,tx:Transaction,ac
 }
 const quantity=(b:Value,key:string)=>b.unit==='hours'?hours(b[key]):money(b[key],b.currency)
 const pick=(v:Value,keys:string[]):Value=>Object.fromEntries(keys.filter(k=>v[k]!==undefined).map(k=>[k,v[k]]))
+type Financials = Awaited<ReturnType<typeof projectInvoiceFinancials>>
+
+function financialsSection(invoices:Financials,projectPath:string,today:string) {
+ return `<section class="g-card" id="financials"><h2>Financials</h2>${invoices.map(invoice=>{
+  const moneyInCurrency=(minor:number)=>e(money(minor,invoice.currency))
+  const dispute=invoice.voided?'':invoice.hasOpenDispute
+   ? '<p>Open dispute · Finance review pending</p>'
+   : invoice.openMinor>0&&invoice.issueDate<=today?`<details><summary>Raise a dispute</summary>
+    <form class="g-form" method="post" action="${e(projectPath)}/disputes">
+     <input type="hidden" name="key" value="${uuid()}">
+     <input type="hidden" name="accessId" value="${e(invoice.accessId)}">
+     <input type="hidden" name="accessRevision" value="${e(invoice.accessRevision)}">
+     <input type="hidden" name="revision" value="${e(invoice.revision)}">
+     ${amount('amountDollars',`Disputed amount (${invoice.currency})`,'')}${area('reason','Dispute reason')}
+     <div class="g-actions"><button class="g-btn g-btn--primary">Send dispute to finance</button></div>
+    </form></details>`:''
+  return `<article class="g-card"><h3>Invoice ${e(invoice.number)}${invoice.voided?' · Void':''}</h3>
+   <p>Issued ${e(invoice.issueDate)} · Due ${e(invoice.dueDate)}</p>
+   <p>Total ${moneyInCurrency(invoice.totalMinor)} · Credits ${moneyInCurrency(invoice.creditedMinor)} · Receipts ${moneyInCurrency(invoice.receivedMinor)}</p>
+   <p><strong>Outstanding ${moneyInCurrency(invoice.openMinor)}</strong></p>
+   <p><a href="${e(invoice.href)}">View invoice</a> · <a href="${e(invoice.pdfHref)}">Download invoice PDF</a></p>${dispute}</article>`
+ }).join('')||'<p>No invoices have been released to you for this project.</p>'}</section>`
+}
+
+async function submitInvoiceDispute(request:Request,env:Bindings,a:Actor,projectId:string,html:boolean){
+ need(request.headers.get('origin')===env.AUTH_ORIGIN&&request.headers.get('sec-fetch-site')!=='cross-site','Invalid origin',403)
+ const type=request.headers.get('content-type')?.split(';')[0]
+ need(type===(html?'application/x-www-form-urlencoded':'application/json'),html?'Use the dispute form':'Use a JSON dispute object',415)
+ const reader=request.body?.getReader(),decoder=new TextDecoder()
+ let size=0,body=''
+ if(reader)for(;;){
+  const {done,value}=await reader.read()
+  if(done)break
+  size+=value.byteLength
+  if(size>16384){await reader.cancel();need(false,'Dispute is too large',413)}
+  body+=decoder.decode(value,{stream:true})
+ }
+ body+=decoder.decode()
+ let input:Value
+ if(html)input=formInput(await new Response(body,{headers:{'content-type':type}}).formData())
+ else try{input=JSON.parse(body)}catch{throw new Fault('Use valid JSON',400)}
+ need(input&&typeof input==='object'&&!Array.isArray(input),'Use a dispute object')
+ const accessId=text(input.accessId,'Invoice release',200),accessRevision=text(input.accessRevision,'Invoice release revision',200)
+ const recipient:Actor={...a,clientInvoice:{id:accessId,revision:accessRevision}}
+ return command(env,recipient,'invoice:client-dispute',{key:input.key,revision:input.revision,amountMinor:input.amountMinor,reason:input.reason,accessId,accessRevision,projectId})
+}
+
 export async function clientPortalResponse(request:Request,env:Bindings):Promise<Response>{
  const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}
+ const url=new URL(request.url),match=url.pathname.match(/^\/(app|api\/gauge)\/client-projects(?:\/([^/%]+)(\/disputes)?)?$/)
+ const html=match?.[1]==='app',dispute=!!match?.[3]
  try{
-  const url=new URL(request.url),match=url.pathname.match(/^\/(app|api\/gauge)\/client-projects(?:\/([^/%]+))?$/)
-  need(match,'Project not found',404);need(request.method==='GET','Use GET',405)
+  need(match,'Project not found',404)
+  need(request.method===(dispute?'POST':'GET'),dispute?'Use POST':'Use GET',405)
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   const session=await operatorAuth(env).getSession(request);need(session&&session.kind==='native','Sign in with your invited email',401)
   if(!match[2]){
@@ -85,6 +137,12 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
   const a:Actor={...await actor(env,session),role:'client',clientPortal:{id:grant.id,revision:grant.revision}}
   await fence(env,a)
   const sponsor=grant.client_role==='sponsor'
+  const projectPath=`/app/client-projects/${encodeURIComponent(match[2])}`
+  if(dispute){
+   need(sponsor,'Only invited sponsors can raise invoice disputes',403)
+   const result=await submitInvoiceDispute(request,env,a,match[2],html)
+   return html?new Response(null,{status:303,headers:{...headers,location:projectPath+'#financials'}}):Response.json(result,{headers})
+  }
   const project=await get(env,'engagements',match[2]),client=await get(env,'clients',grant.client_id)
   const rows=async(k:Kind)=>(await all(env,k)).filter(r=>r.value.engagementId===project.id)
   const tasks=await rows('tasks'),milestones=await rows('milestones'),budgets=await rows('budgets')
@@ -108,10 +166,17 @@ export async function clientPortalResponse(request:Request,env:Bindings):Promise
    if(await canReadClientChange(env,a,row))changes.push({id:row.id,version:row.value.number,description:row.value.clientReview.description,href:`/app/client-changes/${row.id}/${row.value.clientReview.id}`})
   }
   document.changes=changes
+  const intake=html?await intakeSection(env,a,project):''
+  const financials=sponsor?await projectInvoiceFinancials(env,a,project.id):[]
+  if(sponsor)document.financials=financials
   await fence(env,a)
-  if(match[1]!=='app')return Response.json(document,{headers})
-  return clientDeliveryPage(`<p><a href="/app/client-projects">All invited projects</a></p>${await intakeSection(env,a,project)}<h2>${e(document.name)}</h2><p>${e(document.client)} · ${e(document.clientRole)}</p><section class="g-card"><h2>Scope</h2><p>${e(document.scope)}</p></section><section class="g-card"><h2>Scope changes</h2>${changes.map(c=>`<p><a href="${e(c.href)}">Review change ${e(c.version)} · ${e(c.description)}</a></p>`).join('')||'<p>No released scope changes.</p>'}</section><section class="g-card"><h2>Deliverables and actions</h2>${document.tasks.map((t:Value)=>`<p>${e(t.name)} · ${e(t.status)}</p>`).join('')}${document.milestones.map((m:Value)=>`<h3>${e(m.name)}</h3><p>Due ${e(m.due)}</p>${m.reviews.map((r:Value)=>`<p><a href="${e(r.href)}">Review ${e(r.name)} · ${e(r.date)}</a></p>`).join('')}`).join('')}</section>${customFields.length?`<section class="g-card"><h2>Shared project fields</h2>${customFields.map(r=>r.fields.map(f=>`<p>${e(f.name)} · ${e(f.type==='currency'?fieldMoney(Number(f.value),f.currency):Array.isArray(f.value)?f.value.join(', '):String(f.value))}</p>`).join('')).join('')}</section>`:''}${(sponsor&&grant.share_budget)?`<section class="g-card"><h2>Shared budget</h2>${document.budgets.map((b:Value)=>`<p>${e(b.currency)} ${(b.amountMinor/100).toFixed(2)} · ${e(b.mode)}</p>`).join('')}${document.budgetHistory.length?`<details><summary>Earlier approved budgets</summary>${document.budgetHistory.map((b:Value)=>`<p>Superseded · ${e(money(b.amountMinor,b.currency))} · ${e(b.mode)}</p>`).join('')}</details>`:''}</section>`:''}${(sponsor&&grant.share_burn)?`<section class="g-card"><h3>Approved burn</h3><p>Approved effort ${e(hours(burn!.approvedSeconds))} · provisional pending ${e(hours(burn!.pendingSeconds))}</p><p>Approved hourly work value ${e(money(burn!.hourlyValueMinor,burn!.currency))} · known subtotal ${e(money(burn!.knownHourlyValueMinor,burn!.currency))} · unknown values ${e(burn!.unknownHourlyValues)}. Commercial work value, not invoiced or paid.</p></section>`:''}${(sponsor&&grant.share_remaining)?`<section class="g-card"><h2>Remaining budget</h2>${document.remainingBudgets.map((b:Value)=>`<p>${e(money(b.amountMinor,b.currency))}</p>`).join('')}<p>Approved hourly work value deducted; unknown work stays unknown.</p></section>`:''}${sponsor?`<section class="g-card"><h2>Retainer statements</h2>${statements.map(b=>`<article><h3>${e(b.rules[0]?.name)}</h3><p>${e(b.periodStart)} to ${e(b.periodEnd)}</p><p>${e(b.unit)} · opening ${e(quantity(b,'opening'))} · rollover ${e(quantity(b,'rollover'))} · approved ${e(quantity(b,'consumed'))} · adjustments ${e(quantity(b,'adjustments'))} · remaining ${e(quantity(b,'remaining'))}</p><p>Provisional pending ${e(quantity(b,'pending'))} · projected remaining ${e(quantity(b,'projectedRemaining'))} · prepared adjustments ${e(quantity(b,'projectedAdjustments'))}</p><details><summary>Sources and rule versions</summary>${b.sources.map((t:Value)=>`<p>${e(t.workDate)} · ${e(t.durationSeconds)} seconds · ${e(t.status)} · revision ${e(t.revision)}</p>`).join('')}${b.linkedAdjustments.map((r:Value)=>`<p>Linked ${e(r.kind)} · ${e(r.status)} · allowance change ${e(quantity({...b,change:r.allowanceDelta},'change'))} · source ${e(r.sourceId??'None')} · source revision ${e(r.sourceRevision??'None')} · rule version ${e(r.ruleRevision)}</p>`).join('')}${b.rules.map((r:Value)=>`<p>${e(r.name)} · version ${e(r.revision)}</p>`).join('')}</details></article>`).join('')||'<p>No permitted retainer statements.</p>'}</section>`:''}`,200,'Client project')
- }catch(error){return Response.json({error:error instanceof Fault?error.message:'Client project unavailable'},{status:error instanceof Fault?error.status:409,headers})}
+  if(!html)return Response.json(document,{headers})
+  return clientDeliveryPage(`<p><a href="/app/client-projects">All invited projects</a></p>${intake}<h2>${e(document.name)}</h2><p>${e(document.client)} · ${e(document.clientRole)}</p><section class="g-card"><h2>Scope</h2><p>${e(document.scope)}</p></section><section class="g-card"><h2>Scope changes</h2>${changes.map(c=>`<p><a href="${e(c.href)}">Review change ${e(c.version)} · ${e(c.description)}</a></p>`).join('')||'<p>No released scope changes.</p>'}</section><section class="g-card"><h2>Deliverables and actions</h2>${document.tasks.map((t:Value)=>`<p>${e(t.name)} · ${e(t.status)}</p>`).join('')}${document.milestones.map((m:Value)=>`<h3>${e(m.name)}</h3><p>Due ${e(m.due)}</p>${m.reviews.map((r:Value)=>`<p><a href="${e(r.href)}">Review ${e(r.name)} · ${e(r.date)}</a></p>`).join('')}`).join('')}</section>${customFields.length?`<section class="g-card"><h2>Shared project fields</h2>${customFields.map(r=>r.fields.map(f=>`<p>${e(f.name)} · ${e(f.type==='currency'?fieldMoney(Number(f.value),f.currency):Array.isArray(f.value)?f.value.join(', '):String(f.value))}</p>`).join('')).join('')}</section>`:''}${(sponsor&&grant.share_budget)?`<section class="g-card"><h2>Shared budget</h2>${document.budgets.map((b:Value)=>`<p>${e(b.currency)} ${(b.amountMinor/100).toFixed(2)} · ${e(b.mode)}</p>`).join('')}${document.budgetHistory.length?`<details><summary>Earlier approved budgets</summary>${document.budgetHistory.map((b:Value)=>`<p>Superseded · ${e(money(b.amountMinor,b.currency))} · ${e(b.mode)}</p>`).join('')}</details>`:''}</section>`:''}${(sponsor&&grant.share_burn)?`<section class="g-card"><h3>Approved burn</h3><p>Approved effort ${e(hours(burn!.approvedSeconds))} · provisional pending ${e(hours(burn!.pendingSeconds))}</p><p>Approved hourly work value ${e(money(burn!.hourlyValueMinor,burn!.currency))} · known subtotal ${e(money(burn!.knownHourlyValueMinor,burn!.currency))} · unknown values ${e(burn!.unknownHourlyValues)}. Commercial work value, not invoiced or paid.</p></section>`:''}${(sponsor&&grant.share_remaining)?`<section class="g-card"><h2>Remaining budget</h2>${document.remainingBudgets.map((b:Value)=>`<p>${e(money(b.amountMinor,b.currency))}</p>`).join('')}<p>Approved hourly work value deducted; unknown work stays unknown.</p></section>`:''}${sponsor?financialsSection(financials,projectPath,workDate(Date.now(),a.timezone)):''}${sponsor?`<section class="g-card"><h2>Retainer statements</h2>${statements.map(b=>`<article><h3>${e(b.rules[0]?.name)}</h3><p>${e(b.periodStart)} to ${e(b.periodEnd)}</p><p>${e(b.unit)} · opening ${e(quantity(b,'opening'))} · rollover ${e(quantity(b,'rollover'))} · approved ${e(quantity(b,'consumed'))} · adjustments ${e(quantity(b,'adjustments'))} · remaining ${e(quantity(b,'remaining'))}</p><p>Provisional pending ${e(quantity(b,'pending'))} · projected remaining ${e(quantity(b,'projectedRemaining'))} · prepared adjustments ${e(quantity(b,'projectedAdjustments'))}</p><details><summary>Sources and rule versions</summary>${b.sources.map((t:Value)=>`<p>${e(t.workDate)} · ${e(t.durationSeconds)} seconds · ${e(t.status)} · revision ${e(t.revision)}</p>`).join('')}${b.linkedAdjustments.map((r:Value)=>`<p>Linked ${e(r.kind)} · ${e(r.status)} · allowance change ${e(quantity({...b,change:r.allowanceDelta},'change'))} · source ${e(r.sourceId??'None')} · source revision ${e(r.sourceRevision??'None')} · rule version ${e(r.ruleRevision)}</p>`).join('')}${b.rules.map((r:Value)=>`<p>${e(r.name)} · version ${e(r.revision)}</p>`).join('')}</details></article>`).join('')||'<p>No permitted retainer statements.</p>'}</section>`:''}`,200,'Client project')
+ }catch(error){
+  const status=error instanceof Fault?error.status:409,message=error instanceof Fault?error.message:dispute?'The invoice changed or already has an open dispute. Reopen Financials and try again.':'Client project unavailable'
+  if(html&&dispute)return clientDeliveryPage(`<p role="alert">${e(message)}</p><p><a href="/app/client-projects/${encodeURIComponent(match![2])}#financials">Return to Financials</a></p>`,status,'Invoice dispute')
+  return Response.json({error:message},{status,headers})
+ }
 }
 export async function clientPortalSection(env:Bindings,a:Actor,project:Row){
  if(!finance(a))return ''

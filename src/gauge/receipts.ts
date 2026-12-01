@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { type Row, type Value, need, text, date, integer } from './model'
+import { type Row, type Value, need, text, date, integer, workDate } from './model'
 import { type Actor, type Transaction, authority, finance, fence, get } from './store'
 import { activeClient } from './clients'
 import { owed, settledMinor } from './invoices'
@@ -17,6 +17,13 @@ export async function allocatedMinor(env: Bindings, receiptId: string) {
 }
 
 export async function receiptCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value): Promise<Row | null> {
+ if (action === 'invoice:client-dispute') {
+  need(a.role === 'client' && a.session.kind === 'native' && a.clientPortal && a.clientInvoice, 'An exact sponsor invoice release is required', 403)
+  await fence(env, a)
+  const release = await get(env, 'invoiceAccess', a.clientInvoice.id)
+  tx.observe('invoiceAccess', release)
+  return recordInvoiceDispute(env, a, tx, action, {...input,id:release.value.invoiceId})
+ }
  if (!['receipt:record', 'receipt:allocate', 'invoice:dispute', 'invoice:dispute-resolve'].includes(action)) return null
  need(finance(a), 'Finance access required', 403)
  await fence(env, a)
@@ -55,21 +62,7 @@ export async function receiptCommand(env: Bindings, a: Actor, tx: Transaction, a
    receiptId: receipt.id, recordedBy: a.session.operator.id, recordedAt: Date.now(), source: 'manual-bank-receipt', verification: receiptVerification,
   }, undefined, undefined, action)
  }
- if (action === 'invoice:dispute') {
-  const invoice = await get(env, 'invoices', text(input.id, 'Invoice'))
-  need(invoice.revision === input.revision, 'Invoice revision changed; reload before recording a dispute', 409)
-  tx.observe('invoices', invoice)
-  const on = date(input.date), amountMinor = integer(input.amountMinor, 'Disputed amount', 1, Number.MAX_SAFE_INTEGER)
-  need(on >= invoice.value.issueDate, 'Dispute date precedes invoice issue date')
-  need(amountMinor <= invoice.value.totalMinor - await settledMinor(env, invoice.id), 'Disputed amount exceeds the invoice outstanding amount', 409)
-  need(!await env.DB.prepare("SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=? AND status='open'").bind(invoice.id).first(), 'This invoice already has an open dispute; resolve it first', 409)
-  tx.guard("NOT EXISTS(SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=? AND status='open')", invoice.id)
-  tx.guard(owed, invoice.id, invoice.id, 0, invoice.id, invoice.id)
-  return tx.record('invoiceDisputes', {
-   invoiceId: invoice.id, invoiceNumber: invoice.value.number, engagementId: invoice.value.engagementId, clientId: invoice.value.clientId, currency: invoice.value.currency,
-   amountMinor, openedDate: on, reason: text(input.reason, 'Dispute reason'), status: 'open', recordedBy: a.session.operator.id, recordedAt: Date.now(),
-  }, undefined, undefined, action)
- }
+ if (action === 'invoice:dispute') return recordInvoiceDispute(env, a, tx, action, input)
  const dispute = await get(env, 'invoiceDisputes', text(input.id, 'Dispute'))
  need(dispute.revision === input.revision && dispute.value.status === 'open', 'Dispute is no longer open; reload', 409)
  tx.observe('invoiceDisputes', dispute)
@@ -82,4 +75,23 @@ export async function receiptCommand(env: Bindings, a: Actor, tx: Transaction, a
   need(await env.DB.prepare("SELECT 1 FROM g_invoiceCorrections WHERE id=? AND invoice_id=? AND kind<>'void' AND status='issued'").bind(creditId, dispute.value.invoiceId).first(), 'Choose an issued credit note of this invoice', 409)
  }
  return tx.record('invoiceDisputes', { ...dispute.value, status: 'resolved', outcome, resolvedDate: on, resolution: text(input.resolution, 'Resolution note'), creditId, resolvedBy: a.session.operator.id, resolvedAt: Date.now() }, dispute, undefined, action)
+}
+
+async function recordInvoiceDispute(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value) {
+ const fromPortal = action === 'invoice:client-dispute'
+ const invoice = await get(env, 'invoices', text(input.id, 'Invoice'))
+ need(invoice.revision === input.revision, 'Invoice revision changed; reload before recording a dispute', 409)
+ tx.observe('invoices', invoice)
+ const on = fromPortal ? workDate(Date.now(), a.timezone) : date(input.date)
+ const amountMinor = integer(input.amountMinor, 'Disputed amount', 1, Number.MAX_SAFE_INTEGER)
+ need(on >= invoice.value.issueDate, 'Dispute date precedes invoice issue date')
+ need(amountMinor <= invoice.value.totalMinor - await settledMinor(env, invoice.id), 'Disputed amount exceeds the invoice outstanding amount', 409)
+ if (!fromPortal) need(!await env.DB.prepare("SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=? AND status='open'").bind(invoice.id).first(), 'This invoice already has an open dispute; resolve it first', 409)
+ tx.guard("NOT EXISTS(SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=? AND status='open')", invoice.id)
+ tx.guard(owed, invoice.id, invoice.id, amountMinor, invoice.id, invoice.id)
+ return tx.record('invoiceDisputes', {
+  invoiceId: invoice.id, invoiceNumber: invoice.value.number, engagementId: invoice.value.engagementId, clientId: invoice.value.clientId, currency: invoice.value.currency,
+  amountMinor, openedDate: on, reason: text(input.reason, 'Dispute reason'), status: 'open', recordedBy: a.session.operator.id, recordedAt: Date.now(),
+  ...(fromPortal ? {source:'client-portal',invoiceAccessId:a.clientInvoice!.id} : {}),
+ }, undefined, undefined, action)
 }

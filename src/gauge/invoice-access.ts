@@ -1,5 +1,5 @@
 import { operatorAuth, type Bindings } from '../auth.server'
-import { actor, fence, get, Transaction, type Actor } from './store'
+import { actor, fence, get, invoiceRecipientScope, Transaction, type Actor } from './store'
 import { type Value, type Row, need, text, integer, Fault } from './model'
 import { invoiceDocumentResponse } from './invoice-documents'
 
@@ -26,15 +26,45 @@ export async function invoiceAccessCommand(env:Bindings,a:Actor,tx:Transaction,a
  return row
 }
 const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex,nofollow'}
+
+interface ReleasedInvoice {
+ accessId: string; accessRevision: string; revision: string; number: string; currency: string
+ issueDate: string; dueDate: string; totalMinor: number; creditedMinor: number; receivedMinor: number
+ voided: number; hasOpenDispute: number; invoiceId: string
+}
+
+export async function projectInvoiceFinancials(env:Bindings,a:Actor,projectId:string){
+ need(a.clientPortal,'Project invitation required',403)
+ const scope=invoiceRecipientScope(a)
+ const {results}=await env.DB.prepare(`SELECT i.id AS invoiceId, r.id AS accessId, r.revision AS accessRevision,
+  i.revision, i.number, i.currency, i.total_minor AS totalMinor, json_extract(i.data,'$.issueDate') AS issueDate,
+  json_extract(i.data,'$.dueDate') AS dueDate,
+  COALESCE((SELECT SUM(amount_minor) FROM g_payments WHERE invoice_id=i.id),0) AS receivedMinor,
+  COALESCE((SELECT SUM(amount_minor) FROM g_invoiceCorrections WHERE invoice_id=i.id AND kind<>'void' AND status='issued'),0) AS creditedMinor,
+  EXISTS(SELECT 1 FROM g_invoiceCorrections WHERE invoice_id=i.id AND kind='void' AND status='issued') AS voided,
+  EXISTS(SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=i.id AND status='open') AS hasOpenDispute
+  ${scope.sql} ORDER BY issueDate DESC, i.number DESC, json_extract(r.data,'$.releasedAt') DESC, r.id`).bind(...scope.params).all<ReleasedInvoice>()
+ const seen=new Set<string>()
+ return results.flatMap(({invoiceId,voided,hasOpenDispute,...invoice})=>{
+  if(seen.has(invoiceId))return []
+  seen.add(invoiceId)
+  const href=`/app/client-invoices/${encodeURIComponent(invoice.accessId)}?project=${encodeURIComponent(projectId)}`
+  return [{...invoice,voided:!!voided,hasOpenDispute:!!hasOpenDispute,openMinor:voided?0:invoice.totalMinor-invoice.creditedMinor-invoice.receivedMinor,href,pdfHref:href+'&format=pdf'}]
+ })
+}
+
 export async function invoiceClientResponse(request:Request,env:Bindings):Promise<Response>{
  try{
   const url=new URL(request.url),match=url.pathname.match(/^\/app\/client-invoices\/([^/%]+)$/)
   need(match,'Invoice access not found',404);need(request.method==='GET','Use GET',405)
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
+  const project=url.searchParams.get('project')
   const session=await operatorAuth(env).getSession(request)
-  if(!session)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(url.pathname)}})
+  if(!session)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(url.pathname+(project===null?'':'?project='+encodeURIComponent(project)))}})
   need(session.kind==='native','Confirm your invited email through native sign-in',403)
-  const access=await get(env,'invoiceAccess',match[1]),a:Actor={...await actor(env,session),role:'client',clientInvoice:{id:access.id,revision:access.revision}}
+  const portal=project===null?null:await env.DB.prepare('SELECT id,revision FROM g_client_portal_authority WHERE engagement_id=? AND recipient_id=?').bind(project,session.operator.id).first<{id:string;revision:string}>()
+  need(project===null||portal,'Project is not invited',403)
+  const access=await get(env,'invoiceAccess',match[1]),a:Actor={...await actor(env,session),role:'client',clientInvoice:{id:access.id,revision:access.revision},...(portal?{clientPortal:portal}:{})}
   await fence(env,a)
   need(['html','pdf','detail-pdf','csv'].includes(url.searchParams.get('format')??'html'),'Choose the retained invoice or its attachment')
   return await invoiceDocumentResponse(env,a,url,access.value.invoiceId,true)

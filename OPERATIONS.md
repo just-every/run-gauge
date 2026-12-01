@@ -50,6 +50,8 @@ after restore to establish a fresh owner. Each first-party seed verifies local
 export/import/export equivalence across its supported resources. Remote transfer
 is available only when the adapter declares complete resource coverage.
 
+See [Back up and restore](docs/backup-and-restore.md) for the source, data and private configuration to preserve and the local upgrade rehearsal.
+
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs
 a forward migration and verified transition/recovery.

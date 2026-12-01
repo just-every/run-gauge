@@ -438,7 +438,7 @@
       "executable": false
     },
     ".gitignore": {
-      "sha256": "a4e238ffc6e0269af81c2cbd893a26f49fabf4f43b40587e7c08725392a1e74f",
+      "sha256": "5bba23a12b13d9cfa08312169de1da39e10b2da81ac0aea3db5bc910c3ed5885",
       "executable": false
     },
     ".node-version": {
@@ -522,7 +522,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "5e5289198d5fa90318e9e524bc1b2106fa8069896a8f8fb4ea5b042e69dcee0d",
+      "sha256": "004774e2ab7f66d16c8bfca311730b29445f80424cdceea89c8afa1097f5b4b8",
       "executable": false
     },
     "docs/billing.md": {
@@ -978,7 +978,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "087d372cdc41d2cfb8e4b8be5fcd8c785998640a5ac846d060ceacb9e6653deb",
+      "sha256": "3dd898acbb0ea65b756adfcfdc99ebc3e29c762c34028e1bec3ed2bca30e286a",
       "executable": false
     },
     "package.json": {

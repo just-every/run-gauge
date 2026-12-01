@@ -2,7 +2,7 @@ import { frozenLateFeeTerms } from './late-fees'
 import { presentationDocument, invoiceDetailCsv } from './invoice-presentation'
 import { invoicePdf } from './invoice-pdf'
 import type { Bindings } from '../auth.server'
-import { type Row, type Value, need, text, date, integer, sum } from './model'
+import { timeBillingHeld, type Row, type Value, need, text, date, integer, sum } from './model'
 import { type Actor, type Transaction, authority, finance, fence, access, get } from './store'
 import { activeClient } from './clients'
 import { authorizedDelivery } from './milestone-delivery'
@@ -61,7 +61,7 @@ export async function invoiceLines(env: Bindings, tx: Transaction, packet: Row, 
    need(issueDate>sourceDate,'Issue retainer overages only after the period ends')
   } else if (kind === 'time') {
    await assertAdHocTime(env, tx, v)
-   need(v.billable && !v.source?.billed && v.economics?.mode === 'hourly', 'Invoice requires approved, unbilled ordinary hourly time', 409)
+   need(v.billable && !timeBillingHeld(v) && v.economics?.mode === 'hourly', 'Invoice requires approved, unbilled ordinary hourly time', 409)
    amountMinor = integer(v.economics.billMinor, 'Approved time amount', 0, Number.MAX_SAFE_INTEGER)
    sourceDate = date(v.workDate)
    need(issueDate >= sourceDate, 'Invoice issue date precedes its time source date')

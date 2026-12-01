@@ -20,3 +20,6 @@ export function sum(values:number[]):number { let total=0;for(const value of val
 export const uuid = () => crypto.randomUUID()
 export const decode = (r: RecordRow): Row => ({ id: r.id, revision: r.revision, value: JSON.parse(r.data) })
 export const csv = (rows: unknown[][]) => rows.map(row => row.map(v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[\s]*[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replaceAll('"', '""')}"` }).join(',')).join('\r\n') + '\r\n'
+
+// Some historical reports identify billable work without disclosing whether it was invoiced.
+export const timeBillingHeld = (time: Value) => Boolean(time.source?.billed || time.source?.billingStatus === 'unknown')

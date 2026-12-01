@@ -1658,11 +1658,11 @@
       "executable": false
     },
     "src/gauge/billing.ts": {
-      "sha256": "3a261fb49d2fd094a18a9090741fd7de73f9f51a574111b874445f79e360acc8",
+      "sha256": "ce3e0ac326d7fd5faa537f2e320e2c42c18ebf899bdccae50ed0489112474742",
       "executable": false
     },
     "src/gauge/budget-caps.ts": {
-      "sha256": "23d708d57546b4dc5a149e72729438ad415bb8d65d7b9478c7e2ceb8457857bd",
+      "sha256": "24feddbfb86a95ea5477d362b8b6142552cef3e922459b0555b5a30271715879",
       "executable": false
     },
     "src/gauge/budget-phases.ts": {
@@ -1866,7 +1866,7 @@
       "executable": false
     },
     "src/gauge/imports.ts": {
-      "sha256": "2a50f75838b3f0bab8aeaa69d5f9d88a8e2d2bbe47caae60fe739881cd922317",
+      "sha256": "f1b490f383d0591f3951df282ba4f2fe27c020ce4ab53e0a11632cff286da255",
       "executable": false
     },
     "src/gauge/intake-http.ts": {
@@ -1922,7 +1922,7 @@
       "executable": false
     },
     "src/gauge/invoices.ts": {
-      "sha256": "be57fd0a5d6eb4ae23c959878fa62a24cd15e64fea3406a30c4aefe025e132b5",
+      "sha256": "d03c67c2f0b8afe149b7331b65be4b9dbc56f8a042d11966c36d0a9f24215ee8",
       "executable": false
     },
     "src/gauge/kantata-native.ts": {
@@ -1966,7 +1966,7 @@
       "executable": false
     },
     "src/gauge/model.ts": {
-      "sha256": "3302383aa9f446a835f474b10711933721a410fc3f4f9665e980a36034ad585e",
+      "sha256": "295f10b1b227ce1bb4668934bf4bc7510dc1552c33ec3335faf7ae9340f6b958",
       "executable": false
     },
     "src/gauge/operational-cases.ts": {
@@ -1974,7 +1974,7 @@
       "executable": false
     },
     "src/gauge/period-close.ts": {
-      "sha256": "21ce60b8b645b03800d96a49c92968156b45bff5e1b4003c7ce241d90d4bff01",
+      "sha256": "6e21da9703baae76b0eabed02bd008244e62f76ecde9132f562cabc8cf8b45ca",
       "executable": false
     },
     "src/gauge/period-locks.ts": {
@@ -2170,7 +2170,7 @@
       "executable": false
     },
     "src/gauge/reports.ts": {
-      "sha256": "31d7c846d7004977af592c00cc14cdb52cb12ecd456f899aac653717dd5439a7",
+      "sha256": "a39efedd9f1cadc8470488a0abc3428779ba5fa26442e7f855914c5e1ac8a65f",
       "executable": false
     },
     "src/gauge/resource-candidates.ts": {
@@ -2198,7 +2198,7 @@
       "executable": false
     },
     "src/gauge/retainer-allocation.ts": {
-      "sha256": "d7bcdf606fa03db7fafae09fc212c69150e6cc4faa6fba5140a2f7e422083d9a",
+      "sha256": "1dbb2fc968662785acea193cff13d38164cd238d12e443472dba4a46a33eac15",
       "executable": false
     },
     "src/gauge/retainer-auto-issue.ts": {
@@ -2222,7 +2222,7 @@
       "executable": false
     },
     "src/gauge/retainer-overages.ts": {
-      "sha256": "263eca50aaf743dececdd96b5352b00342d47d101ed88957eb89bae1e3f912fa",
+      "sha256": "2eeff3a9350eda00c4c07c6118c4e4da7d067329af4cd53e5af9e6100dac98b8",
       "executable": false
     },
     "src/gauge/retainer-periods.ts": {
@@ -2234,7 +2234,7 @@
       "executable": false
     },
     "src/gauge/retainer-rules.ts": {
-      "sha256": "e90c71a709a94a24d5c0a7e4824b34e7d0ed29b0e1b1200df213ab76d0223138",
+      "sha256": "2ea61f7e5f686302a6e4043d882a338f26c965d2ba3b21c3fed0909930bad31a",
       "executable": false
     },
     "src/gauge/retainer-schedule-credits.ts": {
@@ -2262,7 +2262,7 @@
       "executable": false
     },
     "src/gauge/revenue-dashboard.ts": {
-      "sha256": "cea11d463c5ced743c1e5f1eb94aed8ed9bc83db62547e0261b15d22fafa0a9f",
+      "sha256": "c8108df97e10a6d4d18717d8e0d283ade546f24b14db03d3d22dfb8e8bdbbde7",
       "executable": false
     },
     "src/gauge/revenue-schedules.ts": {
@@ -2387,6 +2387,14 @@
     },
     "src/gauge/timesheets.ts": {
       "sha256": "e1a3f773865d27f97fbc33cc4d023e0bf37f2be7aac78216860b92cc6410de3f",
+      "executable": false
+    },
+    "src/gauge/toggl-import.ts": {
+      "sha256": "d8353e3ed3acf349a199f3de55c32aa3ee166c48faf4f7cbc348baab21a3c2df",
+      "executable": false
+    },
+    "src/gauge/toggl-report.ts": {
+      "sha256": "b1a250240dfc38f37adb8745284844ae32171e4f65a5442fcf5a3d3ba2da4d39",
       "executable": false
     },
     "src/gauge/ui-agency.ts": {

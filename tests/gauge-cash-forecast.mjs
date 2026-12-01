@@ -5,7 +5,7 @@ import { harness } from './gauge-harness.mjs'
 import { stripePaymentJourney, invoicePresentationJourney, receivablesJourney, notToExceedJourney, phaseBudgetJourney, agencyCloseJourney, customFieldJourney } from './gauge-invoices.mjs'
 import { progressJourney } from './gauge-progress.mjs'
 import { receiptJourney } from './gauge-receipts.mjs'
-import { revenueDashboardJourney, captureRevenueDashboard } from './gauge-revenue-dashboard.mjs'
+import { revenueCurrencyJourney, revenueDashboardJourney, captureRevenueDashboard } from './gauge-revenue-dashboard.mjs'
 
 // FINANCE-002 revenue and cash forecast as of 20 October 2026, through the command, state and Week in review doors:
 // a milestone delayed two weeks through the delivery plan moves expected cash exactly as an independent FINANCE-007
@@ -125,6 +125,7 @@ try {
  await progressJourney(h,worker)
  await agencyCloseJourney(h)
  await customFieldJourney(h)
+ await revenueCurrencyJourney()
  // This independent document journey has its own installation and native authentication limits.
  const invoiceApp=await harness({currency:'USD',timezone:'America/New_York',databaseBinding:false})
  try{await invoicePresentationJourney(invoiceApp);await stripePaymentJourney(invoiceApp)}finally{await invoiceApp.dispose()}

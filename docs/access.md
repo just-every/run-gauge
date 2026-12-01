@@ -19,6 +19,23 @@ Staff and leads never see private costs or rates.
 
 **Current grants** lists who has which role.
 
+## Check a staff account locally
+
+Use a separate browser profile so an owner cookie cannot make a staff check
+pass. In local development, open the **Dev** switcher in that profile and
+choose **Dev staff** once to create its operator. Development suppresses mail.
+Back in the owner profile, add the person in **Engagements → People**, add
+them as a **member** of the intended engagement, and map **Dev staff** to
+that person with the **staff** role on **Access**. A sign-in that has no
+Gauge grant shows how to request one.
+
+Reload as staff. Under **Time**, create and submit your own entry on the
+assigned engagement. Confirm that an unrelated engagement is absent and check
+a direct **Rates** or **Billing** URL while still signed in as staff.
+Revoke the grant from the owner profile and confirm the next staff request to
+the workspace is refused. For the live team, use the native email sign-in with
+the intended operator instead of a development persona.
+
 ## Revoke access
 
 Save the grant again with **Enabled** cleared. It takes effect on that operator's next request.

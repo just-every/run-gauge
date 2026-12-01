@@ -38,6 +38,13 @@ Gauge starts with no business records. Local operation uses the real Worker with
 
 The owner holds finance authority. Other operators have no Gauge authority until the owner maps them to a person and role under Access. An agent operator gets the `agent` role and may only prepare proposals; see [API.md](API.md).
 
+## Adapt and maintain a copy
+
+The [Atlas Robotics example](examples/atlas-robotics/README.md) uses local
+branding, a people field and time-review settings. Rehearse upgrades and verify
+that an installation archive can be restored before changing the working
+copy. [Upgrade guide](docs/upgrading-an-adapted-copy.md) · [Backup and restore](docs/backup-and-restore.md)
+
 ## Commands
 
 ```sh

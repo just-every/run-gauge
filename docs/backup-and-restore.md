@@ -9,7 +9,10 @@ rer dev --stop
 rer export --output exports/gauge.rer
 ```
 
-The archive holds every record, the saved agency currency and timezone, every revision history row, every receipt file and every import original, with an integrity receipt. Restoring it preserves stored currencies and amounts; it does not convert them. It leaves out sign-in sessions, credentials and private settings. Keep it somewhere safe: it contains your rates and costs.
+The archive holds portable business records, the saved agency currency and timezone, every revision history row, every receipt file and every import original, with an integrity receipt. Restoring it preserves stored currencies and amounts; it does not convert them. It leaves out sign-in sessions, private installer settings, integration credentials
+and the client-link and scheduled-job authority listed by the export receipt.
+Internal person-to-role mappings can travel with the operator records. Verify
+the intended access with fresh sign-ins before reopening the restored workspace. Keep it somewhere safe: it contains your rates and costs.
 
 ## Restore into an empty Gauge
 

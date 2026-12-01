@@ -22,6 +22,10 @@ try{
  })
  await flow('ACCESS-001 native personas, scoped data and direct transport denials',async()=>{
   staff=await h.invite('staff');leadUser=await h.invite('lead');financeUser=await h.invite('finance');const outsider=await h.invite('unrelated')
+  const ungranted=await request('/app/client-projects',staff.cookie)
+  assert.equal(ungranted.status,200)
+  assert.match(await ungranted.text(),/ask the workspace owner to link your sign-in/)
+  assert.equal((await request('/api/gauge/state',staff.cookie)).status,403)
   for(const [user,personId,role]of [[staff,p.id,'staff'],[leadUser,lead.id,'lead'],[financeUser,lead.id,'finance'],[outsider,other.id,'lead']])await cmd('grant',{operatorId:user.id,personId,role,enabled:true})
   assert.equal((await request('/api/gauge/state')).status,401);assert.equal((await state(outsider.cookie)).data.engagements.length,0)
   assert.equal((await request('/app/billing',staff.cookie)).status,404)

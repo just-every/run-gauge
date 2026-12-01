@@ -268,7 +268,7 @@
 [data-tooltip]:focus::after { opacity: 1; visibility: visible; transition: none; }
 
 /* Processor references must wrap within their invoice and setup panels. */
-.g-stripe, #invoices, #invoices li { min-width: 0; overflow-wrap: anywhere; }
+.g-stripe, #invoices, #invoices li, #bank-statements { min-width: 0; overflow-wrap: anywhere; }
 
 #specialist-handoffs .g-check { min-width: 0; max-width: 100%; }
 #specialist-handoffs .g-check > span { min-width: 0; overflow-wrap: anywhere; }

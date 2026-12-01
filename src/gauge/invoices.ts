@@ -152,8 +152,9 @@ export async function invoiceCommand(env: Bindings, a: Actor, tx: Transaction, a
  need(input.currency === undefined || input.currency === invoice.value.currency, 'Payment currency differs from invoice; no implicit FX')
  need(amountMinor <= invoice.value.totalMinor - await settledMinor(env, invoice.id), 'Payment exceeds the invoice outstanding amount', 409)
  need(!await env.DB.prepare('SELECT 1 FROM g_payments WHERE invoice_id=? AND reference=?').bind(invoice.id, reference).first(), 'This receipt reference is already recorded for the invoice', 409)
- need(!await env.DB.prepare('SELECT 1 FROM g_clientReceipts WHERE reference=?').bind(reference).first(), 'This reference belongs to a client receipt; allocate that receipt instead', 409)
- tx.guard('NOT EXISTS(SELECT 1 FROM g_clientReceipts WHERE reference=?)', reference)
+ const reservedReference = "SELECT reference FROM g_clientReceipts WHERE reference=? UNION ALL SELECT reference FROM g_payments WHERE reference=? AND json_extract(data,'$.reversesPaymentId') IS NOT NULL"
+ need(!await env.DB.prepare(reservedReference).bind(reference, reference).first(), 'This reference belongs to a client receipt or bank reversal', 409)
+ tx.guard(`NOT EXISTS(${reservedReference})`, reference, reference)
  // Observing an immutable invoice cannot serialize concurrent receipts. Check
  // the live allocation sum inside the same batch that inserts the new receipt.
  tx.guard(owed, invoice.id, invoice.id, amountMinor, invoice.id, invoice.id)

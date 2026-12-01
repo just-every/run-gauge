@@ -372,6 +372,16 @@ Finance corrects an issued invoice only with linked documents (INVOICE-004). `in
 Download `/api/gauge/receivables.csv` with the same filters and the returned `fingerprint`. Changed dated inputs return 409 and require a fresh read. CSV row types are `invoice`, `receipt`, `credit`, `void`, `client total` and `aging`; sum only one row type at a time. Invoice rows include cumulative paid amounts; receipt rows itemize those same allocations. Every row names its currency, and all amounts are integer minor units. JSON/CSV are internal statement preparation: no client delivery or provider settlement is claimed. INVOICE-004 credit notes and voids issued through the as-of day reduce each invoice's open amount (`creditedMinor`, `voidedMinor`; invoiced = paid + credited + voided + open) and itemize as `credit` and `void` rows. Client receipts (`receipts`: client, date, reference, `amountMinor`, `allocatedMinor`, `unappliedMinor`, each allocation) and disputes (`disputedMinor`, `dispute` on each invoice) are in the same report and CSV (`client receipt` rows; sum only one row type at a time). Other roles receive 403, signed-out requests 401; scoped utilization keys cannot use this door.
 
 
+### Bank statement matching (PAYMENT-003, partial)
+
+Billing lets finance or the owner record a posted statement item, review the client's open invoices in the same currency and confirm one allocation. A request key replays the original acknowledgement. Reusing a statement or reversal reference under a different key is refused.
+
+- `receipt:bank-record` takes `clientId`, `currency`, `method` (`check`, `ACH`, `wire` or `card`), `date`, positive `amountMinor` and a unique statement `reference`. Recording alone leaves the amount unapplied and invoice balances unchanged.
+- `receipt:bank-match` takes the receipt `id` and `revision`, `invoiceId` and `invoiceRevision`, `reviewedOpenMinor`, `date` and positive `amountMinor`. The allocation cannot predate the receipt or invoice or exceed either available balance. A changed balance requires a fresh review. Any excess stays unapplied.
+- `receipt:bank-reverse` takes the confirmed payment `id` and `revision`, `date`, a unique reversal `reference` and `reason`. A full return cannot predate the match. It appends a negative entry linked to that allocation and removes the original statement amount, including its unapplied portion, from net receipts starting on the return date.
+
+The receivables JSON retains the original `amountMinor`, reports net `receivedMinor` and links a bank `reversal` from its effective date. In the CSV, `receipt minor` on a client receipt row is net of the `returned minor` column. Bank matching uses finance-entered statement evidence. Automatic accounting import and provider reversal readback remain part of the full clause.
+
 ### Native late-fee drafts (INVOICE-007, partial)
 
 Owner and finance record existing agreed terms on a client with `save:clients`:

@@ -70,13 +70,16 @@ export async function clientPortalCommand(env:Bindings,a:Actor,tx:Transaction,ac
 const quantity=(b:Value,key:string)=>b.unit==='hours'?hours(b[key]):money(b[key],b.currency)
 const pick=(v:Value,keys:string[]):Value=>Object.fromEntries(keys.filter(k=>v[k]!==undefined).map(k=>[k,v[k]]))
 type Financials = Awaited<ReturnType<typeof projectInvoiceFinancials>>
+const disputeOutcomes = {credited:'Credited',withdrawn:'Withdrawn',rejected:'Rejected'}
 
 function financialsSection(invoices:Financials,projectPath:string,today:string) {
  return `<section class="g-card" id="financials"><h2>Financials</h2>${invoices.map(invoice=>{
   const moneyInCurrency=(minor:number)=>e(money(minor,invoice.currency))
-  const dispute=invoice.voided?'':invoice.hasOpenDispute
-   ? '<p>Open dispute · Finance review pending</p>'
-   : invoice.openMinor>0&&invoice.issueDate<=today?`<details><summary>Raise a dispute</summary>
+  const latest=invoice.latestClientDispute
+  const reviewStatus=latest?.outcome?`${e(disputeOutcomes[latest.outcome])} on ${e(latest.resolvedDate)}`:'Finance review pending'
+  const review=latest?`<p>Your dispute for ${moneyInCurrency(latest.amountMinor)} · Submitted ${e(latest.openedDate)} · ${reviewStatus}</p>`:''
+  const pending=!invoice.voided&&invoice.hasOpenDispute&&latest?.status!=='open'?'<p>Open dispute · Finance review pending</p>':''
+  const dispute=!invoice.voided&&!invoice.hasOpenDispute&&invoice.openMinor>0&&invoice.issueDate<=today?`<details><summary>Raise a dispute</summary>
     <form class="g-form" method="post" action="${e(projectPath)}/disputes">
      <input type="hidden" name="key" value="${uuid()}">
      <input type="hidden" name="accessId" value="${e(invoice.accessId)}">
@@ -89,7 +92,7 @@ function financialsSection(invoices:Financials,projectPath:string,today:string) 
    <p>Issued ${e(invoice.issueDate)} · Due ${e(invoice.dueDate)}</p>
    <p>Total ${moneyInCurrency(invoice.totalMinor)} · Credits ${moneyInCurrency(invoice.creditedMinor)} · Receipts ${moneyInCurrency(invoice.receivedMinor)}</p>
    <p><strong>Outstanding ${moneyInCurrency(invoice.openMinor)}</strong></p>
-   <p><a href="${e(invoice.href)}">View invoice</a> · <a href="${e(invoice.pdfHref)}">Download invoice PDF</a></p>${dispute}</article>`
+   <p><a href="${e(invoice.href)}">View invoice</a> · <a href="${e(invoice.pdfHref)}">Download invoice PDF</a></p>${review}${pending}${dispute}</article>`
  }).join('')||'<p>No invoices have been released to you for this project.</p>'}</section>`
 }
 

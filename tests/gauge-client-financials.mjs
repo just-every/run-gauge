@@ -12,6 +12,7 @@ try {
  await cmd('grant',{operatorId:reviewer.id,personId:person.id,role:'finance',enabled:true})
  const sponsorA=await h.invite('alder-sponsor')
  const sponsorB=await h.invite('birch-sponsor')
+ const colleague=await h.invite('alder-colleague')
  const clients=await Promise.all(['Alder','Birch'].map(name=>cmd('save:clients',{name})))
  const project=async(client,name)=>{
   const engagement=await cmd('save:engagements',{name,clientId:client.id,leadId:person.id,members:[person.id],scope:'Delivery and handover',timezone:'America/New_York'})
@@ -22,6 +23,7 @@ try {
  const privateProject=await project(clients[0],'Alder separate engagement')
  const invite=(engagementId,contact)=>cmd('client:invite-project',{engagementId,contact,days:14,reason:'Client sponsor access'})
  const alderGrant=await invite(alder.id,'alder-sponsor@example.test')
+ await invite(alder.id,'alder-colleague@example.test')
  await invite(birch.id,'birch-sponsor@example.test')
 
  const issue=async(project,name,amountMinor)=>{
@@ -35,6 +37,7 @@ try {
  const separate=await issue(privateProject,'Separate engagement delivery',24000)
  const release=(invoice,contact)=>cmd('invoice:release',{...invoice,contact,days:7,reason:'Release retained original to sponsor'})
  const releaseA=await release(first,'alder-sponsor@example.test'),releaseB=await release(second,'birch-sponsor@example.test')
+ await release(first,'alder-colleague@example.test')
  const separateRelease=await release(separate,'alder-sponsor@example.test')
  await cmd('invoice:credit',{...first,type:'credit',lines:[{line:0,amountMinor:1000}],date:'2026-12-04',reason:'Agreed allowance'})
  const receipt=await cmd('receipt:record',{clientId:clients[0].id,currency:'USD',amountMinor:3500,date:'2026-12-05',reference:'PRIVATE-BANK-REF'})
@@ -50,6 +53,7 @@ try {
  assert.deepEqual(itemsB.map(x=>x.accessId),[releaseB.id])
  const [item]=itemsA
  assert.deepEqual([item.totalMinor,item.creditedMinor,item.receivedMinor,item.openMinor],[10000,1000,2500,6500])
+ assert.equal(item.latestClientDispute,null)
  assert(!JSON.stringify(item).includes('PRIVATE-BANK-REF'))
  assert(!JSON.stringify(itemsA).includes(unreleased.revision))
  assert.equal((await request(portal(birch),sponsorA.cookie)).status,403)
@@ -91,8 +95,7 @@ try {
  ])
  assert.equal(submission.status(),303,submission.status()===303?'':await page.locator('main').innerText())
  await page.waitForURL(h.origin+projectPath+'#financials')
- assert.match(await section.innerText(),/Finance review pending/)
- await context.close()
+ assert.match(await section.innerText(),/Your dispute for \$15\.00.*Finance review pending/)
 
  const retry=await submit(body);assert.equal(retry.status,200)
  const ack=await retry.json()
@@ -109,8 +112,27 @@ try {
  assert.match(billingHtml,/Submitted by client/)
  assert.match(billingHtml,/Please review the rush charge on the handover/)
  assert.match(billingHtml,/Resolve dispute/)
- assert.equal((await financials(alder,sponsorA.cookie))[0].openMinor,6500,'A dispute does not change the balance')
+ const [pending]=await financials(alder,sponsorA.cookie)
+ assert.equal(pending.openMinor,6500,'A dispute does not change the balance')
+ assert.deepEqual(pending.latestClientDispute,{amountMinor:1500,openedDate:'2026-12-12',status:'open',resolvedDate:null,outcome:null})
  assert.equal((await request(`/api/gauge/history/invoiceDisputes/${ack.id}`,sponsorA.cookie)).status,403)
+
+ const credit=await cmd('invoice:credit',{...first,type:'credit',lines:[{line:0,amountMinor:1500}],date:'2026-12-12',reason:'Agreed disputed charge credit'},reviewer.cookie)
+ const resolution='Internal review memo for finance'
+ await cmd('invoice:dispute-resolve',{...ack,outcome:'credited',date:'2026-12-12',creditId:credit.id,resolution},reviewer.cookie)
+ const [resolved]=await financials(alder,sponsorA.cookie)
+ assert.equal(resolved.openMinor,5000,'The issued credit reduces the balance')
+ assert.equal(resolved.hasOpenDispute,false)
+ assert.deepEqual(resolved.latestClientDispute,{amountMinor:1500,openedDate:'2026-12-12',status:'resolved',resolvedDate:'2026-12-12',outcome:'credited'})
+ assert(!JSON.stringify(resolved).includes(resolution))
+ assert.equal((await financials(alder,colleague.cookie))[0].latestClientDispute,null,'A second authorized recipient cannot see the submitter’s dispute summary')
+ assert.equal((await financials(birch,sponsorB.cookie))[0].latestClientDispute,null)
+ await page.reload()
+ const resolvedText=await section.innerText()
+ assert.match(resolvedText,/Your dispute for \$15\.00.*Credited on 2026-12-12/)
+ assert.match(resolvedText,/Outstanding\s+\$50\.00/)
+ assert(!resolvedText.includes(resolution))
+ await context.close()
 
  await cmd('invoice:revoke-access',{...releaseA,reason:'Withdraw invoice release'},owner)
  assert.deepEqual(await financials(alder,sponsorA.cookie),[])
@@ -129,7 +151,7 @@ try {
  assert.equal((await request(renewedItem.pdfHref,sponsorA.cookie)).status,403)
  assert.equal((await submit({...body,accessId:renewed.id,accessRevision:renewed.revision})).status,403)
  assert.equal((await request(itemsB[0].pdfHref,sponsorB.cookie)).status,200,'The other sponsor keeps independent access')
- console.log('PASS CLIENT-003 sponsor financials: released invoice balances, retained downloads, one finance-visible dispute on retry, and cross-client and revocation denials')
+ console.log('PASS CLIENT-003 sponsor financials: released invoice balances and downloads, dispute retry and private finance resolution, and cross-client and revocation denials')
 } finally {
  await browser?.close()
  await h.dispose()

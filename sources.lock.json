@@ -1686,7 +1686,7 @@
       "executable": false
     },
     "src/gauge/client-portal.ts": {
-      "sha256": "b2360f0dd2be2bb15e4d9cfe9cbff6862f49180c09275abea736c6fcdda46b80",
+      "sha256": "f14a8f8ee59a23e7aa18a979401abb101879237cf116a70aefcf5b594200baed",
       "executable": false
     },
     "src/gauge/clients.ts": {
@@ -1878,7 +1878,7 @@
       "executable": false
     },
     "src/gauge/invoice-access.ts": {
-      "sha256": "e1b9dbdebc51816c61d828c3bc1a10369bbec35112c7c22b167cde6362295cca",
+      "sha256": "cefdc70f151d3410eaa616a3bc0bff806b9ea1d5b4f628f95d5eab22491a2c39",
       "executable": false
     },
     "src/gauge/invoice-corrections.ts": {
@@ -4702,7 +4702,7 @@
       "executable": false
     },
     "tests/gauge-client-financials.mjs": {
-      "sha256": "dc567328efe337333098e92ea9adc413b5d7d4a27973f8f53b96212dd132ea54",
+      "sha256": "0118e646b844b059136ba1ba9013f6b4e3b8053a1d23c3fe9f335775334a918a",
       "executable": false
     },
     "tests/gauge-client-roles.mjs": {

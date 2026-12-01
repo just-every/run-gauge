@@ -27,10 +27,18 @@ export async function invoiceAccessCommand(env:Bindings,a:Actor,tx:Transaction,a
 }
 const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex,nofollow'}
 
+interface ClientDispute {
+ amountMinor: number
+ openedDate: string
+ status: 'open' | 'resolved'
+ resolvedDate: string | null
+ outcome: 'credited' | 'withdrawn' | 'rejected' | null
+}
+
 interface ReleasedInvoice {
  accessId: string; accessRevision: string; revision: string; number: string; currency: string
  issueDate: string; dueDate: string; totalMinor: number; creditedMinor: number; receivedMinor: number
- voided: number; hasOpenDispute: number; invoiceId: string
+ voided: number; hasOpenDispute: number; invoiceId: string; latestClientDispute: string | null
 }
 
 export async function projectInvoiceFinancials(env:Bindings,a:Actor,projectId:string){
@@ -42,14 +50,23 @@ export async function projectInvoiceFinancials(env:Bindings,a:Actor,projectId:st
   COALESCE((SELECT SUM(amount_minor) FROM g_payments WHERE invoice_id=i.id),0) AS receivedMinor,
   COALESCE((SELECT SUM(amount_minor) FROM g_invoiceCorrections WHERE invoice_id=i.id AND kind<>'void' AND status='issued'),0) AS creditedMinor,
   EXISTS(SELECT 1 FROM g_invoiceCorrections WHERE invoice_id=i.id AND kind='void' AND status='issued') AS voided,
-  EXISTS(SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=i.id AND status='open') AS hasOpenDispute
+  EXISTS(SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=i.id AND status='open') AS hasOpenDispute,
+  (SELECT json_object('amountMinor',d.amount_minor,'openedDate',json_extract(d.data,'$.openedDate'),
+    'status',d.status,'resolvedDate',json_extract(d.data,'$.resolvedDate'),'outcome',json_extract(d.data,'$.outcome'))
+   FROM g_invoiceDisputes d WHERE d.invoice_id=i.id AND json_extract(d.data,'$.source')='client-portal'
+    AND json_extract(d.data,'$.recordedBy')=o.id
+   ORDER BY (d.status='open') DESC, json_extract(d.data,'$.recordedAt') DESC, d.id LIMIT 1) AS latestClientDispute
   ${scope.sql} ORDER BY issueDate DESC, i.number DESC, json_extract(r.data,'$.releasedAt') DESC, r.id`).bind(...scope.params).all<ReleasedInvoice>()
  const seen=new Set<string>()
- return results.flatMap(({invoiceId,voided,hasOpenDispute,...invoice})=>{
+ return results.flatMap(({invoiceId,voided,hasOpenDispute,latestClientDispute,...invoice})=>{
   if(seen.has(invoiceId))return []
   seen.add(invoiceId)
   const href=`/app/client-invoices/${encodeURIComponent(invoice.accessId)}?project=${encodeURIComponent(projectId)}`
-  return [{...invoice,voided:!!voided,hasOpenDispute:!!hasOpenDispute,openMinor:voided?0:invoice.totalMinor-invoice.creditedMinor-invoice.receivedMinor,href,pdfHref:href+'&format=pdf'}]
+  return [{
+   ...invoice, voided:!!voided, hasOpenDispute:!!hasOpenDispute,
+   latestClientDispute:latestClientDispute?JSON.parse(latestClientDispute) as ClientDispute:null,
+   openMinor:voided?0:invoice.totalMinor-invoice.creditedMinor-invoice.receivedMinor, href, pdfHref:href+'&format=pdf',
+  }]
  })
 }
 

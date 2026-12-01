@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { adoptedOutcome } from './fixtures/recovery-outcomes.mjs'
+import { harness } from './gauge-harness.mjs'
 import { recoveryCashComparison } from './gauge-recovery-cash.mjs'
 
 // One end-to-end sanity journey, folded into the existing scenario suite and budget.
@@ -174,4 +175,154 @@ export async function recoveryOutcomeJourney(h,browser) {
  assert(mixed.unknowns.some(s=>s.includes('USD')))
  console.log('PROBE RECOVER-003 currencies: native USD and CAD projects -> separate monthly rows, unconverted CAD cost remains unknown, USD observation stays qualified')
  console.log('PASS RECOVER-003 native post-adoption outcome journey: frozen baseline and expected observations, canonical dates and global load and margin and monthly cash, exact later variance, manual records, unknowns, no closure or approval or outbound effects, strict authority and revision boundaries; native forms at 1440 and 390 proof')
+ await recoveryClosureJourney(h,browser)
+ await recoveryClosureOnLaterDay()
+}
+
+async function recoveryClosureJourney(h,browser) {
+ const {cmd,owner}=h
+ const finance=await h.invite('synthetic-gauge-9351')
+ let recoveryCase,clientCase
+ const {adopted,projects,bookings,person,replacement,client,tasks,day}=await adoptedOutcome(h,'synthetic-gauge-9350','USD',async({projects,day})=>{
+  const open=type=>cmd('case:open',{type,title:`Native recovery ${type}`,sourceRef:`engagements:${projects[1].id}@${projects[1].revision}`,nextAction:'Review adopted targets',dueAt:new Date(day(7)).toISOString(),reason:'Review the dated staffing gap'})
+  recoveryCase=await open('staffing-gap')
+  clientCase=await open('client-decision')
+ })
+ await cmd('grant',{operatorId:finance.id,role:'finance',personId:person.id,enabled:true})
+ const scenarioRef=`${adopted.id}@${adopted.revision}`
+ const reference={id:recoveryCase.id,revision:recoveryCase.revision,scenarioRef}
+ const preview=()=>cmd('case:preview-recovery',reference)
+ const closure=(proof,extras={})=>({...reference,fingerprint:proof.fingerprint,confirm:'close-native-recovery',reason:'Confirmed current native delivery, staffing, margin and cash',...extras})
+ const requests=h.providerRequests.length
+ await cmd('case:preview-recovery',reference,finance.cookie,403)
+ await cmd('case:preview-recovery',{...reference,id:clientCase.id,revision:clientCase.revision},owner,409)
+
+ const adoptedProof=await preview()
+ assert.equal(adoptedProof.eligible,true)
+ await cmd('case:close-recovery',closure(adoptedProof),finance.cookie,403)
+ const updateBooking=async personId=>{
+  const row=(await h.state()).data.staffing.find(r=>r.id===bookings[1].id)
+  await cmd('save:staffing',{...row,...row.value,personId})
+ }
+ // A recorded adoption and fresh revisions alone are insufficient. Put the real
+ // booking back to the pre-plan person by the ordinary staffing door.
+ await updateBooking(person.id)
+ const unchanged=await preview()
+ assert.equal(unchanged.changed,false)
+ assert.equal(unchanged.eligible,false)
+ assert(unchanged.misses.some(m=>m.metric==='staffing'&&m.personId===replacement.id&&m.variance===-7200))
+ assert(unchanged.misses.some(m=>m.metric==='margin'&&m.expected===60000&&m.observed===24000&&m.variance===-36000))
+ assert.match((await cmd('case:close-recovery',closure(unchanged),owner,409)).error,/pre-recovery/)
+ assert.match((await cmd('case:close-recovery',closure(adoptedProof),owner,409)).error,/records changed/)
+ await updateBooking(replacement.id)
+
+ const leave=await cmd('leave:request',{personId:replacement.id,from:day(2),to:day(2),dailySeconds:21601,note:'Personal time'})
+ const approvedLeave=await cmd('leave:decide',{...leave,outcome:'approved'})
+ const overloaded=await preview()
+ assert.equal(overloaded.eligible,false)
+ assert(overloaded.misses.some(m=>m.metric==='capacity'&&m.personId===replacement.id&&m.expected===7199&&m.observed===7200&&m.variance===1))
+ await cmd('case:close-recovery',closure(overloaded),owner,409)
+
+ const changeCollection=async collectionPercent=>{
+  const row=(await h.state()).data.clients.find(r=>r.id===client.id)
+  await cmd('save:clients',{...row,...row.value,collectionPercent})
+ }
+ await changeCollection(25)
+ const originalPlan=(await h.state()).data.deliveryPlans.filter(r=>r.value.engagementId===projects[0].id).at(-1)
+ const approve=proof=>cmd('delivery:approve',{...proof.input,fingerprint:proof.fingerprint,acceptEffects:true,reason:'Review the ordinary schedule and its linked bookings'})
+ const latePlan=await approve(await cmd('delivery:preview',{engagementId:projects[0].id,previousId:originalPlan.id,revision:originalPlan.revision,operation:'delay',nodeId:tasks[0].id,delayBusinessDays:1}))
+ const missed=await preview()
+ assert.equal(missed.changed,true)
+ assert.equal(missed.eligible,false)
+ assert(missed.misses.some(m=>m.metric==='delivery'&&m.label==='Project finish'&&m.variance===1))
+ assert(missed.misses.some(m=>m.metric==='cash'&&m.engagementId===projects[1].id&&m.variance<0))
+ assert.match((await cmd('case:close-recovery',closure(missed),owner,409)).error,/targets are unmet/)
+ assert.equal((await h.state()).data.operationalCases.find(r=>r.id===recoveryCase.id).value.status,'open')
+
+ const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:1000}}),page=await context.newPage()
+ try {
+  await context.addCookies(owner.split('; ').map(part=>{const i=part.indexOf('=');return {name:part.slice(0,i),value:part.slice(i+1),url:h.origin}}))
+  const caseCard=page.locator(`#case-${recoveryCase.id}`)
+  const review=async()=>{
+   await page.goto(h.origin+'/app/review')
+   await caseCard.getByLabel('Adopted recovery plan').selectOption(scenarioRef)
+   await caseCard.getByRole('button',{name:'Review recovery targets'}).click()
+  }
+  await review()
+  const decision=caseCard.locator('#recovery-decision')
+  assert.match(await decision.innerText(),/Closure is held/)
+  assert.match(await decision.innerText(),/Project finish.*variance 1 day/)
+  assert.match(await decision.innerText(),/Expected cash.*variance/)
+  assert.match(await decision.innerText(),/Agency-wide load.*variance.*\(1 s\)/)
+  assert.equal(await decision.getByRole('button',{name:'Close recovery case'}).count(),0)
+
+  await changeCollection(50)
+  await cmd('leave:decide',{...approvedLeave,outcome:'cancelled'})
+  await approve(await cmd('delivery:preview',{engagementId:projects[0].id,previousId:latePlan.id,operation:'baseline',plan:originalPlan.value.schedule}))
+  await review()
+  assert.match(await decision.innerText(),/Current native records meet the adopted targets/)
+  await decision.getByText('Verified targets and variances').click()
+  assert.match(await decision.innerText(),/Committed staffing/)
+  assert.match(await decision.innerText(),/Agency-wide load/)
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Recovery decision fits mobile Review')
+  const form=decision.locator('form')
+  await form.getByRole('checkbox').check()
+  await form.getByLabel('Closure reason').fill(closure(missed).reason)
+  const replay=await form.evaluate(element=>Object.fromEntries(new FormData(element)))
+  await form.getByRole('button',{name:'Close recovery case'}).click()
+  assert.match(await caseCard.innerText(),/Native recovery verified and closed/)
+  const committed=(await h.state()).data
+  const closed=committed.operationalCases.find(r=>r.id===recoveryCase.id)
+  assert.equal(closed.value.status,'closed')
+  assert.deepEqual([closed.value.completion.scenarioId,closed.value.completion.scenarioRevision],[adopted.id,adopted.revision])
+  const targets=closed.value.completion.targets
+  assert.deepEqual(new Set(targets.map(t=>t.metric)),new Set(['delivery','staffing','capacity','margin','cash']))
+  assert(targets.some(t=>t.metric==='capacity'&&t.personId===replacement.id&&t.label.endsWith(day(2))&&t.expected===28800&&t.observed===7200))
+  const events=committed.caseEvents.filter(r=>r.value.caseId===recoveryCase.id&&r.value.type==='closed')
+  assert.equal(events.length,1)
+  assert.deepEqual(events[0].value.completion,closed.value.completion)
+  assert.equal(events[0].value.by,closed.value.closedBy)
+  const retry=await h.post('/api/gauge/command',replay,owner)
+  assert.equal(retry.status,200)
+  assert.equal((await retry.json()).revision,closed.revision)
+  await cmd('case:close-recovery',closure({fingerprint:replay.fingerprint},{revision:closed.revision}),owner,409)
+  assert.deepEqual((await h.state()).data.caseEvents,committed.caseEvents)
+  const audit=await (await h.request(`/api/gauge/audit?kind=operationalCases&recordId=${closed.id}&action=case%3Aclose-recovery`,owner)).json()
+  assert.equal(audit.entries.length,1)
+  assert.equal(audit.entries[0].requestKey,replay.key)
+  assert.equal(audit.entries[0].actor.id,closed.value.closedBy)
+  assert.deepEqual(audit.entries[0].result.completion,closed.value.completion)
+  assert.equal(audit.intact,true)
+  const financeAudit=await (await h.request(`/api/gauge/audit?recordId=${closed.id}`,finance.cookie)).json()
+  assert.deepEqual(financeAudit.entries,[])
+  assert.equal(h.providerRequests.length,requests)
+ } finally {await context.close()}
+ console.log('PASS RECOVER-003 verified native closure: unchanged records, stale review and missed delivery, staffing, margin or cash hold closure; Review closes once with durable case history and audit')
+}
+
+async function recoveryClosureOnLaterDay() {
+ const opening='2026-12-01T12:00:00Z',later='2026-12-03T12:00:00Z'
+ const h=await harness({currency:'USD',timezone:'UTC',now:opening})
+ let restarted
+ try {
+  let operationalCase
+  const {adopted,projects}=await adoptedOutcome(h,'synthetic-gauge-recovery-later','USD',async({projects,day})=>{
+   operationalCase=await h.cmd('case:open',{type:'staffing-gap',title:'Recovery spans multiple days',sourceRef:`engagements:${projects[1].id}@${projects[1].revision}`,nextAction:'Check the current forecast',dueAt:new Date(day(7)).toISOString(),reason:'Review dated staffing'})
+  },Date.parse(opening))
+  const input={...operationalCase,scenarioRef:`${adopted.id}@${adopted.revision}`}
+  const first=await h.cmd('case:preview-recovery',input)
+  assert.equal(first.eligible,true)
+  await h.close()
+  restarted=await harness({persistenceDirectory:h.directory,now:later})
+  await restarted.cmd('case:close-recovery',{...input,fingerprint:first.fingerprint,confirm:'close-native-recovery',reason:'Prior day review'},restarted.owner,409)
+  const current=await restarted.cmd('case:preview-recovery',input)
+  assert.equal(current.outcome.basisDigest,first.outcome.basisDigest,'The clock changed while native source revisions stayed the same')
+  assert.equal(current.outcome.asOf,opening.slice(0,10))
+  assert.equal(current.outcome.observedAsOf,later.slice(0,10))
+  assert.equal(current.eligible,false)
+  assert(current.misses.some(m=>m.metric==='margin'&&m.engagementId===projects[1].id&&m.variance===-30000))
+  assert(current.misses.some(m=>m.metric==='cash'&&m.engagementId===projects[1].id&&m.variance===-20000))
+  assert.equal((await restarted.state()).data.operationalCases.find(r=>r.id===operationalCase.id).value.status,'open')
+ } finally {await restarted?.dispose();await h.dispose()}
+ console.log('PASS RECOVER-003 later-day review invalidates an earlier proof and catches elapsed work missing from the current margin and cash forecast')
 }

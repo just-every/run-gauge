@@ -104,7 +104,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `CONNECT-019` | partial | `tests/gauge-provider-custody.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-commercial-proposals.mjs` |
 | `CONNECT-020` | partial | `tests/gauge-app-api.mjs`; `tests/gauge-utilization.mjs`; `tests/gauge-provider-custody.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-utilization.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-portability.mjs`; `tests/gauge.mjs`; `API.md` |
 | `FOLLOWUP-001` | partial | `src/gauge/reports.ts`; `src/gauge/time.ts`; `tests/gauge.mjs` |
-| `FOLLOWUP-002` | partial | `src/gauge/operational-cases.ts`; `src/gauge/ui-operational-cases.ts`; `tests/gauge-commercial-proposals.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-base-portability.mjs` |
+| `FOLLOWUP-002` | partial | `src/gauge/operational-cases.ts`; `src/gauge/ui-operational-cases.ts`; `tests/gauge-commercial-proposals.mjs`; `tests/gauge-pipeline.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-recovery-outcomes.mjs` |
 | `FOLLOWUP-003` | missing |  |
 | `FOLLOWUP-004` | partial | `tests/gauge-retainer-rules.mjs`; `tests/gauge-commercial-proposals.mjs`; `tests/gauge-provider-custody.mjs`; `tests/gauge-base-portability.mjs` |
 | `MIGRATE-001` | done | `tests/gauge.mjs`; `tests/gauge-currency.mjs`; `tests/gauge-forecast.mjs`; `tests/gauge-kantata.mjs`; `tests/fixtures/scoro-journey.mjs`; `tests/gauge-scoro.mjs`; `tests/gauge-teamwork.mjs`; `tests/gauge-productive.mjs`; `tests/gauge-rocketlane.mjs`; `tests/gauge-float.mjs`; `tests/fixtures/scoro-restore.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge.mjs`; `tests/fixtures/harvest-finance.mjs`; `tests/gauge.mjs`; `tests/fixtures/source-custom-fields.mjs`; `tests/gauge.mjs`; `tests/gauge-currency.mjs`; `tests/fixtures/source-custom-fields.mjs`; `tests/gauge-currency.mjs`; `tests/gauge.mjs` |
@@ -136,7 +136,7 @@ Generated from CONTRACT.md by scripts/contract-docs.mjs. [The authoritative cont
 | `BASE-005` | missing |  |
 | `RECOVER-001` | partial | `tests/gauge-recovery-feasibility.mjs`; `tests/gauge-agent.mjs`; `src/gauge/recovery-feasibility.ts`; `src/gauge/ui-recovery-feasibility.ts` |
 | `RECOVER-002` | partial | `src/gauge/proposals.ts`; `tests/gauge-agent.mjs` |
-| `RECOVER-003` | partial | `tests/gauge-project-scenarios.mjs`; `tests/gauge-recovery-outcomes.mjs`; `tests/gauge.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-agent.mjs`; `src/gauge/recovery-outcomes.ts`; `src/gauge/scenario-observations.ts`; `src/gauge/ui-recovery-outcomes.ts` |
+| `RECOVER-003` | partial | `tests/gauge-project-scenarios.mjs`; `tests/gauge-recovery-outcomes.mjs`; `tests/gauge.mjs`; `tests/gauge-base-portability.mjs`; `tests/gauge-agent.mjs`; `src/gauge/recovery-outcomes.ts`; `src/gauge/scenario-observations.ts`; `src/gauge/ui-recovery-outcomes.ts`; `src/gauge/operational-cases.ts`; `src/gauge/recovery-targets.ts`; `tests/gauge-recovery-outcomes.mjs` |
 | `RECOVER-004` | missing |  |
 | `RECOVER-005` | partial | `src/gauge/proposals.ts`; `tests/gauge-agent.mjs` |
 | `RECOVER-006` | partial | `tests/gauge-learning.mjs`; `tests/gauge.mjs`; `tests/gauge-base-portability.mjs`; `src/gauge/learning.ts`; `src/gauge/learning-score.ts`; `src/gauge/ui-learning.ts` |

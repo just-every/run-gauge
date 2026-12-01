@@ -100,7 +100,7 @@ export async function auditSearch(env: Bindings, a: Actor, q: AuditQuery) {
  const from = q.from ? date(q.from) : null, to = q.to ? date(q.to) : null
  if (from && to) need(from <= to, 'The audit search ends on or after its start')
  const where: string[] = ["kind<>'timeFavorites'"], params: unknown[] = []
- if(a.role!=='owner')where.push("NOT(kind='commercialEvents' AND json_extract(data,'$.type') IN ('signature-binding','signature-evidence'))","kind NOT IN ('providerConnections','providerUses','providerJobs','providerSyncs','providerFollowups','githubRepos','githubEvidence','githubEffects','githubFollowups','paymentLinks','processorPayments','processorEvents','stripeAccounts','providerInstallation','learningCohorts')")
+ if(a.role!=='owner')where.push("NOT(kind='commercialEvents' AND json_extract(data,'$.type') IN ('signature-binding','signature-evidence'))","kind NOT IN ('providerConnections','providerUses','providerJobs','providerSyncs','providerFollowups','githubRepos','githubEvidence','githubEffects','githubFollowups','paymentLinks','processorPayments','processorEvents','stripeAccounts','providerInstallation','learningCohorts','operationalCases','caseEvents')")
  if (q.kind) { where.push('kind=?'); params.push(q.kind) }
  if (q.recordId) { where.push('record_id=?'); params.push(q.recordId.trim()) }
  if (q.actor) { where.push('actor=?'); params.push(q.actor) }

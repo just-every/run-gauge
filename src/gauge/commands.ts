@@ -21,7 +21,7 @@ import { invoiceAccessCommand } from './invoice-access'
 import { invoiceSettingsCommand } from './invoice-presentation'
 import { nativeAdoptionPreview,nativeAdoptionCommand } from './kantata-native'
 import { kantataCommand,kantataReport } from './kantata'
-import { caseCommand,caseClosePreview } from './operational-cases'
+import { caseCommand,caseClosePreview,caseRecoveryPreview } from './operational-cases'
 import { privacyCommand,privacyPreview } from './privacy'
 import { verifyProviderFollowup,applyProviderFollowup } from './provider-followups'
 import { syncCommand, advanceProviderSync } from './provider-health'
@@ -108,6 +108,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='kantata:report')return kantataReport(env,a,input)
  if(action.startsWith('kantata:')){const result=await kantataCommand(env,a,action,input);await seal(env,true);return result}
  if(action==='case:preview-close')return caseClosePreview(env,a,input)
+ if(action==='case:preview-recovery')return caseRecoveryPreview(env,a,input)
  if(action==='privacy:preview'){const {snapshot,...preview}=await privacyPreview(env,a,input);return preview}
  if(action==='field:import-preview')return customPreview(env,a,input)
  if(action==='period:preview')return periodPreview(env,a,input)

@@ -134,6 +134,8 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='kantataAdopt:preview')return new Response(await appPage(env,a,'imports',{nativeAdoptionPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='kantata:preview'||action==='kantata:report')return new Response(await appPage(env,a,'imports',{[action==='kantata:preview'?'kantataPreview':'kantataReport']:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='case:preview-close')return new Response(await appPage(env,a,'review',{caseClosePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action==='case:preview-recovery')return new Response(await appPage(env,a,'review',{outcomeResult:result.outcome,recoveryCasePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   if(action==='case:close-recovery')return new Response(null,{status:303,headers:{...headers,location:`/app/review?saved=1#case-${encodeURIComponent(result.id)}`}})
    if(action==='privacy:preview')return new Response(await appPage(env,a,'access',{privacyPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='field:import-preview')return new Response(await appPage(env,a,'imports',{customPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='period:preview')return new Response(await appPage(env,a,'review',{closePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})

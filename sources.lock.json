@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "f25bbe4e52dddd4240b7f0507b0b7f078b2b2d5528ac253c67e6465c424c1b12",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "76299957e9a1c1fab6a6d8b9a0e2fb5f5ccb7df93d349fdd9157c935814b7b81",
       "executable": false
     },
     "DEMO.md": {
@@ -4770,7 +4770,7 @@
       "executable": false
     },
     "tests/gauge-invoices.mjs": {
-      "sha256": "1c8a417ef2250c2342a4c464130968975afc12285b3f4a9dc268f7cdd0c91391",
+      "sha256": "0da74d74cd2ce0da1b0fa5407d9ebbde426d4dc2d449e5978f36fe4cf7c09dbb",
       "executable": false
     },
     "tests/gauge-kantata.mjs": {

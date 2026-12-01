@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "7f6bc153fc1079609baa792e4086c88e618c7df38044efd3fbf6e22730f13186",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90e78db467d3747767273999c3771f0ec08276f80854792b4a3fd83863f3d002",
+      "sha256": "023ae7b15b941e7022862a869ebb2727e910d2214385b28b4c24c187ebb94987",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "d363f7f0545e15777af4bac6c79a5ca0862cb4a7411ddb5177831befa90fc893",
       "executable": false
     },
     "DEMO.md": {
@@ -534,7 +534,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "f311c961581a28e22d2a618acbecf9c1654bd3636bb865a0db0ec0dcdbf7475c",
       "executable": false
     },
     "docs/engagements.md": {
@@ -1394,7 +1394,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "136f8b35ae4bf8797fa7c7724fc24291628c7fe6ce08023bba6bad31d88e8bba",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1690,7 +1690,7 @@
       "executable": false
     },
     "src/gauge/clients.ts": {
-      "sha256": "16390a620241f789381d14565b064d0411b40bd7947332c81dd16cc244c73572",
+      "sha256": "0583a520544973045d0ac70eb45798720850a0784c4390d4d05c77eb53f9d66c",
       "executable": false
     },
     "src/gauge/commands.ts": {
@@ -1858,7 +1858,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "75a0aefed2c0d218a773629b679b1daf84e082e8882c59f13b8ed481779461be",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -1882,7 +1882,7 @@
       "executable": false
     },
     "src/gauge/invoice-corrections.ts": {
-      "sha256": "3abda390911e395327e0d28a8d2a3f0329ef6d7ea39d20d3a6b57509b6602637",
+      "sha256": "ea1a23808645bb079d04a186bbed111b39e9d40a8b414e0d801645f10a537299",
       "executable": false
     },
     "src/gauge/invoice-delivery-readback.ts": {
@@ -1894,7 +1894,7 @@
       "executable": false
     },
     "src/gauge/invoice-documents.ts": {
-      "sha256": "e09f4aac2175a402390ef1f7d5583deedeb507fdae2a0cb261734f72eefa9364",
+      "sha256": "502d8461ed08f2ee2471c8f4238d8b36979d419f1ea7243632258a4f37da58b4",
       "executable": false
     },
     "src/gauge/invoice-mail-provider.d.mts": {
@@ -1910,11 +1910,11 @@
       "executable": false
     },
     "src/gauge/invoice-pdf.ts": {
-      "sha256": "79a7b43c128574e5e3db246b74fe677b53be2255f4db4483f48b5c06e34cc907",
+      "sha256": "c6ff99bf7fe6bba4851372c7839f4612ae9b994786c3fc3a4f51edfa843cd661",
       "executable": false
     },
     "src/gauge/invoice-presentation.ts": {
-      "sha256": "1724eb0a6b8d12e19af20a1043a77134cca0b415dc74d0b0d4d760147b167f24",
+      "sha256": "d18c95b238daf8167ee1483fa8f1ae71992f5737e3f8d51e007b4fc1dd07fad4",
       "executable": false
     },
     "src/gauge/invoice-standing.ts": {
@@ -1922,7 +1922,7 @@
       "executable": false
     },
     "src/gauge/invoices.ts": {
-      "sha256": "be57fd0a5d6eb4ae23c959878fa62a24cd15e64fea3406a30c4aefe025e132b5",
+      "sha256": "48c40f9cc10b0435548895b0347f724c784dab19893588068983d3c904a340c5",
       "executable": false
     },
     "src/gauge/kantata-native.ts": {
@@ -2438,7 +2438,7 @@
       "executable": false
     },
     "src/gauge/ui-clients.ts": {
-      "sha256": "0232341558d7a70eca9593d97a7fb33f003c0b8d9bfed58c5cec45b85cf88408",
+      "sha256": "cb524a075c5e635ae23fa450e20b129305456f95b628e29d426134d4fa5b6f7c",
       "executable": false
     },
     "src/gauge/ui-commercial-proposal-document.ts": {
@@ -2474,7 +2474,7 @@
       "executable": false
     },
     "src/gauge/ui-engagements.ts": {
-      "sha256": "7aeaa9aec87a3e4e96637714dab8e886fd900262d451519fa499a9c084410bc5",
+      "sha256": "addbfef14b26941eb18641085eabc98d428234c82e3ca29230b547008c2c4e1a",
       "executable": false
     },
     "src/gauge/ui-estimate-attestation.ts": {
@@ -2526,7 +2526,7 @@
       "executable": false
     },
     "src/gauge/ui-invoices.ts": {
-      "sha256": "475e5946e4d8c0794761f0cddc4e65a83aab2a9d716cc586ff691f06a8534aac",
+      "sha256": "16ac51620525493ea461089b704b02ede36dd729096d08ca64424ddd83c91861",
       "executable": false
     },
     "src/gauge/ui-kantata.ts": {
@@ -4911,6 +4911,10 @@
     },
     "tests/gauge-tasks.mjs": {
       "sha256": "2054d1f3a666721e60811e0d067c950beb3c67b434c3b9091bc22d688a9111f5",
+      "executable": false
+    },
+    "tests/gauge-tax-exemptions.mjs": {
+      "sha256": "592595c52f5bc9eec7f4f44749785ff3bea40e037ff569ce7c915cd04500e9ef",
       "executable": false
     },
     "tests/gauge-teamwork.mjs": {

@@ -4,7 +4,7 @@ import { invoicePdf } from './invoice-pdf'
 import type { Bindings } from '../auth.server'
 import { type Row, type Value, need, text, date, integer, sum } from './model'
 import { type Actor, type Transaction, authority, finance, fence, access, get } from './store'
-import { activeClient } from './clients'
+import { activeClient, invoiceExemption } from './clients'
 import { authorizedDelivery } from './milestone-delivery'
 import { retainerOverage } from './retainer-overages'
 import { assertAdHocTime } from './retainer-eligibility'
@@ -115,12 +115,13 @@ export async function invoiceCommand(env: Bindings, a: Actor, tx: Transaction, a
   need(!await env.DB.prepare('SELECT 1 FROM g_invoices WHERE packet_id=?').bind(packet.id).first(), 'Packet already has an issued invoice', 409)
   tx.guard('NOT EXISTS(SELECT 1 FROM g_invoices WHERE packet_id=?)', packet.id)
   const issueDate = date(input.issueDate), dueDate = date(input.dueDate)
+  const taxExemption = invoiceExemption(client, input.exemptionClientRevision, issueDate)
   const paymentTermsDays = client.value.paymentTermsDays == null ? 30 : integer(client.value.paymentTermsDays, 'Client payment terms days', 0, 365)
   need(dueDate === plusDays(issueDate, paymentTermsDays), 'Due date must follow the saved client payment terms (Net 30 assumed only when unset)')
   const billTo = text(input.billTo, 'Bill-to'), remitTo = text(input.remitTo, 'Remit-to'), reference = text(input.reference, 'Invoice reference')
   need(!client.value.poRequired || (client.value.poNumbers ?? []).some((po: string) => po.toLowerCase() === reference.toLowerCase()), 'This client requires an invoice reference matching a saved PO number')
   const lines = await invoiceLines(env, tx, packet, engagement, issueDate)
-  const document=await presentationDocument(env,tx,packet,client,engagement,lines,input)
+  const document=await presentationDocument(env,tx,packet,client,engagement,lines,input,taxExemption)
   const number=await reserveNumber(env,tx,'g_invoice_sequence','INV')
   const header={number,issueDate,dueDate,billTo,remitTo,reference}
   const pdf=await invoicePdf(document,header), detailPdf=document.settings.attachDetail?await invoicePdf(document,header,true):null

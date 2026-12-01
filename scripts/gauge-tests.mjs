@@ -5,6 +5,7 @@ import { basename } from 'node:path'
 // The complete public-door wall is unchanged. CI divides it into independently
 // required jobs; local invocation without a shard retains the full suite.
 const suites = [
+ ["node", "tests/gauge-tax-exemptions.mjs"],
  ["node", "tests/gauge-mail-off.mjs"],
  ["node", "tests/gauge-late-fees.mjs"],
  ["node", "tests/gauge-saved-reports.mjs"],
@@ -131,6 +132,7 @@ const groups = [
   "gauge-scoro.mjs",
   "gauge-cash-forecast.mjs",
   "gauge-clients.mjs",
+  "gauge-tax-exemptions.mjs",
   "gauge-expected-cash.mjs",
   "gauge-forecast.mjs"
  ],

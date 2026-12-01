@@ -2,6 +2,7 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import fontUrl from './assets/proposal-font.ttf?inline'
 import { type Value, need } from './model'
+import { exemptionLabel } from './clients'
 import { sha256 } from '../modules/import-kit/src/d1/index'
 
 /** Deterministic finance document: local assets only, no network rendering. */
@@ -31,6 +32,7 @@ export async function invoicePdf(document: Value, invoice: Value, detail = false
  paragraph('Bill to: ' + (invoice.billTo ?? document.clientName)); paragraph('Project: ' + document.project)
  if (invoice.issueDate) paragraph('Issued ' + invoice.issueDate + ' · Due ' + invoice.dueDate)
  if (invoice.reference) paragraph('Reference: ' + invoice.reference)
+ if (document.taxExemption) paragraph(exemptionLabel(document.taxExemption))
  if (detail) for (const r of document.detail) {
   paragraph(`${r.project}${r.phase?' · '+r.phase:''} · ${r.date} · ${r.kind} · ${r.person} · ${r.task} · ${r.notes}`)
   paragraph(`Source ${r.sourceId} · revision ${r.sourceRevision}`)

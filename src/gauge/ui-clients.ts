@@ -4,7 +4,7 @@
 import { lateFeeTermsFields } from './ui-late-fees'
 import type { Row, Value } from './model'
 import { currencies } from './agency'
-import { escape as e, input as i, area, check, choices, form, table, open } from './ui-forms'
+import { escape as e, input as i, area, check, choices, form, table, open, decision } from './ui-forms'
 import type { Report } from './ui-describe'
 import { searchClients, termsLabel } from './clients'
 
@@ -43,6 +43,17 @@ export function clientForm(row?: Row,custom='',legacyCurrency='USD') {
   + i('taxId', 'Tax ID reference (EIN)', v.taxId ?? '', 'text', false) + i('exemptions', 'Exemption certificate references', list(v.exemptions), 'text', false)
   + check('poRequired', 'Invoices need a PO', Boolean(v.poRequired)) + i('poNumbers', 'PO numbers', list(v.poNumbers), 'text', false)
   + i('tags', 'Tags', list(v.tags), 'text', false) + i('externalIds', 'External IDs (system:id)', (v.externalIds ?? []).map((x: Value) => `${x.system}:${x.id}`).join(', '), 'text', false)+custom, row)
+}
+
+export function clientExemptionForm(client?: Row) {
+ if (!client || client.value.merge) return ''
+ const review = client.value.salesTaxExemption
+ const fields = i('reference', 'Certificate reference', review?.reference)
+  + i('jurisdiction', 'Tax jurisdiction', review?.jurisdiction)
+  + i('validFrom', 'Valid from', review?.validFrom, 'date')
+  + i('validThrough', 'Valid through', review?.validThrough, 'date')
+ const clear = review ? decision('client:exemption-review', 'Clear reviewed exemption', client, false, 'secondary', '<input type="hidden" name="clearExemption" value="true">') : ''
+ return form('client:exemption-review', 'Sales-tax exemption review', fields, client, 'Save reviewed exemption') + clear
 }
 
 /** On a client's edit view: merge this duplicate into a surviving client, binding both exact revisions. */

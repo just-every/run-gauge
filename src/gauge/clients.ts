@@ -3,12 +3,35 @@ import { mergeCustomValues } from './custom-values'
 // addresses, tax and exemption references, PO requirement and numbers, tags and external IDs beside the FINANCE-002
 // payment terms, searches clients by name, PO or external ID, and merges a duplicate into a surviving client.
 import type { Bindings } from '../auth.server'
-import { type Value, type Row, need, text, flag } from './model'
+import { type Value, type Row, need, text, flag, date } from './model'
 import { type Actor, Transaction, finance, get, all, fence } from './store'
 import { activeRates } from './rate-cards'
 
 /** Workspace fields only finance sees; others keep seeing the client's name, as before. */
-export const privateClientKeys = ['lateFeeTerms', 'paymentTermsDays', 'daysLate', 'daysLateApprovedBy', 'collectionPercent', 'collectionApprovedBy', 'collectionApprovedByName', 'legalName', 'contacts', 'addresses', 'taxId', 'exemptions', 'poRequired', 'poNumbers', 'tags', 'externalIds', 'merge', 'mergedFrom']
+export const privateClientKeys = ['lateFeeTerms', 'paymentTermsDays', 'daysLate', 'daysLateApprovedBy', 'collectionPercent', 'collectionApprovedBy', 'collectionApprovedByName', 'legalName', 'contacts', 'addresses', 'taxId', 'exemptions', 'salesTaxExemption', 'poRequired', 'poNumbers', 'tags', 'externalIds', 'merge', 'mergedFrom']
+
+export interface TaxExemption {
+ reference: string
+ jurisdiction: string
+ validFrom: string
+ validThrough: string
+}
+type ExemptionReview = TaxExemption & { reviewedBy: string, reviewedAt: number }
+export const exemptionApplies = (x: TaxExemption, on: string) => x.validFrom <= on && on <= x.validThrough
+export const exemptionLabel = (x: TaxExemption) =>
+ `Sales-tax exemption · ${x.reference} · ${x.jurisdiction} · valid ${x.validFrom} through ${x.validThrough}`
+
+/** Bind an explicit choice to the invoice client's exact review. Publish only certificate details. */
+export function invoiceExemption(client: Row, revision: unknown, issueDate: string): TaxExemption | undefined {
+ if (revision === undefined) return
+ need(client.revision === revision, 'The client changed; reload and review the sales-tax exemption again', 409)
+ const review: ExemptionReview | undefined = client.value.salesTaxExemption
+ need(review, 'This client has no reviewed sales-tax exemption', 409)
+ need(issueDate <= review.validThrough, 'The sales-tax exemption certificate has expired for this issue date', 409)
+ need(exemptionApplies(review, issueDate), 'The sales-tax exemption certificate is not yet valid for this issue date', 409)
+ const { reference, jurisdiction, validFrom, validThrough } = review
+ return { reference, jurisdiction, validFrom, validThrough }
+}
 const optional = (v: unknown, name: string, max = 200) => v === undefined || v === null || String(v).trim() === '' ? null : text(String(v), name, max)
 const lines = (v: unknown): unknown[] => Array.isArray(v) ? v : String(v ?? '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
 const parts = (v: unknown, keys: string[]): Value => typeof v === 'string' ? Object.fromEntries(v.split(';').map((s, i) => [keys[i], s.trim()])) : { ...(v as Value) }
@@ -55,6 +78,7 @@ export function clientDetails(input: Value, previous?: Value): Value {
  return {
   legalName: keep('legalName', v => optional(v, 'Legal name'), null), contacts: keep('contacts', contacts, []), addresses: keep('addresses', addresses, []),
   taxId: keep('taxId', v => optional(v, 'Tax ID reference', 100), null), exemptions: keep('exemptions', v => words(v, 'Exemption certificate reference'), []),
+  ...(previous?.salesTaxExemption ? { salesTaxExemption: previous.salesTaxExemption } : {}),
   poRequired: keep('poRequired', flag, false), poNumbers: keep('poNumbers', v => words(v, 'PO number'), []), tags: keep('tags', v => words(v, 'Tag', 50), []),
   externalIds: keep('externalIds', externalIds, []), mergedFrom: previous?.mergedFrom ?? [], ...(previous?.source ? { source: previous.source } : {}),
  }
@@ -81,8 +105,24 @@ const terms = (v: Value) => ({ paymentTermsDays: v.paymentTermsDays ?? null, day
 export const termsLabel = (v: Value) => `${v.paymentTermsDays == null ? 'Net 30 assumed' : `Net ${v.paymentTermsDays}`}${v.daysLate == null ? '' : `, ${v.daysLate} days late`}, ${v.collectionPercent ?? 100}% collection`
 
 export async function clientCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value): Promise<Value | null> {
- if (action !== 'client:merge') return null
+ if (action !== 'client:merge' && action !== 'client:exemption-review') return null
  need(finance(a), 'Finance access required', 403)
+ if (action === 'client:exemption-review') {
+  const client = await activeClient(env, input.id)
+  need(client.revision === input.revision, 'The client changed; reload before reviewing the exemption', 409)
+  let review: ExemptionReview | null = null
+  if (flag(input.clearExemption)) {
+   need(client.value.salesTaxExemption, 'This client has no reviewed exemption to clear', 409)
+  } else {
+   const reference = text(input.reference, 'Exemption certificate reference', 100)
+   const jurisdiction = text(input.jurisdiction, 'Tax jurisdiction', 100)
+   need(!/[\r\n\t]/.test(reference + jurisdiction), 'Use single-line text for the reference and jurisdiction')
+   const validFrom = date(input.validFrom), validThrough = date(input.validThrough)
+   need(validFrom <= validThrough, 'The valid-through date must be on or after the valid-from date')
+   review = { reference, jurisdiction, validFrom, validThrough, reviewedBy: a.session.operator.id, reviewedAt: Date.now() }
+  }
+  return tx.record('clients', { ...client.value, salesTaxExemption: review }, client, undefined, action)
+ }
  // A page form names the surviving client as "id@revision"; programs send the two fields.
  const [survivorId, survivorRevision] = input.survivor ? String(input.survivor).split('@') : [input.survivorId, input.survivorRevision]
  const survivor = await get(env, 'clients', text(survivorId, 'Surviving client')), duplicate = await get(env, 'clients', text(input.duplicateId, 'Duplicate client'))

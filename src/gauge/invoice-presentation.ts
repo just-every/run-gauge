@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { type Value, type Row, need, text, sum, csv, flag } from './model'
 import { type Actor, Transaction, finance, all, get, fence } from './store'
+import type { TaxExemption } from './clients'
 
 export const timeModes = ['service', 'task', 'person', 'phase', 'project', 'entry'] as const
 export const expenseModes = ['itemized', 'category'] as const
@@ -39,7 +40,7 @@ export async function selectedPresentation(env: Bindings, tx: Transaction, clien
  for (const id of [null, clientId]) { const row = rows.find(r => r.value.clientId === id); if (row) tx.observe('invoiceSettings', row); else tx.guard("NOT EXISTS(SELECT 1 FROM g_invoiceSettings WHERE json_extract(data,'$.clientId') IS ?)", id) }
  return presentationOptions(input, { ...presentationDefaults, ...agency?.value, ...client?.value })
 }
-export async function presentationDocument(env: Bindings, tx: Transaction, packet: Row, client: Row, engagement: Row, lines: Value[], input: Value) {
+export async function presentationDocument(env: Bindings, tx: Transaction, packet: Row, client: Row, engagement: Row, lines: Value[], input: Value, taxExemption?: TaxExemption) {
  const settings = await selectedPresentation(env, tx, client.id, input)
  const profiles = await all(env, 'agencyProfiles'), profile = profiles[0]
  if (profile) tx.observe('agencyProfiles', profile)
@@ -71,6 +72,7 @@ export async function presentationDocument(env: Bindings, tx: Transaction, packe
  need(sum(presentedLines.map(r => r.amountMinor)) === packet.value.totalMinor && sum(detail.map(r => r.amountMinor)) === packet.value.totalMinor, 'Presentation does not reconcile to the approved packet', 409)
  return { format: 'gauge-invoice-document-v1', settings, agencyName: profile?.value.legalBusiness ?? 'Agency', address: profile?.value.billingAddress ?? null,
   clientName: client.value.legalName ?? client.value.name, project: [...new Set(detail.map(r=>r.project))].join(' · '), currency: packet.value.currency, totalMinor: packet.value.totalMinor,
+  ...(taxExemption ? { taxExemption } : {}),
   lines: presentedLines, detail, packetId: packet.id, packetRevision: packet.revision }
 }
 export function invoiceDetailCsv(document: Value) {

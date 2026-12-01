@@ -4,7 +4,7 @@ import { invoicePdf } from './invoice-pdf'
 import type { Bindings } from '../auth.server'
 import { type Row, type Value, decode, need, text, date, integer, sum, uuid } from './model'
 import { type Actor, type Transaction, authority, finance, fence, get } from './store'
-import { activeClient } from './clients'
+import { activeClient, exemptionApplies } from './clients'
 import { assertIndependentReview, needsIndependentReview, observedApprovalPolicy } from './approval-policy'
 import { plusDays, reserveNumber } from './invoices'
 
@@ -17,7 +17,7 @@ import { plusDays, reserveNumber } from './invoices'
 // work cannot be billed again. A correction whose reduction is strictly above the owner's GOVERN-001 review limit
 // waits as pending until another owner or finance person issues it. Documents are pre-tax: no tax is reversed.
 export const correctionLabels: Record<string, string> = { credit: 'Credit note', discount: 'Approved discount', 'write-off': 'Write-off', void: 'Void' }
-export const correctionTaxEffect = 'None: pre-tax document; tax reversal arrives with INVOICE-005'
+const correctionTaxEffect = 'None: native pre-tax document'
 const creditTypes = ['credit', 'discount', 'write-off']
 
 async function correctionsOf(env: Bindings, invoiceId: string) {
@@ -46,7 +46,9 @@ async function issueVoid(env: Bindings, a: Actor, tx: Transaction, invoice: Row,
  const lines = (value.reissueLines as Value[]).filter(l => l.amountMinor > 0).map(l => ({ ...structuredClone(v.lines[l.index]), amountMinor: l.amountMinor, originalAmountMinor: v.lines[l.index].amountMinor }))
  const engagement=await get(env,'engagements',v.engagementId);tx.observe('engagements',engagement)
  const packet={...v.packetSnapshot,value:{...v.packetSnapshot.value,totalMinor:value.reissueTotalMinor}}
- const document=await presentationDocument(env,tx,packet,client,engagement,lines,v.document?.settings??{})
+ const originalExemption = value.taxExemption
+ const taxExemption = originalExemption && exemptionApplies(originalExemption, value.date) ? originalExemption : undefined
+ const document=await presentationDocument(env,tx,packet,client,engagement,lines,v.document?.settings??{},taxExemption)
  const number=await reserveNumber(env,tx,'g_invoice_sequence','INV'),header={number,issueDate:value.date,dueDate:plusDays(value.date,terms),billTo:v.billTo,remitTo:v.remitTo,reference:v.reference}
  const pdf=await invoicePdf(document,header),detailPdf=document.settings.attachDetail?await invoicePdf(document,header,true):null
  await tx.record('invoices', {
@@ -96,7 +98,8 @@ export async function invoiceCorrectionCommand(env: Bindings, a: Actor, tx: Tran
  // Corrections of one invoice serialize: a competing correction commits first and this one is retried.
  tx.guard("(SELECT COUNT(*) FROM g_invoiceCorrections WHERE invoice_id=? AND status<>'withdrawn')=?", invoice.id, existing.length)
  const policy = await observedApprovalPolicy(env, tx)
- const base = { invoiceId: invoice.id, invoiceRevision: invoice.revision, invoiceNumber: v.number, engagementId: v.engagementId,engagementIds:v.engagementIds, clientId: v.clientId, currency: v.currency, date: on, reason, preparedBy: a.session.operator.id, preparedAt: Date.now(), taxBasis: 'pre-tax', taxEffect: correctionTaxEffect }
+ const taxExemption = v.document?.taxExemption
+ const base = { invoiceId: invoice.id, invoiceRevision: invoice.revision, invoiceNumber: v.number, engagementId: v.engagementId,engagementIds:v.engagementIds, clientId: v.clientId, currency: v.currency, date: on, reason, preparedBy: a.session.operator.id, preparedAt: Date.now(), taxBasis: 'pre-tax', taxEffect: correctionTaxEffect, ...(taxExemption ? { taxExemption } : {}) }
  if (action === 'invoice:void') {
   need(now.receipts === 0 && existing.length === 0, 'Only an invoice with no receipts or credits can be voided; credit it instead', 409)
   const reissue = lineAmounts(input, 'reissue', 'reissueLine'), seen = new Set<number>()

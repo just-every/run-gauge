@@ -21,6 +21,8 @@ export async function prepareCurrentPortability(h,{importJob}) {
  // COST-002: retain receipt economics, unit rates, once-only reimbursement and honest receiver history.
  const expensePerson=await cmd('save:people',{name:'synthetic-gauge-7201',timezone:zone})
  const expenseClient=await cmd('save:clients',{name:'Portable travel client'})
+ const crewField=await cmd('field:define',{scope:'clients',name:'Portable service crews',type:'multi-select',visibility:'finance-only',options:[{id:'north',name:'North, Portland'},{id:'east',name:'Eastside'}],reason:'Portable crew assignment'})
+ await cmd('field:values',{scope:'clients',...expenseClient,customFields:{[crewField.id]:['north','east']}})
  const expenseProject=await cmd('save:engagements',{name:'Portable expense policy',clientId:expenseClient.id,leadId:expensePerson.id,members:[expensePerson.id],scope:'Portable travel review',timezone:zone})
  await cmd('expense:rate',{unit:'mileage',currency:'USD',effective:'2026-01-01',unitMinor:70,reason:'Portable finance unit policy'})
  let portableClaim=await cmd('expense:save',{engagementId:expenseProject.id,personId:expensePerson.id,date:'2026-10-06',description:'Portable 120 mile claim',unit:'mileage',quantity:120,amountMinor:0,reimbursable:true,clientBillable:false,policyException:'Reviewed travel allowance'})
@@ -348,6 +350,15 @@ export async function prepareCurrentPortability(h,{importJob}) {
    }
   }})
   try{
+   assert.equal((await restored.request('/api/gauge/clients.csv',owner)).status,401,'An old owner session cannot download the restored directory')
+   const savedCrewClient=(await restored.state()).data.clients.find(r=>r.id===expenseClient.id)
+   assert.deepEqual(savedCrewClient.value.customFields[crewField.id],['north','east'])
+   assert.equal(savedCrewClient.value.customFieldVersions[crewField.id],crewField.revision)
+   const crewSearch=await (await restored.request('/api/gauge/clients?q=north%2C%20portland',restored.owner)).json()
+   assert.deepEqual(crewSearch.clients.map(c=>c.id),[expenseClient.id])
+   const crewDirectory=await restored.request('/api/gauge/clients.csv',restored.owner)
+   assert.equal(crewDirectory.status,200)
+   assert.match(await crewDirectory.text(),/"North, Portland, Eastside"/)
    await portableLateFee(restored)
    await restored.cmd('recovery:outcome-compare',outcomeCapture,h.owner,401)
    const restoredOutcome=await restored.cmd('recovery:outcome-compare',await restored.cmd('recovery:outcome-capture',portableOutcome.adopted))

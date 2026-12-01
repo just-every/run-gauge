@@ -50,16 +50,18 @@ Go to **Engagements → Add or change → Client**. Enter a client name and pick
 a crew, then save. **Clients** displays the crew in its own column. Enter
 `North Portland` in **Find a client** to find accounts with that crew.
 **Download all active clients (CSV)** includes a Service crew column with the
-option labels. Leaving the field optional lets the office assign a crew after
-intake and leaves existing accounts valid.
+option labels. Use a whole-installation archive to move exact crew assignments
+and their field definition. Leaving the field optional lets the office assign
+a crew after intake and leaves existing accounts valid.
 
 ## 3. Move the weekly timesheet deadline
 
 In **Time → Set timesheet policy**, set **Weekly due weekday** to Monday and
 **Weekly due time** to `07:00`. Leave the other settings as they are, enter
 `Review last week's crew time before Monday dispatch.` as the reason and save.
-The policy summary and review queue use the Portland timezone. The deadline
-flags late submissions for review and leaves the submission door open.
+The policy summary and review queue use the Portland timezone. The queue marks
+unapproved entries from the prior week overdue after Monday at 7:00 a.m.
+Those entries can still be submitted and reviewed.
 
 The example creates no clients, workers or work records. The owner saves the
 field and policy as ordinary, audited Gauge settings.

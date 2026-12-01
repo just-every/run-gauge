@@ -111,10 +111,15 @@ Resolve the named dependency or keep the import; never discard later business wo
 Original files, manifest, source mappings and journal remain available to finance
 and in the owned dataset after reversal. Roles and grants are not import effects.
 
+## Whole installation portability
+
 `rer export` / `rer import` is complete installation portability, distinct from
 Harvest move-in. It includes native history, originals and files, excludes session
 credentials, requires fresh private settings, and refuses corrupt archives or an
-occupied destination. There is no released Gauge dataset requiring an upgrade yet;
+occupied destination. It preserves exact client custom-field definitions,
+option and person IDs, typed values and history. The client directory CSV is
+a spreadsheet report of current displayed values. There is no released Gauge
+dataset requiring an upgrade yet;
 new migrations remain forward-only after the first release.
 
 ## What this kit does not map

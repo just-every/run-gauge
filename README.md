@@ -50,11 +50,13 @@ The owner holds finance authority. Other operators have no Gauge authority until
   fields appear in the finance-only client form and list on **Engagements**.
   **Find a client** searches displayed custom values, including choice labels.
   **Download all active clients (CSV)** includes the client name, ID and one
-  column per active client field. Leave new fields optional if the business
-  needs to capture them later.
+  column per active client field for spreadsheet use. Use an [installation
+  archive](MOVE-IN.md#whole-installation-portability) to move or restore exact
+  records, field definitions and history. Leave new fields optional if the
+  business needs to capture them later.
 - Use **Time → Set timesheet policy** to adjust the submission deadline and
-  review rules. The deadline uses the timezone chosen in setup and flags late
-  entries for review.
+  review rules. The review queue marks unapproved entries overdue after the
+  deadline in the agency timezone.
 
 The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md)
 applies all three changes from an empty installation.

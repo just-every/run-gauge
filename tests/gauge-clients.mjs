@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
 
 // SETUP-002 client and contact workspace through the command, client search, state, audit and Engagements page doors:
 // two similarly named clients, a merge of the duplicate with an explicit payment-terms choice, search by PO and external
 // ID afterwards, and every linked engagement and opportunity still attached to the surviving client and its terms.
 const h = await harness({ currency: 'USD', timezone: 'America/New_York' })
+let browser
 try {
  const { cmd, request, owner, state } = h
  const search = async (q, cookie = owner, expected = 200) => { const r = await request(`/api/gauge/clients?q=${encodeURIComponent(q)}`, cookie); assert.equal(r.status, expected, `search ${q}`); return r.json() }
@@ -100,12 +102,29 @@ try {
   options: [{ id: 'route-n', name: 'North district' }, { id: 'route-e', name: '=East district' }],
   reason: 'Group the active client directory',
  })
- const withField = await cmd('save:clients', { name: 'Hilltop Gardens', customFields: { [field.id]: 'route-n' } })
- await cmd('save:clients', { name: 'Maple Gardens', customFields: { [field.id]: 'route-e' } })
+ const imported = await cmd('save:clients', { name: 'Maple Gardens', customFields: { [field.id]: 'route-e' } })
+ browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] })
+ const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 900 } })
+ await context.addCookies(owner.split('; ').map(part => {
+  const separator = part.indexOf('=')
+  return { name: part.slice(0, separator), value: part.slice(separator + 1), url: h.origin }
+ }))
+ const browserPage = await context.newPage()
+ await browserPage.goto(h.origin + '/app/engagements')
+ const clientForm = browserPage.getByRole('heading', { name: 'Client', exact: true }).locator('..').locator('form')
+ await clientForm.getByLabel('Client name', { exact: true }).fill('Hilltop Gardens')
+ await clientForm.locator(`select[name="custom:${field.id}"]`).selectOption({ label: 'North district' })
+ await clientForm.getByRole('button', { name: 'Save', exact: true }).click()
+ const withField = (await state()).data.clients.find(row => row.value.name === 'Hilltop Gardens')
+ assert.equal(withField?.value.customFields[field.id], 'route-n')
+ const mobileLabel = browserPage.locator(`[id="${withField.id}"] .g-client-field-label`)
+ assert.equal(await mobileLabel.isVisible(), true)
+ assert.equal((await mobileLabel.innerText()).trim(), 'Service region:')
+ assert.equal(await mobileLabel.locator('..').locator('.g-client-field-value').innerText(), 'North district')
  assert.deepEqual((await search('north DIST')).clients.map(c => [c.id, c.matches]), [[withField.id, ['customField']]])
  const directory = await h.request('/app/engagements?clientSearch=north+district', owner).then(r => r.text())
  assert.match(directory, new RegExp(`<select name="custom:${field.id}"`))
- assert.match(directory, /data-label="Service region"[^>]*>North district</)
+ assert.match(directory, /data-label="Service region"[^>]*>.*<span class="g-client-field-value">North district</)
  assert.match(directory, /Matched by custom field/)
  assert.match(directory, /href="\/api\/gauge\/clients.csv"/)
  const download = await request('/api/gauge/clients.csv', owner)
@@ -120,5 +139,43 @@ try {
  assert.equal((await request('/api/gauge/clients.csv', lead.cookie)).status, 403)
  assert.equal((await request('/api/gauge/clients.csv')).status, 401)
  assert.equal((await search('north DIST', lead.cookie, 403)).error, 'Finance access required')
+ const financeUser = await h.invite('directory-finance')
+ await cmd('grant', { operatorId: financeUser.id, personId: ada.id, role: 'finance', enabled: true })
+ assert.equal(await (await request('/api/gauge/clients.csv', financeUser.cookie)).text(), artifact)
+ await cmd('grant', { operatorId: financeUser.id, personId: ada.id, role: 'finance', enabled: false })
+ assert.equal((await request('/api/gauge/clients.csv', financeUser.cookie)).status, 403)
+
+ const sourceInput = {
+  package: {
+   format: 'kantata-ox-custom-fields-v1', namespace: 'client-directory-test',
+   fields: [{ id: 'route', name: 'Imported route', scope: 'clients', type: 'text' }],
+   records: [{ scope: 'clients', id: 'c1', values: { route: 'Downtown route' } }],
+  },
+  mapping: { clients: { c1: imported.id } },
+ }
+ const preview = await cmd('field:import-preview', sourceInput)
+ assert.equal(preview.canApply, true)
+ const receipt = await cmd('field:import', { ...sourceInput, fingerprint: preview.fingerprint, reason: 'Record the reviewed original route' })
+ const importedField = preview.fields[0].id
+ const mergeInput = { survivorId: withField.id, survivorRevision: withField.revision, duplicateId: imported.id, duplicateRevision: (await client(imported.id)).revision, reason: 'Same service account' }
+ await cmd('client:merge', mergeInput, owner, 400)
+ await cmd('client:merge', { ...mergeInput, customFieldChoices: { [field.id]: 'survivor' } })
+ assert.equal((await client(withField.id)).value.customFields[importedField], 'Downtown route')
+ assert.equal((await client(withField.id)).value.customFields[field.id], 'route-n')
+ assert.deepEqual((await search('downtown route')).clients.map(c => c.id), [withField.id])
+ const mergedClient = await client(imported.id)
+ await cmd('field:values', { scope: 'clients', id: mergedClient.id, revision: mergedClient.revision, customFields: { [field.id]: 'route-n' } }, owner, 409)
+ const blocked = await cmd('field:import-preview', sourceInput)
+ assert.equal(blocked.canApply, false)
+ assert.match(blocked.findings[0].reason, /merged into another client/)
+ await cmd('field:import-undo', { ...receipt, reason: 'Retain later merge effects' })
+ assert.deepEqual(await client(imported.id), mergedClient)
+ assert.equal((await client(withField.id)).value.customFields[importedField], 'Downtown route')
+
+ const definition = (await state()).data.customFields.find(row => row.id === field.id)
+ await cmd('field:define', { id: field.id, revision: definition.revision, retired: true, reason: 'Keep the assignments in history' })
+ assert.deepEqual((await search('north district')).clients, [])
+ assert.ok(!(await (await request('/api/gauge/clients.csv', owner)).text()).includes('Service region'))
+ assert.equal((await client(withField.id)).value.customFields[field.id], 'route-n')
  console.log('SETUP-002 client workspace, search and merge: ok')
-} finally { await h.dispose() }
+} finally { await browser?.close(); await h.dispose() }

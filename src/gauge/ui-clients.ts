@@ -27,9 +27,11 @@ export function clientsTable(d: Report['data']) {
   ...fields.map(field => ({
    label: field.value.name,
    line: 3 as const,
-   cell: (r: Row) => e(customFieldLabels(field, r.value.customFields?.[field.id], d.people).join(', ') || '—'),
+   wrap: true,
+   cell: (r: Row) => `<span class="g-client-field-label">${e(field.value.name)}: </span><span class="g-client-field-value">${e(customFieldLabels(field, r.value.customFields?.[field.id], d.people).join(', ') || '—')}</span>`,
   })),
  ]) + '<p><a href="/api/gauge/clients.csv">Download all active clients (CSV)</a></p>'
+  + '<p class="g-note">The CSV contains names, IDs and displayed custom values for active clients. Use an installation export to move or restore records.</p>'
   + (merged.length ? `<p class="g-note">Merged: ${merged.map(r => `${e(r.value.name)} into ${e(d.clients.find(c => c.id === r.value.merge.into)?.value.name ?? 'another client')} (${e(r.value.merge.reason)})`).join('; ')}</p>` : '')
 }
 

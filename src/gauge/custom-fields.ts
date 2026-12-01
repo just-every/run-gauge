@@ -60,6 +60,10 @@ export async function customCommand(env:Bindings,a:Actor,tx:Transaction,action:s
   const held:Value[]=[],restored:Value[]=[],updated=new Map<string,Value>()
   for(const effect of receipt.value.effects){
    const current=await get(env,effect.scope,effect.id),value:Value={...current.value,customFields:{...current.value.customFields},customFieldVersions:{...current.value.customFieldVersions},customFieldSources:{...current.value.customFieldSources}}
+   if(effect.scope==='clients'&&current.value.merge){
+    for(const fieldId of effect.fieldIds)held.push({scope:effect.scope,id:effect.id,fieldId,reason:'Client was later merged; retained archived and surviving values'})
+    continue
+   }
    let changed=false
    for(const id of effect.fieldIds){
     if(value.customFieldSources[id]?.importId!==receipt.id||canonicalJson(value.customFields[id]??null)!==canonicalJson(effect.after.customFields[id]??null)||value.customFieldVersions[id]!==effect.after.customFieldVersions[id]){held.push({scope:effect.scope,id:effect.id,fieldId:id,reason:'Later native or source edit retained'});continue}

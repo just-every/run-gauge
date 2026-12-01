@@ -41,6 +41,7 @@ export function matchesCustom(value:Value,filter:Value){return Object.entries(fi
 export async function observeDefinitions(env:Bindings,tx:Transaction){if(tx.customObserved)return;tx.customObserved=true;const defs=(await env.DB.prepare('SELECT id,revision,data FROM g_customFields').all<any>()).results;need(tx.actor.customStamp===undefined||definitionStamp(defs.map(decode))===tx.actor.customStamp,'Custom field policy changed; refresh before saving',409);tx.guard('(SELECT COUNT(*) FROM g_customFields)=?',defs.length);for(const r of defs)tx.guard('EXISTS(SELECT 1 FROM g_customFields WHERE id=? AND revision=?)',r.id,r.revision)}
 export async function normalizeCustom(env:Bindings,tx:Transaction,k:Kind,value:Value,previous?:Row,inherited?:Value):Promise<Value>{
  if(!customScopes.includes(k))return value
+ if(k==='clients')need(!previous?.value.merge,'This client was merged into another client; edit the surviving client',409)
  await observeDefinitions(env,tx)
  const defs=tx.customOverlay??tx.actor.customDefinitions??[],old=inherited??previous?.value??{}
  const supplied=tx.customWrite?.scope===k&&(!tx.customWrite.id||tx.customWrite.id===previous?.id)?tx.customWrite.values:undefined

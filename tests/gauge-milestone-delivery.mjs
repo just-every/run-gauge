@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 
 // Run the public portal handler with the real database and native session. Only
 // the D1 transport is wrapped to renew authority after its initial read fence.
@@ -630,7 +630,16 @@ export async function clientPortalJourney(h,browser,{lead,worker,manager,staff,f
  assert.equal((await request(reviewPath,alice.cookie)).status,200,'Current project access opens the exact released review without a key')
  const context=await browser.newContext({ignoreHTTPSErrors:true}),page=await context.newPage()
  try{
+  const branding=JSON.parse(await readFile(new URL('../src/branding.json',import.meta.url)))
   const login=async cookie=>{await context.clearCookies();await context.addCookies(cookie.split('; ').map(part=>{const i=part.indexOf('=');return {name:part.slice(0,i),value:part.slice(i+1),url:h.origin}}))}
+  await login(alice.cookie)
+  await page.setViewportSize({width:1024,height:900})
+  await page.goto(`${h.origin}/app/client-projects`)
+  assert.equal(await page.locator('h1').innerText(),branding.clientProjectsTitle??'Client projects')
+  assert.equal(await page.locator('.g-brand [data-rer-name]').innerText(),branding.name)
+  assert(await page.locator('.g-rail').evaluate(el=>el.scrollWidth<=el.clientWidth),'Client wordmark fits the tablet rail')
+  if(branding.clientProjectsIntro)assert.equal(await page.getByText(branding.clientProjectsIntro,{exact:true}).count(),1)
+  assert.equal((await request('/api/gauge/clients.csv',alice.cookie)).status,403,'Invited client cannot download the finance directory')
   for(const width of [1440,390]){
    await page.setViewportSize({width,height:1000});await login(alice.cookie)
    await page.goto(`${h.origin}/app/client-projects/${project.id}`)

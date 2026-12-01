@@ -30,7 +30,8 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Setup establishes owner sign-in for the restored checkout. Gauge receipts are
+Use the same owner email as the installation that made the archive.
+Setup establishes a fresh owner sign-in for the restored checkout. Gauge receipts are
 stored in database rows, so the CLI can report zero files even when receipts
 were restored. Open and download a receipt as part of the readback.
 

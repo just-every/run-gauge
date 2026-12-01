@@ -8,7 +8,7 @@ import { localValue } from './form-input'
 import { hours, day, chip, nameOf } from './ui-format'
 import { activeDelegation, reviewSettings } from './time-review'
 import { workDate } from './model'
-import { timePolicySection, timeReviewSection } from './ui-time-policy'
+import { timePolicySection, timeReviewSection, timesheetReminderSection } from './ui-time-policy'
 import { timesheetSection } from './ui-timesheets'
 import type { Report } from './ui-describe'
 
@@ -23,7 +23,7 @@ export function timeSection(a: Actor, report: Report, options: Value) {
  const forms = []
  if (editable) forms.push(form('time:save', row ? 'Correct time entry' : 'Manual time', s('engagementId', 'Engagement', d.engagements, t.engagementId) + s('personId', 'Person', people, t.personId ?? a.personId) + s('taskId', 'Task', d.tasks, t.taskId) + i('service', 'Service', t.service ?? 'Delivery') + interval + i('timezone', 'Work timezone', zone) + area('notes', 'Work notes', t.notes) + check('billable', 'Billable', t.billable ?? reviewSettings(d.timePolicies[0]).serviceBillability[t.service??'Delivery'] ?? true), row, 'Save', 'g-card--form'))
  forms.push(form('timer:start', 'Start persistent timer', s('engagementId', 'Engagement', d.engagements) + s('personId', 'Person', people, a.personId) + s('taskId', 'Task', d.tasks) + i('service', 'Service', 'Delivery') + i('timezone', 'Work timezone', report.agency.timezone) + area('notes', 'Work notes') + check('billable', 'Billable', reviewSettings(d.timePolicies[0]).serviceBillability.Delivery??true), undefined, 'Save', 'g-card--form'))
- body += timeReviewSection(report) + timesheetSection(a,report,options) + forms.join('')
+ body += timesheetReminderSection(report) + timeReviewSection(report) + timesheetSection(a,report,options) + forms.join('')
  // Entries waiting for a decision come first, as on Review.
  const recorded = [...d.time.filter(r => r.value.status === 'submitted'), ...d.time.filter(r => r.value.status !== 'submitted')]
  body += table('Recorded work', recorded, [

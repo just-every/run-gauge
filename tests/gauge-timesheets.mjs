@@ -113,3 +113,70 @@ try {
  await timeReviewJourney(h,{page,signIn,capture,worker,lead,staff,manager,task,project,zone})
  console.log('PASS TIME-003: daily/week grid, favorites/recent copy, atomic bulk submit, missing/status, audited lock/reopen, import guards and exact approval history')
 }finally{await browser?.close();await h.dispose()}
+
+// FOLLOWUP-001 uses the real scheduled Worker door and a fixed instant across
+// the agency and worker's different local deadlines.
+const followup=await harness({currency:'USD',timezone:'America/New_York',now:'2026-10-17T01:00:00Z'})
+try {
+ const {cmd,state,request,scheduled}=followup,zone='America/Los_Angeles',week='2026-10-05'
+ const worker=await cmd('save:people',{name:'Avery Worker',timezone:zone})
+ const lead=await cmd('save:people',{name:'Morgan Lead',timezone:zone})
+ const delegate=await cmd('save:people',{name:'Jordan Reviewer',timezone:zone})
+ const staff=await followup.invite('followup-worker'),manager=await followup.invite('followup-lead'),reviewer=await followup.invite('followup-delegate')
+ for(const [user,person,role] of [[staff,worker,'staff'],[manager,lead,'lead'],[reviewer,delegate,'lead']])await cmd('grant',{operatorId:user.id,personId:person.id,role,enabled:true})
+ const client=await cmd('save:clients',{name:'Cascade Studio'})
+ const project=await cmd('save:engagements',{name:'Weekly design',clientId:client.id,leadId:lead.id,members:[worker.id],scope:'Brand delivery',timezone:zone})
+ const task=await cmd('save:tasks',{engagementId:project.id,name:'Creative review',remainingSeconds:7200})
+ const terms=await cmd('save:budgets',{engagementId:project.id,mode:'hourly',amountMinor:100000,effortSeconds:7200,roundingSeconds:1,reason:'Agreed work'});await cmd('budget:approve',terms)
+ await cmd('time:policy',{reason:'Submissions due on Friday in the worker timezone',review:{dueWeekday:5,dueTime:'17:00',minimumNotes:0,maxEntrySeconds:86400,maxDaySeconds:86400,reviewLevels:1,separation:true,serviceBillability:{}}})
+ const delegation=await cmd('time:delegate',{engagementId:project.id,delegateId:delegate.id,from:'2026-10-05',to:'2026-10-17',reason:'Cover the lead during the review week'},manager.cookie)
+ const input={personId:worker.id,engagementId:project.id,taskId:task.id,service:'Design',timezone:zone,billable:true,notes:'Reviewed the designs'}
+ const first=await cmd('time:save',{...input,start:'2026-10-05T09:00:00-07:00',end:'2026-10-05T10:00:00-07:00'},staff.cookie)
+ let second=await cmd('time:save',{...input,start:'2026-10-06T09:00:00-07:00',end:'2026-10-06T10:00:00-07:00'},staff.cookie)
+ const reminders=async user=>(await state(user?.cookie)).timesheetReminders
+ const run=async instant=>assert.equal((await scheduled(Date.parse(instant))).status,200)
+ const page=async(user,path)=>{
+  const response=await request(path,user.cookie);assert.equal(response.status,200);return response.text()
+ }
+ assert.deepEqual(await reminders(staff),[],'A draft has no scheduled nudge until the job runs')
+ await run('2026-10-16T23:15:00Z')
+ assert.deepEqual(await reminders(staff),[],'Friday is already late in the agency timezone, but not for the worker')
+ const firstRun='2026-10-17T00:15:00Z'
+ await run(firstRun);await run('2026-10-17T00:45:00Z')
+ const [nudge]=await reminders(staff)
+ assert.deepEqual(await reminders(staff),[nudge],'Two cron runs and two draft entries yield one weekly nudge')
+ assert.equal(nudge.kind,'submit');assert.equal(nudge.weekStart,week);assert.equal(nudge.dueLocal,'2026-10-16T17:00')
+ assert.equal(nudge.timezone,zone);assert.equal(nudge.firstRemindedAt,Date.parse(firstRun))
+ assert.deepEqual(new Set(nudge.entryIds),new Set([first.id,second.id]))
+ assert.deepEqual(await reminders(manager),[]);assert.deepEqual(await reminders(reviewer),[]);assert.deepEqual(await reminders(),[])
+ const reviewPage=await page(staff,'/app/review')
+ assert.match(reviewPage,/Overdue timesheet submission/);assert.match(reviewPage,/sheetFrom=2026-10-05#timesheet/)
+ assert.match(await page(staff,`/app/time?sheetFrom=${week}`),/id="timesheet-reminders"/)
+
+ await cmd('time:bulk-submit',{entries:[first,second]},staff.cookie)
+ assert.deepEqual(await reminders(staff),[]);assert.deepEqual(await reminders(manager),[]);assert.deepEqual(await reminders(),[])
+ const [assigned]=await reminders(reviewer)
+ assert.equal(assigned.kind,'review');assert.deepEqual(new Set(assigned.entryIds),new Set([first.id,second.id]))
+ assert.match(await page(reviewer,'/app/review'),/Timesheet entries awaiting your review/)
+ assert.match(await page(reviewer,`/app/time?sheetFrom=${week}`),new RegExp(`edit=${first.id}#${first.id}`))
+ const revision=async id=>(await state()).data.time.find(r=>r.id===id).revision
+ await cmd('time:approve',{id:first.id,revision:await revision(first.id)},reviewer.cookie)
+ assert.deepEqual((await reminders(reviewer))[0].entryIds,[second.id],'A partial approval clears only the approved work')
+ second=await cmd('time:return',{id:second.id,revision:await revision(second.id),reason:'Describe the delivery handoff'},reviewer.cookie)
+ assert.deepEqual(await reminders(reviewer),[])
+ assert.deepEqual((await reminders(staff)).map(r=>[r.id,r.kind,r.entryIds]),[[nudge.id,'returned',[second.id]]])
+ assert.match(await page(staff,'/app/review'),/Timesheet entries returned to you[\s\S]*Describe the delivery handoff/)
+ second=await cmd('time:submit',second,staff.cookie)
+ assert.deepEqual(await reminders(staff),[])
+ assert.deepEqual((await reminders(reviewer))[0].entryIds,[second.id])
+ await cmd('time:revoke-delegate',{...delegation,reason:'Lead is back'},manager.cookie)
+ assert.deepEqual(await reminders(reviewer),[])
+ assert.deepEqual((await reminders(manager))[0].entryIds,[second.id])
+ await cmd('time:approve',second,manager.cookie)
+ await run('2026-10-17T01:00:00Z')
+ for(const user of [staff,manager,reviewer]){
+  assert.deepEqual(await reminders(user),[],'Final approval clears the reminder even after another cron run')
+  assert.doesNotMatch(await page(user,'/app/review'),/id="timesheet-reminders"/)
+ }
+ console.log('PASS FOLLOWUP-001 in-app: worker-local deadline, one scheduled nudge, delegated review, return and resubmission, reassignment and final clearance')
+}finally{await followup.dispose()}

@@ -17,8 +17,24 @@ export function timePolicySection(a:Actor,report:Report) {
 }
 export function timeReviewSection(report:Report) {
  if(!report.timeReview.length)return ''
- return `<section class="g-card" id="time-review-queue"><h2>Timesheet policy and reviewer queue</h2><ul class="g-exceptions">${report.timeReview.map(q=>{
+ return `<section class="g-card" id="time-review-queue"><h2>Timesheet policy checks</h2><ul class="g-exceptions">${report.timeReview.map(q=>{
   const r=report.data.time.find(t=>t.id===q.id)!
   return `<li><a href="/app/time?edit=${e(q.id)}#${e(q.id)}">${e(nameOf(report.data.people,r.value.personId))} · ${e(nameOf(report.data.tasks,r.value.taskId))} · ${e(r.value.workDate)}</a><span>${q.flags.length?e(q.flags.join('; ')):'Policy checks pass'} · Due ${e(q.dueLocal.replace('T',' '))} ${e(report.agency.timezone)}${q.overdue?' · overdue':''}${q.ageDays===null?'':` · awaiting review ${q.ageDays} whole agency-calendar day(s)`} · ${q.completedLevels}/${q.reviewLevels} reviews</span></li>`
+ }).join('')}</ul></section>`
+}
+
+export function timesheetReminderSection(report:Report) {
+ if(!report.timesheetReminders.length)return ''
+ const labels={submit:'Overdue timesheet submission',returned:'Timesheet entries returned to you',review:'Timesheet entries awaiting your review'}
+ const entries=new Map(report.data.time.map(r=>[r.id,r]))
+ return `<section class="g-card" id="timesheet-reminders"><h2>Timesheet reminders</h2><ul class="g-exceptions">${report.timesheetReminders.map(reminder=>{
+  const {kind,weekStart,entryIds,personId,dueLocal,timezone}=reminder
+  const title=kind==='review'?`${labels[kind]} · ${nameOf(report.data.people,personId)}`:labels[kind]
+  const week=`<a href="/app/time?sheetFrom=${e(weekStart)}#timesheet">Open timesheet for week of ${e(weekStart)}</a>`
+  const links=entryIds.map(id=>{
+   const entry=entries.get(id)!.value
+   return `<li><a href="/app/time?sheetFrom=${e(weekStart)}&amp;edit=${e(id)}#${e(id)}">${e(entry.workDate)} · ${e(nameOf(report.data.tasks,entry.taskId))}</a>${entry.status==='returned'?` · ${e(entry.reviewNote)}`:''}</li>`
+  }).join('')
+  return `<li><div><strong>${e(title)}</strong>${kind==='submit'?`<p>Due ${e(dueLocal.replace('T',' '))} ${e(timezone)}</p>`:''}${kind==='review'?'':`<p>${week}</p>`}<ul>${links}</ul></div></li>`
  }).join('')}</ul></section>`
 }

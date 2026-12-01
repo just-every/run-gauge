@@ -10,6 +10,7 @@ import { setupStateResponse } from './base/setup-state'
 import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { runRetainerSchedules } from './gauge/retainer-schedule'
+import { runTimesheetReminders } from './gauge/timesheet-reminders'
 import { gaugeResponse } from './gauge/http'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -25,7 +26,10 @@ function noTransform(response: Response): Response {
 }
 
 const worker = {
-  async scheduled(_event, env, _execution) { await runRetainerSchedules(runtimeBindings(env),undefined,_event.scheduledTime) },
+  async scheduled(event, env) {
+    const bindings = runtimeBindings(env)
+    await Promise.all([runRetainerSchedules(bindings, undefined, event.scheduledTime), runTimesheetReminders(bindings, event.scheduledTime)])
+  },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset

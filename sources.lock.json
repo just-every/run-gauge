@@ -5134,7 +5134,7 @@
       "executable": false
     },
     "tests/gauge-recovery-feasibility.mjs": {
-      "sha256": "cfeafaef50b5225755262da106e07765fff69624077de43c7db5d6027ba66336",
+      "sha256": "8a77527259da3f8424cc10867859d33e78de2fba15440cc5f80f5d7865ba45e5",
       "executable": false
     },
     "tests/gauge-recovery-outcomes.mjs": {

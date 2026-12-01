@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
-import { restoreAnalyst as restoreInstallation } from './fixtures/analyst-portability.mjs'
+import { restoreInstallation } from './fixtures/installation-portability.mjs'
 
 // One public-door recovery journey: independently priced two-project alternatives and unsafe refusals.
 const h = await harness({ currency: 'USD', timezone: 'UTC' })

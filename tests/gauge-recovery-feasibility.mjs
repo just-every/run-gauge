@@ -208,20 +208,20 @@ try {
  const submitForm = fields => h.request('/app/action', owner, { method: 'POST', headers: { origin: h.origin, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() })
  await cmd('case:open-recovery', { ...Object.fromEntries(openFields), key: 'finance-cannot-open-recovery' }, fin.cookie, 403)
  await cmd('case:open-recovery', { id: overdue.id, revision: overdue.revision, driftFingerprint: Object.fromEntries(openFields).driftFingerprint }, owner, 409)
- const opened = await submitForm(openFields)
+ const newKey = new URLSearchParams(openFields)
+ newKey.set('key', 'fresh-recovery-open-request')
+ const [opened, repeated] = await Promise.all([submitForm(openFields), submitForm(newKey)])
  assert.equal(opened.status, 303)
  const location = opened.headers.get('location')
  const replay = await submitForm(openFields)
  assert.equal(replay.status, 303); assert.equal(replay.headers.get('location'), location)
- const newKey = new URLSearchParams(openFields)
- newKey.set('key', 'fresh-recovery-open-request')
- const repeated = await submitForm(newKey)
  assert.equal(repeated.status, 303); assert.equal(repeated.headers.get('location'), location)
 
  const { data: openedData } = await h.state()
  assert.equal(openedData.operationalCases.length, 1)
  const [recovery] = openedData.operationalCases
  assert.equal(recovery.value.ownerId, null)
+ assert.equal(recovery.value.dueAt - recovery.value.openedAt, 86400000)
  assert.deepEqual(recovery.value.deliveryDrift.plan, { id: revisedAlpha.id, revision: revisedAlpha.revision })
  assert.equal(openedData.caseEvents.filter(e => e.value.caseId === recovery.id && e.value.type === 'opened').length, 1)
  assert.equal(location, `/app/review?saved=1#case-${recovery.id}`)
@@ -231,6 +231,7 @@ try {
  const card = ownerPage.locator(`#case-${recovery.id}`)
  await card.getByLabel('Second project').selectOption(projectIds[1])
  await card.getByRole('button', { name: 'Capture case comparison' }).click()
+ assert.equal(new URL(ownerPage.url()).hash, '#recovery-comparison')
  const casePanel = ownerPage.locator('#recovery-comparison')
  assert.match(await casePanel.getByText('Recovery case', { exact: false }).first().innerText(), /Recovery Alpha handover/)
  const builder = casePanel.locator('form')
@@ -255,6 +256,46 @@ try {
  const stale = await submitForm(staleFields)
  assert.equal(stale.status, 409); assert.match(await stale.text(), /Recovery baseline changed; capture and review a fresh baseline/)
  assert.equal((await h.state()).data.operationalCases.length, 1)
+
+ // A second client project with only a future milestone can still be compared from the case.
+ const solo = await cmd('save:engagements', { name: 'Recovery milestone-only', clientId: client.id, leadId: employee.id, scope: 'Agreed handover', timezone: 'UTC' })
+ await cmd('budget:approve', await cmd('save:budgets', { engagementId: solo.id, mode: 'fixed', amountMinor: 100000, effortSeconds: 0, roundingSeconds: 60, reason: 'Fixed handover' }))
+ const finalDay = '2030-02-28'
+ const handover = await cmd('milestone:approve', await cmd('save:milestones', { engagementId: solo.id, name: 'Final handover', due: finalDay, amountMinor: 100000 }))
+ const soloPlan = await cmd('delivery:preview', { engagementId: solo.id, operation: 'baseline', plan: { calendar: { weekdays: [0,1,2,3,4,5,6], holidays: [] }, nodes: [
+  { id: handover.id, kind: 'milestone', sourceId: handover.id, name: 'Final handover', start: finalDay, durationDays: 1, predecessors: [], staffingIds: [] },
+ ] } })
+ await cmd('delivery:approve', { ...soloPlan.input, fingerprint: soloPlan.fingerprint, acceptEffects: true, reason: 'Approved handover date' })
+ const vendor = await cmd('vendor:save', { engagementId: solo.id, vendor: 'External print shop', scope: 'Print handover materials', poReference: 'PO-RECOVERY-HANDOVER', amountMinor: 10000, date: asOf, from: asOf, to: finalDay, expectedDate: finalDay, reason: 'Approved materials' })
+ const commitment = await cmd('vendor:approve', { ...vendor, reason: 'Independent review of materials cost' }, fin.cookie)
+ const soloPair = { caseId: recovery.id, caseRevision: recovery.revision, projectIds: [projectIds[0], solo.id], asOf }
+ const oldCapture = await cmd('recovery:baseline', soloPair)
+ const report = await (await h.request(`/api/gauge/state?from=${asOf}&to=${asOf}&asOf=${asOf}`, owner)).json()
+ const item = report.cash.engagements.find(p => p.engagementId === solo.id).items[0]
+ const assumption = await cmd('cash:approve', { asOf, from: asOf, to: asOf, engagementId: solo.id, sourceKey: item.probabilityBasis.key, fingerprint: item.probabilityBasis.fingerprint, collectionPercent: 25, reason: 'Exact current handover collection assumption' })
+ await cmd('recovery:preview', { ...oldCapture, alternatives: [{ id: 'dates', name: 'Timeline check' }] }, owner, 409)
+ const soloCapture = await cmd('recovery:baseline', soloPair)
+ assert(soloCapture.sources.some(r => r.kind === 'cashAssumptions' && r.id === assumption.id && r.revision === assumption.revision))
+ assert(soloCapture.sources.some(r => r.kind === 'vendorCommitments' && r.id === commitment.id && r.revision === commitment.revision))
+ const soloResult = await cmd('recovery:preview', { ...soloCapture, alternatives: [{ id: 'baseline', name: 'Current forecast' }] })
+ assert.equal(soloResult.baseline.projects.find(p => p.engagementId === solo.id).marginMinor, 90000)
+ assert.equal(soloResult.baseline.cash.engagements.find(p => p.engagementId === solo.id).items[0].expectedMinor, 25000)
+
+ await ownerPage.goto(h.origin + location)
+ await card.getByLabel('Second project').selectOption(solo.id)
+ await card.getByRole('button', { name: 'Capture case comparison' }).click()
+ assert.equal(await casePanel.getByLabel('Delivery to delay for project 1').inputValue(), milestones[0].id)
+ await casePanel.getByLabel('Delivery to delay for project 1').selectOption('')
+ await casePanel.getByLabel('Booking to compare for project 1').selectOption('')
+ assert.equal(await casePanel.getByLabel('Delivery to delay for project 2').inputValue(), handover.id)
+ assert.equal(await casePanel.getByLabel('Booking to compare for project 2').count(), 0)
+ await casePanel.getByRole('button', { name: 'Compare recovery alternatives' }).click()
+ assert.match(await casePanel.locator('[data-recovery-option=dates]').innerText(), /Recovery milestone-only.*Finish 2030-02-28 → 2030-03-01.*Margin.*900\.00.*Client acceptance required/s)
+ assert.equal(await casePanel.locator('[data-recovery-option]').count(), 1)
+ assert(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+
+ await cmd('case:edit', { id: recovery.id, revision: recovery.revision, dueAt: '2030-01-03T12:00:00Z', nextAction: 'Review handover comparison', reason: 'Updated case review time' })
+ await cmd('recovery:preview', { ...soloCapture, alternatives: [{ id: 'old', name: 'Old case revision' }] }, owner, 409)
  await ownerContext.close()
 
  const revisedStaffing = (await h.state()).data.staffing

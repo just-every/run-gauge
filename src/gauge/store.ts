@@ -26,12 +26,20 @@ export function authority(a: Actor, privileged = false):{sql:string;params:any[]
 export async function fence(env: Bindings, a: Actor) { if(a.personId)need(!(await env.DB.prepare("SELECT 1 FROM g_people WHERE id=? AND json_extract(data,'$.privacyErased')=1").bind(a.personId).first()),'This person was erased; ask the owner',403); if(a.customStamp!==undefined)need(a.customStamp===definitionStamp(await all(env,'customFields')),'Custom field policy changed; refresh before continuing',409); const p = authority(a); need((await env.DB.prepare(`SELECT (${p.sql}) AS ok`).bind(...p.params).first<{ok:number}>())?.ok === 1, 'Access changed; sign in again or ask the owner for a grant', 403) }
 export const finance = (a: Actor) => ['owner','finance'].includes(a.role)
 export async function get(env: Bindings, k: Kind, id: string): Promise<Row> { const r = await env.DB.prepare(`SELECT id,revision,data FROM g_${k} WHERE id=?`).bind(id).first<{id:string;revision:string;data:string}>(); need(r, 'Record not found', 404); const row=decode(r);if(k==='people')need(!row.value.privacyErased,'This worker was erased',410);return row }
-export async function all(env: Bindings, k: Kind): Promise<Row[]> {
+function selectRows(env: Bindings, k: Kind) {
  // Portable restores need not retain SQLite rowids. Commercial latest-version and
  // provider/case history and native adoption inputs follow stable business ordering.
  const field=['estimates','commercialProposals'].includes(k)?'number':['commercialEvents','providerUses','caseEvents','privacyExits','privacyErasures','kantataAdoptions'].includes(k)?'at':k==='operationalCases'?'openedAt':['providerConnections','providerJobs'].includes(k)?'createdAt':null
  const order=k==='kantataRecords'?'id':field?`json_extract(data,'$.${field}'),id`:'rowid'
- return (await env.DB.prepare(`SELECT id,revision,data FROM g_${k} ORDER BY ${order}`).all<{id:string;revision:string;data:string}>()).results.map(decode)
+ return env.DB.prepare(`SELECT id,revision,data FROM g_${k} ORDER BY ${order}`)
+}
+type StoredRow = {id:string;revision:string;data:string}
+export async function all(env: Bindings, k: Kind): Promise<Row[]> {
+ return (await selectRows(env,k).all<StoredRow>()).results.map(decode)
+}
+export async function snapshotRows(env: Bindings, tables: Kind[]) {
+ const rows = await env.DB.batch<StoredRow>(tables.map(kind => selectRows(env,kind)))
+ return rows.map(result => result.results.map(decode))
 }
 export async function access(env: Bindings, a: Actor, engagementId: string, manage = false): Promise<Row> {
  if(a.appKey)need(a.appKey.engagementIds.includes(engagementId),'Project is outside this app credential',403)

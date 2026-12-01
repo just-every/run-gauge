@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import { type Row, type Value, type Kind, kinds, Fault, need, text, date, integer, charge, sum } from './model'
-import { type Actor, all, finance, fence } from './store'
+import { type Actor, finance, fence, snapshotRows } from './store'
 import { capacity } from './reports'
 import { financeForecast } from './finance-forecast'
 import { cashForecast } from './cash-forecast'
@@ -16,10 +16,9 @@ import { quoteBill } from './quote-pricing'
 import { allocationPricing } from './forecast-allocation-pricing'
 import { deliveryPlansFor } from './delivery-drift'
 import { recoveryCase } from './operational-cases'
+import { scenarioKinds } from './scenario-observations'
 
 type Data = Record<Kind, Row[]>
-// Only native inputs used by delivery, pricing, entitlement and expected-cash calculations.
-const sourceKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','deliveryPlans','retainers','retainerPeriods','retainerCloses','retainerAdjustments','estimates','estimateConversions','resourceRequests','packets','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments']
 const hash = (value: unknown) => sha256(canonicalJson(value))
 const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
 const days = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to; d = shift(d, 1)) out.push(d); return out }
@@ -33,16 +32,18 @@ async function readBasis(env: Bindings, a: Actor, input: Value) {
  need(ids.length === 2 && new Set(ids).size === 2, 'Choose two distinct native projects')
  const row = input.caseId !== undefined || input.caseRevision !== undefined ? await recoveryCase(env, a, input) : null
  if (row) need(ids[0] === row.value.deliveryDrift.engagementId, 'The first project must match the recovery case', 409)
- const data = Object.fromEntries(await Promise.all(kinds.map(async k => [k, sourceKinds.includes(k) ? await all(env, k) : []]))) as Data
+ const rows = await snapshotRows(env, scenarioKinds)
+ const data = Object.fromEntries(kinds.map(kind => [kind, rows[scenarioKinds.indexOf(kind)] ?? []])) as Data
  need(ids.every(id => data.engagements.some(e => e.id === id && e.value.type !== 'internal')), 'Choose two existing client projects', 404)
  if (row) need(ids.every(id => latestPlan(data, id)), 'Approve a delivery baseline for both projects before comparing this case', 409)
  const caseRef = row ? { caseId: row.id, caseRevision: row.revision } : {}
+ if (row) await recoveryCase(env, a, caseRef)
  const digest = hash({ asOf, ids, data, ...caseRef })
  return { data, asOf, ids, digest, caseRef }
 }
 const checkBasis = (input: Value, digest: string) =>
  need(input.basisDigest === digest, 'Recovery baseline changed; capture and review a fresh baseline', 409)
-function snapshot(data: Data, ids: string[], asOf: string, from: string, to: string) {
+function snapshot(data: Data, ids: string[], asOf: string, from: string, to: string, loadPeople: Set<string>) {
  const native = financeForecast(data, asOf, retainerStatements(data, data.time, undefined, data))
  const forecast = { ...native, engagements: native.engagements.map(p => {
   const staffed = sum(data.staffing.filter(s => s.value.engagementId === p.engagementId && s.value.commitment === 'committed').map(s => days(s.value.from > asOf ? s.value.from : shift(asOf, 1), s.value.to).length * s.value.dailySeconds))
@@ -56,7 +57,7 @@ function snapshot(data: Data, ids: string[], asOf: string, from: string, to: str
   projects: forecast.engagements.filter(p => ids.includes(p.engagementId)).map(p => ({ ...p, marginMinor: p.complete ? p.marginMinor : null, eacFeesMinor: p.complete ? p.eacFeesMinor : null, eacCostMinor: p.complete ? p.eacCostMinor : null })),
   cash: { ...cash, months: cash.months.map(m => ({ ...m, expectedMinor: m.complete ? m.expectedMinor : null, historicalExpectedMinor: m.complete ? m.historicalExpectedMinor : null })) },
   dates: ids.map(engagementId => ({ engagementId, finish: latestPlan(data, engagementId)?.value.schedule.finish ?? null, tasks: data.tasks.filter(t => t.value.engagementId === engagementId).map(t => ({ id: t.id, from: t.value.from, to: t.value.to })), milestones: data.milestones.filter(m => m.value.engagementId === engagementId).map(m => ({ id: m.id, due: m.value.due })) })),
-  loads: capacity(data, from, to).filter(p => data.staffing.some(s => s.value.personId === p.personId && ids.includes(s.value.engagementId))).map(p => ({ ...p, days: p.days.map(d => ({ ...d, projectSeconds: Object.fromEntries(ids.map(id => [id, sum(data.staffing.filter(s => s.value.personId === p.personId && s.value.engagementId === id && s.value.commitment === 'committed' && s.value.from <= d.date && s.value.to >= d.date).map(s => s.value.dailySeconds))])) })) }))
+  loads: capacity({ ...data, people: data.people.filter(p => loadPeople.has(p.id)) }, from, to).map(p => ({ ...p, days: p.days.map(d => ({ ...d, projectSeconds: Object.fromEntries(ids.map(id => [id, sum(data.staffing.filter(s => s.value.personId === p.personId && s.value.engagementId === id && s.value.commitment === 'committed' && s.value.from <= d.date && s.value.to >= d.date).map(s => s.value.dailySeconds))])) })) }))
  }
 }
 export async function recoveryBaseline(env: Bindings, a: Actor, input: Value) {
@@ -218,19 +219,25 @@ function capacityRequirements(candidate: Data, ids: string[], from: string, to: 
 }
 
 export async function recoveryPreview(env: Bindings, a: Actor, input: Value) {
- const { data, asOf, ids, digest, caseRef } = await readBasis(env, a, input)
+ return compareBasis(env, a, input, await readBasis(env, a, input))
+}
+
+async function compareBasis(env: Bindings, a: Actor, input: Value, { data, asOf, ids, digest, caseRef }: Awaited<ReturnType<typeof readBasis>>) {
  checkBasis(input, digest)
  const options = list(input.alternatives, 'Alternatives', 5)
  need(options.length > 0 && new Set(options.map(o => o.id)).size === options.length, 'Choose one to five distinct alternatives')
  const candidates = options.map(option => { try { return { option, candidate: candidateFor(data, ids, asOf, option) } } catch (error) { if (!(error instanceof Fault)) throw error; return { option, error: error.message } } })
- const dates = [data, ...candidates.flatMap(c => c.candidate ? [c.candidate] : [])].flatMap(d => d.staffing.filter(s => ids.includes(s.value.engagementId) && s.value.to > asOf).flatMap(s => [s.value.from > asOf ? s.value.from : shift(asOf, 1), s.value.to]))
+ const bookings = [data, ...candidates.flatMap(c => c.candidate ? [c.candidate] : [])]
+  .flatMap(d => d.staffing.filter(s => ids.includes(s.value.engagementId) && s.value.to > asOf))
+ const loadPeople = new Set<string>(bookings.map(s => s.value.personId))
+ const dates = bookings.flatMap(s => [s.value.from > asOf ? s.value.from : shift(asOf, 1), s.value.to])
  const from = dates.sort()[0] ?? shift(asOf, 1), to = dates.at(-1) ?? from
  need(Date.parse(to) - Date.parse(from) <= 366 * 86400000, 'Recovery compares a window of at most one year')
- const baseline = snapshot(data, ids, asOf, from, to)
+ const baseline = snapshot(data, ids, asOf, from, to, loadPeople)
  const alternatives = candidates.map(({ option, candidate, error }) => {
   const id = text(option.id, 'Alternative ID'), name = text(option.name, 'Alternative name')
   if (!candidate) return { id, name, status: 'refused', offered: false, refusals: [error!] }
-  const scenario = snapshot(candidate, ids, asOf, from, to), commercial = commercialRequirements(data, candidate, ids, asOf, scenario), cap = capacityRequirements(candidate, ids, from, to)
+  const scenario = snapshot(candidate, ids, asOf, from, to, loadPeople), commercial = commercialRequirements(data, candidate, ids, asOf, scenario), cap = capacityRequirements(candidate, ids, from, to)
   const named = list(option.commercialChanges ?? [], 'Named commercial changes'), priced = list(option.capacityCosts ?? [], 'Named capacity costs'), refusals: string[] = []
   const requirements = commercial.requirements.map(r => {
    const declaration = named.find(d => d.key === r.key), amount = r.amountMinor ?? (declaration && integer(declaration.amountMinor, 'Proposed change order amount'))
@@ -266,20 +273,43 @@ export async function recoveryPreview(env: Bindings, a: Actor, input: Value) {
 /** Translate the existing page's labelled native selections into the same public comparison input. */
 export async function recoveryFormPreview(env: Bindings, a: Actor, input: Value) {
  if (!input.recoveryForm) return recoveryPreview(env, a, input)
- const { data, ids, digest } = await readBasis(env, a, input)
+ const basis = await readBasis(env, a, input)
+ const { data, ids, digest } = basis
  checkBasis(input, digest)
- const schedules = ids.map((id, n) => { const plan = latestPlan(data, id); need(plan, 'Approve a delivery baseline for each selected project first', 409); return { id: plan.id, revision: plan.revision, nodeId: input[`node${n}`], delayBusinessDays: integer(input.delayBusinessDays, 'Business-day delay', 1, 366) } })
- const bookings = ids.map((id, n) => { const row = data.staffing.find(s => s.id === input[`booking${n}`] && s.value.engagementId === id); need(row, 'Choose a booking on each selected project'); return row })
- const tasks = ids.map((id, n) => {
-  const node = latestPlan(data, id)!.value.schedule.nodes.find((node: Value) => node.id === input[`node${n}`])
-  const row = data.tasks.find(t => t.id === node?.sourceId)
-  need(row, 'Select a delivery task for each project')
-  return { id: row.id, revision: row.revision, remainingSeconds: integer(input[`taskSeconds${n}`], 'Revised remaining task seconds') }
+ const selections = ids.map((id, n) => {
+  const plan = latestPlan(data, id)
+  need(plan, 'Approve a delivery baseline for each selected project first', 409)
+  const nodeId = input[`node${n}`], bookingId = input[`booking${n}`]
+  const node = plan.value.schedule.nodes.find((node: Value) => node.id === nodeId)
+  need(!nodeId || node, 'Choose a scheduled delivery item on its project')
+  const booking = data.staffing.find(s => s.id === bookingId && s.value.engagementId === id)
+  need(!bookingId || booking, 'Choose a booking on its project')
+  const task = node?.kind === 'task' ? data.tasks.find(t => t.id === node.sourceId && t.value.status !== 'done') : null
+  return { plan, node, booking, task, n }
+ })
+ const schedules = selections.flatMap(({ plan, node }) => node ? [{
+  id: plan.id, revision: plan.revision, nodeId: node.id,
+  delayBusinessDays: integer(input.delayBusinessDays, 'Business-day delay', 1, 366),
+ }] : [])
+ const bookings = selections.flatMap(({ booking, n }) => booking ? [{ booking, n }] : [])
+ const tasks = selections.flatMap(({ task, n }) => task && input[`taskSeconds${n}`] !== undefined ? [{
+  id: task.id, revision: task.revision, remainingSeconds: integer(input[`taskSeconds${n}`], 'Revised remaining task seconds'),
+ }] : [])
+ const scopes = ids.flatMap((id, n) => {
+  const project = data.engagements.find(e => e.id === id)!
+  const scope = input[`scope${n}`]
+  return scope !== undefined && scope !== project.value.scope ? [{ id, revision: project.revision, scope }] : []
  })
  const alternatives = [
-  { id: 'dates', name: 'Move delivery dates', schedules },
-  ...(input.contractorId ? [{ id: 'contractor', name: 'Use the selected contractor', schedules, staffing: bookings.map(b => ({ id: b.id, revision: b.revision, personId: input.contractorId })) }] : []),
-  { id: 'scope', name: 'Revise remaining scope', schedules, tasks, staffing: bookings.map((b, n) => ({ id: b.id, revision: b.revision, dailySeconds: integer(input[`scopeSeconds${n}`], 'Remaining scope seconds', 0, 86400) })), scopes: ids.map((id, n) => ({ id, revision: data.engagements.find(e => e.id === id)!.revision, scope: input[`scope${n}`] })) }
+  ...(schedules.length ? [{ id: 'dates', name: 'Move delivery dates', schedules }] : []),
+  ...(input.contractorId && bookings.length ? [{ id: 'contractor', name: 'Use the selected contractor', schedules, staffing: bookings.map(({booking}) => ({ id: booking.id, revision: booking.revision, personId: input.contractorId })) }] : []),
+  ...(tasks.length || bookings.length || scopes.length ? [{
+   id: 'scope', name: 'Revise remaining scope', schedules, tasks, scopes,
+   staffing: bookings.flatMap(({ booking, n }) => input[`scopeSeconds${n}`] === undefined ? [] : [{
+    id: booking.id, revision: booking.revision, dailySeconds: integer(input[`scopeSeconds${n}`], 'Remaining scope seconds', 0, 86400),
+   }]),
+  }] : []),
  ].map(option => ({ ...option, commercialChanges: input.declarations?.[option.id]?.commercialChanges ?? [], capacityCosts: input.declarations?.[option.id]?.capacityCosts ?? [] }))
- return recoveryPreview(env, a, { ...input, alternatives })
+ need(alternatives.length, 'Select a future delivery or booking, or enter revised scope to compare')
+ return compareBasis(env, a, { ...input, alternatives }, basis)
 }

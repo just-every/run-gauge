@@ -2,7 +2,7 @@
 // proposals to decide; and each engagement's approved hours on its estimate.
 import type { Bindings } from '../auth.server'
 import { type Actor, finance } from './store'
-import { escape as e, input as i, form } from './ui-forms'
+import { escape as e, input as i, decision } from './ui-forms'
 import { hours, money, chip } from './ui-format'
 import { meter } from './ui-meter'
 import { type Report, describeException, unbilledByEngagement } from './ui-describe'
@@ -41,7 +41,7 @@ function deliveryWarnings(a: Actor, report: Report) {
    if (!drift) return []
    const open = d.operationalCases.find(r => r.value.deliveryDrift?.milestone?.id === milestone.id && r.value.status !== 'closed')
    const action = open ? `<a class="g-link" href="#case-${e(open.id)}">View recovery case</a>` :
-    form('case:open-recovery', 'Open recovery case', `<input type="hidden" name="driftFingerprint" value="${e(drift.fingerprint)}">`, milestone, 'Open recovery case', 'g-bare')
+    decision('case:open-recovery', 'Open recovery case', milestone, false, 'primary', `<input type="hidden" name="driftFingerprint" value="${e(drift.fingerprint)}">`)
    return [`<li>${chip(drift.status)}<a href="/app/engagements?edit=${e(milestone.id)}">${e(project.value.name)} · ${e(milestone.value.name)}</a><p>${e(drift.reasons.join(' '))}</p>${action}</li>`]
   })
  })

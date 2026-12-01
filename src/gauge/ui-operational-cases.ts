@@ -20,7 +20,7 @@ export function casesSection(a:Actor,report:Report,options:Value){
     html+=`<p><a href="/app/engagements?edit=${e(v.source.id)}">Review milestone</a> · ${e(v.deliveryDrift.reasons.join(' '))}</p>`
     html+=planned.some(p=>p.id===projectId)&&others.length
      ? form('recovery:baseline','Compare recovery from this case',`<input type="hidden" name="caseId" value="${e(r.id)}"><input type="hidden" name="caseRevision" value="${e(r.revision)}"><input type="hidden" name="projectIds" value="${e(projectId)}">`+
-       i('asOf','Forecast as of',report.forecast?.asOf??report.to,'date')+s('projectIds','Second project',others),undefined,'Capture case comparison','g-bare')
+       i('asOf','Forecast as of',report.forecast?.asOf??report.to,'date')+s('projectIds','Second project',others),undefined,'Capture case comparison','g-bare','recovery-comparison')
      : '<p>Approve a delivery baseline for this project and one other client project to compare recovery options.</p>'
    }
    html+=`<details><summary>Update, reassign or escalate</summary>${form('case:edit','Update next action',area('nextAction','Next action',v.nextAction)+i('dueAt','Due time (ISO with UTC offset)',new Date(v.dueAt).toISOString())+i('reason','Decision reason'),r,'Update action')}${form('case:reassign','Reassign case',fields(r),r,'Reassign')}${form('case:escalate','Escalate case',fields(r),r,'Escalate')}${form('case:snooze','Snooze case',i('until','Snooze until (ISO with UTC offset)',due)+i('reason','Snooze reason'),r,'Snooze')}</details>`

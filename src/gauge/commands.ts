@@ -76,7 +76,7 @@ import { clientCommand } from './clients'
 import { leaveCommand } from './leave-approvals'
 import { agencyProfileCommand } from './agency-profile'
 import { fxCommand, consolidate } from './fx-rates'
-export async function command(env:Bindings,a:Actor,action:string,input:Value,draftRetry=0):Promise<any> {
+export async function command(env:Bindings,a:Actor,action:string,input:Value,sourceRetry=0):Promise<any> {
  await fence(env,a)
  need(!a.clientChange||action==='change:respond','Client change review permits only its exact response',403)
  need(!a.clientPortal||action==='intake:submit'||(!!a.clientChange&&action==='change:respond'),'Project recipients may only submit requested intake',403)
@@ -197,7 +197,8 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
   // batch is atomic: rebuild once against current rows with the same request key,
   // retaining every duplicate, source-revision and authority check. Approvals
   // still return conflicts so a changed monetary decision requires review.
-  if(action==='vendorBill:save'&&!input.id&&draftRetry===0)return command(env,a,action,input,1)
+  // A second recovery open can likewise converge on the now-active case.
+  if(sourceRetry===0&&(action==='case:open-recovery'||(action==='vendorBill:save'&&!input.id)))return command(env,a,action,input,1)
   throw error}
 
  // Mutations acknowledge identifiers only: private rate snapshots never leak through staff receipts.

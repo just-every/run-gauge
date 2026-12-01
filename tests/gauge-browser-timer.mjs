@@ -49,7 +49,12 @@ async function openPopup(browser, page, id) {
    })
    const timeout = new AbortController()
    try {
-    const expression = `(${fn})(${JSON.stringify(arg)})`
+    const expression = `(async () => {
+     if (document.readyState === 'loading') {
+      await new Promise(resolve => document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+     }
+     return (${fn})(${JSON.stringify(arg)})
+    })()`
     await browser.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({
      id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true,userGesture:true},
     })})
@@ -211,7 +216,8 @@ try {
  const entry = page.getByRole('row').filter({hasText:'Review fixture issue'}).filter({hasText:'Timer running'})
  await expect(entry.getByRole('link',{name:/Linked issue/})).toHaveAttribute('href',issueUrl)
  await delay(1100)
- await entry.getByRole('button',{name:'Stop timer'}).click()
+ const timerCard = page.locator('[data-timer-recovery]').filter({hasText:'Review fixture issue'})
+ await timerCard.getByRole('button',{name:'Stop timer now',exact:true}).click()
  await expect(page.getByRole('row').filter({hasText:'Review fixture issue'}).getByRole('button',{name:'Submit exact revision'})).toHaveCount(1)
  const [saved,...duplicates] = (await h.state(worker.cookie)).data.time
  assert.equal(duplicates.length,0)

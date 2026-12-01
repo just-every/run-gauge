@@ -4934,7 +4934,7 @@
       "executable": false
     },
     "tests/gauge-browser-timer.mjs": {
-      "sha256": "b01c5a2b40e4ecd7a4ce1d02461184fea3330c0b36813719f48efb1bff68016c",
+      "sha256": "d36d1c3e04e7118e5a8d5267fe9399ef843a5ff56cc0ed4632c1c9280a526d74",
       "executable": false
     },
     "tests/gauge-budget-risk.mjs": {

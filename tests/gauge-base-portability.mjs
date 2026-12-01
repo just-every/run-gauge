@@ -69,6 +69,34 @@ export async function prepareCurrentPortability(h,{importJob}) {
  const portableReviewPath=`/api/gauge/client-milestones/${reviewMilestone.id}/${portableReview.id}`
  const portableDecision=await h.request(portableReviewPath,portableRecipient.cookie,{method:'POST',headers:{origin:h.origin,'content-type':'application/json','x-gauge-review-token':portableRelease.token},body:JSON.stringify({key:crypto.randomUUID(),revision:portableReviewRow.revision,outcome:'accepted',reason:'Client confirms the retained delivery'})})
  assert.equal(portableDecision.status,200,await portableDecision.clone().text())
+ // DELIVERY-004 / BASE-002: preserve both image originals and the exact proof history.
+ const proofMilestone=await cmd('save:milestones',{engagementId:engagement.id,name:'Portable artwork proof',due:'2026-10-22',amountMinor:0})
+ const proofProject=(await state()).data.engagements.find(row=>row.id===engagement.id)
+ const proofInput={engagementId:proofProject.id,projectRevision:proofProject.revision,milestoneId:proofMilestone.id,milestoneRevision:proofMilestone.revision}
+ const proofFiles=[['public/brand/icon-192.png','image/png'],['public/site/share.jpg','image/jpeg']]
+ const proofBytes=await Promise.all(proofFiles.map(([path])=>readFile(path)))
+ const uploadProof=async(index,revision='')=>{
+  const data=new FormData()
+  for(const [field,value] of Object.entries({...proofInput,revision,action:'proof:upload',key:crypto.randomUUID()}))data.set(field,value)
+  const [path,mediaType]=proofFiles[index]
+  data.set('file',new File([proofBytes[index]],path.split('/').at(-1),{type:mediaType}))
+  const response=await request('/api/gauge/command',owner,{method:'POST',headers:{origin:h.origin},body:data})
+  assert.equal(response.status,200,await response.clone().text())
+  return response.json()
+ }
+ const readProof=async()=>(await state()).data.deliverableProofs.find(row=>row.id===proofMilestone.id)
+ const proofDraft=await uploadProof(0),draftImage=(await readProof()).value.images[0].id
+ const proofAnnotated=await cmd('proof:annotate',{...proofInput,revision:proofDraft.revision,imageId:draftImage,x:12,y:8,width:40,height:25,note:'Retained private revision-one note'})
+ const proofFinal=await uploadProof(1,proofAnnotated.revision),finalImage=(await readProof()).value.images[1].id
+ await cmd('proof:release',{...proofInput,revision:proofFinal.revision,imageId:finalImage,reason:'Expose the exact final artwork'})
+ const savedProof=await readProof()
+ const proofPaths=[draftImage,finalImage].map(id=>`/api/gauge/deliverable-images/${savedProof.id}/${id}`)
+ await cmd('client:invite-project',{engagementId:engagement.id,contact:'synthetic-gauge-7305@example.test',days:7,reason:'Portable proof recipient'})
+ assert.equal((await request(proofPaths[1],portableRecipient.cookie)).status,200)
+ assert.equal((await request(proofPaths[0],portableRecipient.cookie)).status,403)
+ const proofHistoryPath=`/api/gauge/history/deliverableProofs/${savedProof.id}`
+ const proofHistory=await(await request(proofHistoryPath,owner)).json()
+ assert.deepEqual(proofHistory.history.map(entry=>entry.revision),[proofDraft.revision,proofAnnotated.revision,proofFinal.revision])
  // DELIVERY-003 / BASE-002: immutable template versions and the plan applied from one round-trip.
  const kickoff={key:'kickoff',kind:'task',name:'Portable kickoff',offsetDays:0,durationDays:1,predecessors:[],owner:'lead',effortSeconds:3600}
  const template=await cmd('template:save',{name:'Portable onboarding',purpose:'client-onboarding',items:[kickoff],reason:'Portable onboarding template'})
@@ -366,6 +394,11 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const reviewConfirmed=await restored.post('/auth/confirm',{token:reviewConfirmation.searchParams.get('token')});assert.equal(reviewConfirmed.status,303)
    const restoredRecipientCookie=reviewConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
    assert.equal((await restored.request(portableReviewPath,restoredRecipientCookie,{headers:{'x-gauge-review-token':portableRelease.token}})).status,403,'Fresh matching email cannot revive restored review authority')
+   assert.equal((await restored.request(proofPaths[1],restoredRecipientCookie)).status,403,'Restored proof releases carry no client invitation')
+   assert.deepEqual((await restored.state()).data.deliverableProofs.find(row=>row.id===savedProof.id),savedProof)
+   assert.deepEqual(await(await restored.request(proofHistoryPath,restored.owner)).json(),proofHistory)
+   assert.deepEqual(await readAll(restored,proofPaths),proofBytes,'Private and released image bytes survive export and restore')
+   console.log('PASS DELIVERY-004 / BASE-002: both original images and exact proof history survive without imported client invitations')
    const restoredReview=(await restored.state()).data.milestones.find(r=>r.id===reviewMilestone.id)
    assert.equal(restoredReview.value.delivery.decisions[0].confirmedByClient,true,'Direct decision history remains direct evidence after restore')
    assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM g_retainer_schedule_authority').first()).n,0,'Restored schedules carry no execution consent')

@@ -339,6 +339,8 @@ On an engagement, assigned project members and native finance can upload and ann
 - `proof:annotate` takes an `imageId`, `note`, and `x`, `y`, `width` and `height` as integer percentages. Coordinates start at the top-left corner and the rectangle must fit inside the image. Annotations remain within the project team and stay on the selected revision.
 - `proof:release` takes an `imageId` and `reason`. The owner or assigned lead can release one exact revision per milestone to currently invited project clients. A later upload starts private. Releasing another revision replaces the previous client-visible image and preserves the release history.
 
+Each milestone supports up to 30 image revisions and 100 annotations. Changing the project client hides the old release from the new client until the owner or assigned lead explicitly releases a revision for that client.
+
 The client project API returns the released images under `deliverableProofs`. `GET /api/gauge/deliverable-images/:milestoneId/:imageId` serves an attachment, or a raster preview with `?preview=1`. Both modes recheck the native session, project scope and, for clients, current invitation and exact release.
 
 ## Milestone delivery and recorded client decisions (DELIVERY-005)

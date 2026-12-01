@@ -1,4 +1,5 @@
 import { type Row, type Value } from './model'
+import type { revenueDashboard } from './revenue-dashboard'
 
 export interface LineageSource { kind: string; id: string; revision: string; value: Value }
 export interface LineageFigure {
@@ -35,7 +36,7 @@ export interface ReportLineageInput {
  phaseMargins?: Value[]
  margin?: Value[] | null
  portfolio?: Value | null
- revenueDashboard?: Value | null
+ revenueDashboard?: ReturnType<typeof revenueDashboard> | null
  cash?: Value | null
  cashConverted?: Value[] | null
  demandForecast?: Value | null

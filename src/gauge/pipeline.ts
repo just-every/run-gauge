@@ -64,7 +64,20 @@ export function pipeline(data: Record<string, Row[]>, billedAsOf: string | null 
   const bookedMinor = sum(booked.map(r => r.amountMinor))
   const engagementIds = new Set(booked.flatMap(r => r.engagementId ? [r.engagementId] : []))
   const standings = billedAsOf === null ? [] : [...engagementIds].flatMap(id=>liveInvoices(projectBillingData(data,id,billedAsOf),billedAsOf)).filter(s=>s.invoice.value.currency===currency), billedMinor = sum(standings.map(s => s.netMinor))
+  const billedItems = new Map<string, {kind: string; id: string; day: string; amountMinor: number}>()
+  for (const {invoice, credits} of standings) {
+   const items = [
+    {kind:'invoices', id:invoice.id, day:invoice.value.issueDate, amountMinor:-invoice.value.totalMinor},
+    ...credits.map(r => ({kind:'invoiceCorrections', id:r.id, day:r.value.date, amountMinor:r.value.amountMinor})),
+   ]
+   // A consolidated document can span several booked engagements. Combine only their
+   // included lines before converting the document, so it rounds once and never bills other work.
+   for (const item of items) {
+    const key = `${item.kind}:${item.id}`
+    billedItems.set(key, {...item, amountMinor:sum([billedItems.get(key)?.amountMinor ?? 0, item.amountMinor])})
+   }
+  }
   const billing = billedAsOf === null ? { billedMinor: null, backlogMinor: null } : { billedMinor, backlogMinor: bookedMinor - billedMinor }
-  return { currency, ...billing, billedInvoices: [...new Set(standings.map(s => s.invoice.id))], billedCredits: [...new Set(standings.flatMap(s => s.credits.map(c => c.id)))], weightedMinor: sum(weighted.map(r => r.amountMinor)), tentativeDemandSeconds: sum(weighted.map(r => r.demandSeconds)), bookedMinor, weighted, booked }
+  return { currency, ...billing, billedItems: [...billedItems.values()], billedInvoices: [...new Set(standings.map(s => s.invoice.id))], billedCredits: [...new Set(standings.flatMap(s => s.credits.map(c => c.id)))], weightedMinor: sum(weighted.map(r => r.amountMinor)), tentativeDemandSeconds: sum(weighted.map(r => r.demandSeconds)), bookedMinor, weighted, booked }
  })
 }

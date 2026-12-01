@@ -1,7 +1,10 @@
 import { Lineage } from './report-lineage-shared'
+import { revenueMeasures } from './revenue-dashboard'
 
 export function revenueLineage(c: Lineage) {
- for (const w of c.report.revenueDashboard?.wip ?? []) {
+ const dashboard = c.report.revenueDashboard
+ if (!dashboard) return
+ for (const w of dashboard.wip) {
   const evidence = c.evidence()
   for (const source of w.sources) {
    const row = c.row(evidence,source.kind,source.id)
@@ -18,5 +21,20 @@ export function revenueLineage(c: Lineage) {
   c.add(`revenue:${w.currency}:openMinor`,'Issued open receivables',w.openMinor,'minor',`SUM(live native invoices issued through ${c.report.revenueDashboard!.asOf}) − SUM(their credit notes issued through that day) − SUM(user-recorded receipts dated through that day). An invoice voided by then is excluded and its reissue counts once. Pre-tax, no provider reconciliation or FX conversion.`,issued,w.currency)
   c.add(`revenue:${w.currency}:creditedMinor`,'Issued credit notes',w.creditedMinor,'minor',`SUM(immutable credit notes, approved discounts and write-offs issued through ${c.report.revenueDashboard!.asOf} against live native invoices). Each names its invoice lines and sources; voids are listed as sources, not credits. Pre-tax: no tax reversal.`,credited,w.currency)
   c.add(`revenue:${w.currency}:paidMinor`,'Recorded invoice receipts',w.paidMinor,'minor',`SUM(immutable manual receipts dated through ${c.report.revenueDashboard!.asOf}, allocated once to native issued invoices). User-recorded, not provider-verified settlement.`,issued,w.currency)
+ }
+ const {reporting} = dashboard
+ for (const key of Object.keys(revenueMeasures) as (keyof typeof revenueMeasures)[]) {
+  const {label, basis} = revenueMeasures[key], total = reporting[key], evidence = c.evidence()
+  evidence.unknown.push(...total.unknownSources)
+  for (const p of total.placements) {
+   const row = c.row(evidence,p.kind,p.id)
+   c.row(evidence,'fxRates',p.rateId)
+   if (row && p.kind === 'time') c.timeEvidence(evidence,row)
+   if (row && key === 'openMinor') {
+    for (const payment of c.rows('payments').filter(r => r.value.invoiceId === row.id && r.value.date <= dashboard.asOf)) c.row(evidence,'payments',payment.id)
+    for (const credit of c.rows('invoiceCorrections').filter(r => r.value.invoiceId === row.id && r.value.status === 'issued' && r.value.date <= dashboard.asOf)) c.row(evidence,'invoiceCorrections',credit.id)
+   }
+  }
+  c.add(`revenueConverted:${reporting.currency}:${key}`,`${label} in ${reporting.currency}`,total.minor,'minor',`${basis} Foreign amounts use the owner-approved rate effective on that date and round half up per source. Snapshot through ${dashboard.asOf}.`,evidence,reporting.currency,total.knownMinor)
  }
 }

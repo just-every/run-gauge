@@ -113,7 +113,7 @@ try {
   const dashboard=page.locator('#revenue-dashboard');assert(await dashboard.isVisible());assert.match(await dashboard.innerText(),/Unverified|unverified/);assert.match(await dashboard.innerText(),/Unknown/)
  }
  await page.setViewportSize({ width: 1440, height: 1000 })
- await page.locator('#revenue-dashboard').getByRole('row',{name:/USD/}).locator('a[href*="wipMinor"]').click()
+ await page.locator('#revenue-dashboard').getByRole('row').filter({has:page.getByRole('rowheader',{name:'USD',exact:true})}).locator('a[href*="wipMinor"]').click()
  assert.match(await page.locator('#report-evidence article').first().innerText(),/Hourly WIP and reimbursable expenses/)
  await section.getByRole('row', { name: /2027-01/ }).getByRole('link').nth(1).click()
  assert((await page.locator('#report-evidence article').first().innerText()).includes('Expected cash on terms'))

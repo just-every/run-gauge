@@ -1982,7 +1982,7 @@
       "executable": false
     },
     "src/gauge/pipeline.ts": {
-      "sha256": "cca2e3dd95f270d377d7aa5ff0ca11ef5cee91f624bbbc93385f78e7b0b56c4d",
+      "sha256": "225c882f650400f8cc18db3ca40c2bc6dd058990a22cfc6605bf3e339baf28ac",
       "executable": false
     },
     "src/gauge/portfolio-labor.ts": {
@@ -2154,11 +2154,11 @@
       "executable": false
     },
     "src/gauge/report-lineage-revenue.ts": {
-      "sha256": "019af48a3177329f28cda14af8704f7f40205aa094bd3d7890be531d8ed9c7d3",
+      "sha256": "d3c54c770d992405e05feda5ddd416dc09b7bd0d878373ae7ce742b21a3adcd0",
       "executable": false
     },
     "src/gauge/report-lineage-shared.ts": {
-      "sha256": "b535adfa78ccb2662913898fa053cb1b629e842753984304398d87107a19ad4a",
+      "sha256": "2d8b0e0043a14c6f40cdbce040bc05fb631a8b74fe683f6870716cfca36d6f15",
       "executable": false
     },
     "src/gauge/report-lineage-utilization.ts": {
@@ -2170,7 +2170,7 @@
       "executable": false
     },
     "src/gauge/reports.ts": {
-      "sha256": "31d7c846d7004977af592c00cc14cdb52cb12ecd456f899aac653717dd5439a7",
+      "sha256": "a893a666f02028ebac51e7ed7406fd67b06d38143450f44b45cf0d1803db4c86",
       "executable": false
     },
     "src/gauge/resource-candidates.ts": {
@@ -2262,7 +2262,7 @@
       "executable": false
     },
     "src/gauge/revenue-dashboard.ts": {
-      "sha256": "cea11d463c5ced743c1e5f1eb94aed8ed9bc83db62547e0261b15d22fafa0a9f",
+      "sha256": "81942925d45489950674e7d3957a3e93ed16da80a65984263b48ad6bb7fe8985",
       "executable": false
     },
     "src/gauge/revenue-schedules.ts": {
@@ -2470,7 +2470,7 @@
       "executable": false
     },
     "src/gauge/ui-describe.ts": {
-      "sha256": "36d13cef657c61de6b5d2d9c584449dd5a900eff01c2d8a5a61abae93a31509a",
+      "sha256": "59e2ad819e3190820e74d9cdafc0d09297b24f011db2ff62f065762930400da3",
       "executable": false
     },
     "src/gauge/ui-engagements.ts": {
@@ -2626,7 +2626,7 @@
       "executable": false
     },
     "src/gauge/ui-report-evidence.ts": {
-      "sha256": "691a3afd1e5895c2134d8a2467b619ad6244ec09cf50c62a23eabfa1ebf9b0b5",
+      "sha256": "5a1016cffcd04a8cc8043b242aa70f3c05561ee3859fd1058a5161565b46a03e",
       "executable": false
     },
     "src/gauge/ui-resource-profiles.ts": {
@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "src/gauge/ui-revenue-dashboard.ts": {
-      "sha256": "c7cb92d7586f5b1798d338e7a19b77db71b36cb2ca8beda5bbae8f8d14ac8b1b",
+      "sha256": "4486703452451c073371f739acb444cc4dac3a5f4223cd47d3bb96322d00a03f",
       "executable": false
     },
     "src/gauge/ui-review.ts": {
@@ -4694,7 +4694,7 @@
       "executable": false
     },
     "tests/gauge-cash-forecast.mjs": {
-      "sha256": "700905f7b07930cafc71b2315b5ccc825bec88666852608c51deaab769c127f2",
+      "sha256": "baa83069cde27ca2098bb0e2b19b674263906d9cffd90e25a9f17ed07806785d",
       "executable": false
     },
     "tests/gauge-cli-journey.mjs": {

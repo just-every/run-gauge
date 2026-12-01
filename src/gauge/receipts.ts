@@ -86,6 +86,7 @@ async function recordInvoiceDispute(env: Bindings, a: Actor, tx: Transaction, ac
  const amountMinor = integer(input.amountMinor, 'Disputed amount', 1, Number.MAX_SAFE_INTEGER)
  need(on >= invoice.value.issueDate, 'Dispute date precedes invoice issue date')
  need(amountMinor <= invoice.value.totalMinor - await settledMinor(env, invoice.id), 'Disputed amount exceeds the invoice outstanding amount', 409)
+ // Client submissions check uniqueness in the batch so concurrent retries can recover the saved receipt.
  if (!fromPortal) need(!await env.DB.prepare("SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=? AND status='open'").bind(invoice.id).first(), 'This invoice already has an open dispute; resolve it first', 409)
  tx.guard("NOT EXISTS(SELECT 1 FROM g_invoiceDisputes WHERE invoice_id=? AND status='open')", invoice.id)
  tx.guard(owed, invoice.id, invoice.id, amountMinor, invoice.id, invoice.id)

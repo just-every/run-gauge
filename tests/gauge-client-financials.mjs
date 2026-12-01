@@ -85,7 +85,11 @@ try {
  await form.getByLabel('Disputed amount (USD)').fill('15.00')
  await form.getByLabel('Dispute reason').fill(reason)
  body.key=await form.locator('[name=key]').inputValue()
- await form.getByRole('button',{name:'Send dispute to finance'}).click()
+ const [submission]=await Promise.all([
+  page.waitForResponse(r=>r.url()===h.origin+projectPath+'/disputes'&&r.request().method()==='POST'),
+  form.getByRole('button',{name:'Send dispute to finance'}).click(),
+ ])
+ assert.equal(submission.status(),303,submission.status()===303?'':await page.locator('main').innerText())
  await page.waitForURL(h.origin+projectPath+'#financials')
  assert.match(await section.innerText(),/Finance review pending/)
  await context.close()

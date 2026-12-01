@@ -108,7 +108,11 @@ async function submitInvoiceDispute(request:Request,env:Bindings,a:Actor,project
  }
  body+=decoder.decode()
  let input:Value
- if(html)input=formInput(await new Response(body,{headers:{'content-type':type}}).formData())
+ if(html){
+  const fields=await new Response(body,{headers:{'content-type':type}}).formData()
+  fields.set('action','invoice:client-dispute')
+  input=formInput(fields)
+ }
  else try{input=JSON.parse(body)}catch{throw new Fault('Use valid JSON',400)}
  need(input&&typeof input==='object'&&!Array.isArray(input),'Use a dispute object')
  const accessId=text(input.accessId,'Invoice release',200),accessRevision=text(input.accessRevision,'Invoice release revision',200)

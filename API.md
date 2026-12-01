@@ -326,7 +326,8 @@ can receive the offer. The offer appears on the worker's Review page even if
 the worker has yet to join the project.
 
 - `recovery:staffing-preview` takes `bookingId`, `bookingRevision` and `workerId`
-  (the worker's native operator ID). It checks dated capacity, native forecast
+  (the worker's native operator ID). It checks committed project staffing
+  against dated capacity across all projects, along with native forecast
   inputs and commercial exceptions. It returns the exact terms and a
   `fingerprint`, plus `previousId` when a worker previously refused that booking.
   Preview writes nothing. Both staffing preview and the two-project recovery
@@ -339,14 +340,17 @@ the worker has yet to join the project.
   named worker can answer. A replacement after refusal needs a feasible preview
   and a separate approval.
 - `recovery:staffing-apply` takes the confirmed offer's exact `id` and `revision`.
-  The project lead or owner rechecks the approved feasibility basis and applies
-  the change through the native staffing editor in the same batch. To abandon
+  The project lead or owner rechecks current feasibility against the approved
+  sources. The same batch updates the booking and gives the confirmed worker
+  project access. Ordinary staffing edits, moves and splits honor an open
+  offer or refusal for the same booking on the overlapping dates. To abandon
   an open or stale offer, use `recovery:staffing-withdraw` with the current
   `id`, `revision` and `reason`.
 
 All writes take the usual request key. Offers, replies and applications retain
-revision and audit history in `staffingRecoveries`. This route delivers offers
-inside Gauge and applies only the native staffing change.
+revision and audit history in `staffingRecoveries`. Installation archives
+retain these records and require fresh native sessions after restore. This
+route delivers offers inside Gauge and applies the native staffing change.
 
 ## FINANCE-003 project scenarios
 

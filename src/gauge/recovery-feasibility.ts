@@ -17,7 +17,7 @@ import { allocationPricing } from './forecast-allocation-pricing'
 
 type Data = Record<Kind, Row[]>
 // Only native inputs used by delivery, pricing, entitlement and expected-cash calculations.
-const sourceKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','deliveryPlans','retainers','retainerPeriods','retainerCloses','retainerAdjustments','estimates','estimateConversions','resourceRequests','packets','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments']
+const sourceKinds: Kind[] = ['clients','people','engagements','budgets','tasks','milestones','rates','rateWithdrawals','calendars','leave','staffing','time','expenses','deliveryPlans','retainers','retainerPeriods','retainerCloses','retainerAdjustments','estimates','estimateConversions','resourceRequests','packets','invoices','payments','paymentPromises','invoiceCorrections','invoiceDisputes','fixedCharges','retainerSchedules','retainerCharges','timeSlices','capWriteDowns','processorPayments','vendorCommitments','vendorBills','cashAssumptions']
 const hash = (value: unknown) => sha256(canonicalJson(value))
 const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
 const days = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to; d = shift(d, 1)) out.push(d); return out }
@@ -232,7 +232,7 @@ function capacityRequirements(candidate: Data, ids: string[], from: string, to: 
  */
 export async function staffingReplacement(env: Bindings, booking: Row, personId: string, asOf: string, tx?: Transaction) {
  const data = await readSources(env)
- const { engagementId, from, to, dailySeconds } = booking.value
+ const { engagementId, from, dailySeconds } = booking.value
  need(data.staffing.some(r => r.id === booking.id && r.revision === booking.revision),
   'Staffing booking changed; review the current version', 409)
  need(from > asOf && booking.value.commitment === 'committed' && dailySeconds > 0,
@@ -242,11 +242,18 @@ export async function staffingReplacement(env: Bindings, booking: Row, personId:
  data.staffingRecoveries = refusals
  const ids = [engagementId]
  const candidate = candidateFor(data, ids, asOf, { staffing: [{ id: booking.id, revision: booking.revision, personId }] })
- const baseline = snapshot(data, ids, asOf, from, to), scenario = snapshot(candidate, ids, asOf, from, to)
+ const committed = candidate.staffing.filter(r => r.value.engagementId === engagementId &&
+  r.value.commitment === 'committed' && r.value.dailySeconds > 0 && r.value.to > asOf)
+ const starts = committed.map(r => r.value.from > asOf ? r.value.from : shift(asOf, 1)).sort()
+ const ends = committed.map(r => r.value.to).sort()
+ const baseline = snapshot(data, ids, asOf, starts[0], ends.at(-1)!)
+ const scenario = snapshot(candidate, ids, asOf, starts[0], ends.at(-1)!)
  const commercial = commercialRequirements(data, candidate, ids, asOf, scenario)
- const load = scenario.loads.find(p => p.personId === personId)!
- need(!load.days.some(d => d.availableSeconds === null), 'The replacement worker has unknown dated capacity', 409)
- need(!load.conflicts.length, 'The replacement worker would exceed dated capacity', 409)
+ for (const load of scenario.loads) {
+  const bookedDays = load.days.filter(d => d.projectSeconds[engagementId] > 0)
+  need(bookedDays.every(d => d.availableSeconds !== null), 'A worker on the proposed project plan has unknown dated capacity', 409)
+  need(bookedDays.every(d => d.committedSeconds <= d.availableSeconds!), 'A worker on the proposed project plan would exceed dated capacity', 409)
+ }
  need(!commercial.requirements.length, 'The replacement needs a separate commercial decision before it can be offered', 409)
  need(!commercial.unknowns.length && baseline.projects.every(p => p.complete) && baseline.cash.engagements.every(p => p.complete),
   'Complete the approved schedule and native cost, rate and cash inputs before offering this replacement', 409)
@@ -262,7 +269,7 @@ export async function staffingReplacement(env: Bindings, booking: Row, personId:
   tx.guard("(SELECT count(*) FROM g_staffingRecoveries WHERE booking_id=? AND status='refused')=?", booking.id, refusals.length)
   for (const refusal of refusals) tx.observe('staffingRecoveries', refusal)
  }
- return { basis: hash({ asOf, sources, refusals: revisions(refusals) }), previous: refusals.at(-1) }
+ return { basis: hash({ sources, refusals: revisions(refusals) }), previous: refusals.at(-1) }
 }
 
 export async function recoveryPreview(env: Bindings, a: Actor, input: Value) {

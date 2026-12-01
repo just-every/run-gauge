@@ -157,6 +157,7 @@ async function staffingRecoveryTerms(env: Bindings, a: Actor, input: Value, tx?:
  need(worker, 'Choose a worker with active native access', 409)
  const open = await env.DB.prepare("SELECT 1 FROM g_staffingRecoveries WHERE booking_id=? AND status IN ('offered','confirmed')").bind(booking.id).first()
  need(!open, 'Resolve the current staffing recovery offer first', 409)
+ tx?.guard("NOT EXISTS(SELECT 1 FROM g_staffingRecoveries WHERE booking_id=? AND status IN ('offered','confirmed'))", booking.id)
  const { workerName, ...recipient } = worker
  const timezone = engagement.value.timezone, asOf = workDate(Date.now(), timezone)
  const { basis, previous } = await staffingReplacement(env, booking, recipient.personId, asOf, tx)
@@ -164,6 +165,7 @@ async function staffingRecoveryTerms(env: Bindings, a: Actor, input: Value, tx?:
   bookingId: booking.id, bookingRevision: booking.revision, engagementId: engagement.id,
   engagementName: engagement.value.name, workerId, ...recipient, asOf, timezone,
   from: booking.value.from, to: booking.value.to, dailySeconds: booking.value.dailySeconds,
+  service: booking.value.service ?? 'Unspecified',
   previousId: previous?.id ?? null, basis,
  }
  const fingerprint = sha256(canonicalJson(value))
@@ -173,8 +175,8 @@ async function staffingRecoveryTerms(env: Bindings, a: Actor, input: Value, tx?:
 export async function staffingRecoveryPreview(env: Bindings, a: Actor, input: Value) {
  const { value, fingerprint, workerName } = await staffingRecoveryTerms(env, a, input)
  await fence(env, a)
- const { bookingId, bookingRevision, engagementName, workerId, timezone, from, to, dailySeconds, previousId } = value
- return { bookingId, bookingRevision, engagementName, workerId, workerName, timezone, from, to, dailySeconds, previousId, fingerprint }
+ const { bookingId, bookingRevision, engagementName, workerId, timezone, from, to, dailySeconds, service, previousId } = value
+ return { bookingId, bookingRevision, engagementName, workerId, workerName, timezone, from, to, dailySeconds, service, previousId, fingerprint }
 }
 
 async function staffingRecoveryCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value) {
@@ -195,6 +197,7 @@ async function staffingRecoveryCommand(env: Bindings, a: Actor, tx: Transaction,
   const booking = await get(env, 'staffing', v.bookingId)
   need(booking.revision === v.bookingRevision, 'The booking changed since this offer', 409)
   tx.observe('staffing', booking)
+  tx.guard(`EXISTS(${exactRecipient})`, v.workerId, v.personId, v.workerVersion, v.workerGrantVersion)
   need(input.outcome === 'confirmed' || input.outcome === 'refused', 'Confirm or refuse the exact offered hours')
   const reason = input.outcome === 'refused' ? text(input.reason, 'Refusal reason') : null
   return tx.record('staffingRecoveries', { ...v, status: input.outcome, reason, respondedAt: Date.now() }, offer, undefined, action)
@@ -210,18 +213,21 @@ async function staffingRecoveryCommand(env: Bindings, a: Actor, tx: Transaction,
  }
  need(action === 'recovery:staffing-apply', 'Unknown staffing recovery action')
  need(v.status === 'confirmed', 'The named worker must confirm this exact offer first', 409)
- need(v.from > workDate(Date.now(), v.timezone), 'The offer expired when its first date began', 409)
- const { booking } = await staffingRecoveryBooking(env, a, v)
- const { basis } = await staffingReplacement(env, booking, v.personId, v.asOf, tx)
+ const asOf = workDate(Date.now(), v.timezone)
+ need(v.from > asOf, 'The offer expired when its first date began', 409)
+ const { booking, engagement: currentProject } = await staffingRecoveryBooking(env, a, v)
+ const { basis } = await staffingReplacement(env, booking, v.personId, asOf, tx)
  need(basis === v.basis, 'Staffing recovery inputs changed; withdraw this offer and review a new preview', 409)
  const recipientStillActive = env.DB.prepare(exactRecipient)
   .bind(v.workerId, v.personId, v.workerVersion, v.workerGrantVersion)
  need(await recipientStillActive.first(), 'The named worker’s current access changed; withdraw this offer', 409)
  tx.guard(`EXISTS(${exactRecipient})`,
   v.workerId, v.personId, v.workerVersion, v.workerGrantVersion)
- const effect = await catalog(env, a, tx, 'save:staffing', {
-  ...booking.value, id: booking.id, revision: booking.revision, personId: v.personId, resourceRequestId: undefined,
- })
+ // Preserve the original allocation's pricing, provenance and request link.
+ const effect = await tx.record('staffing', { ...booking.value, personId: v.personId }, booking, undefined, action)
+ const members = currentProject.value.members ?? []
+ if (currentProject.value.leadId !== v.personId && !members.includes(v.personId))
+  await tx.record('engagements', { ...currentProject.value, members: [...members, v.personId] }, currentProject, undefined, action)
  return tx.record('staffingRecoveries', { ...v, status: 'applied', appliedBy: a.session.operator.id,
-  appliedAt: Date.now(), staffingRevision: effect!.revision }, offer, undefined, action)
+  appliedAt: Date.now(), staffingRevision: effect.revision }, offer, undefined, action)
 }

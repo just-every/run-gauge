@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
+import { restoreAnalyst as restoreInstallation } from './fixtures/analyst-portability.mjs'
 
 // One public-door recovery journey: independently priced two-project alternatives and unsafe refusals.
 const h = await harness({ currency: 'USD', timezone: 'UTC' })
@@ -198,13 +199,16 @@ try {
 
  // A native worker outside the project membership receives only their exact offer.
  const firstWorker = await h.invite('staffing-first-worker'), nextWorker = await h.invite('staffing-next-worker')
+ const unrelatedLead = await h.invite('staffing-unrelated-lead')
  await cmd('grant', { operatorId: firstWorker.id, personId: unpriced.id, role: 'staff', enabled: true })
  await cmd('grant', { operatorId: nextWorker.id, personId: foreign.id, role: 'staff', enabled: true })
+ await cmd('grant', { operatorId: unrelatedLead.id, personId: unpriced.id, role: 'lead', enabled: true })
  const replacementProject = await cmd('save:engagements', { name: 'Staffing confirmation project', clientId: client.id, leadId: employee.id, members: [employee.id], scope: 'Two-day design booking', timezone: 'UTC' })
  await cmd('budget:approve', await cmd('save:budgets', { engagementId: replacementProject.id, mode: 'hourly', amountMinor: 400000, effortSeconds: 72000, roundingSeconds: 60, reason: 'Approved staffing coverage' }))
  const replacementDates = { from: '2030-02-06', to: '2030-02-07' }, dailySeconds = 16201
  const task = await cmd('save:tasks', { engagementId: replacementProject.id, name: 'Dated design', assigneeId: employee.id, ...replacementDates, remainingSeconds: 2 * dailySeconds })
- const booking = await cmd('save:staffing', { engagementId: replacementProject.id, personId: employee.id, service: 'Design', ...replacementDates, dailySeconds, commitment: 'committed' })
+ const bookingDraft = { engagementId: replacementProject.id, personId: employee.id, service: 'Design', ...replacementDates, dailySeconds, commitment: 'committed' }
+ const booking = await cmd('save:staffing', bookingDraft)
  const plan = await cmd('delivery:preview', { engagementId: replacementProject.id, previousId: null, operation: 'baseline', plan: { calendar: { weekdays: [0,1,2,3,4,5,6], holidays: [] }, nodes: [
   { id: task.id, kind: 'task', sourceId: task.id, name: 'Dated design', start: replacementDates.from, durationDays: 2, predecessors: [], staffingIds: [booking.id] },
  ] } })
@@ -212,6 +216,15 @@ try {
  const bookingInput = { bookingId: booking.id, bookingRevision: booking.revision }
  const recoveryOffers = async cookie => (await h.state(cookie)).data.staffingRecoveries
  const savedBooking = async () => (await h.state()).data.staffing.find(r => r.id === booking.id)
+ const firstInput = { ...bookingInput, workerId: firstWorker.id }
+ const companionDraft = {
+  engagementId: replacementProject.id, personId: employee.id, service: 'Design',
+  from: '2030-01-30', to: '2030-01-31', dailySeconds: 3600, commitment: 'committed',
+ }
+ const companion = await cmd('save:staffing', companionDraft)
+ const overbooked = await cmd('recovery:staffing-preview', firstInput, lead.cookie, 409)
+ assert.match(overbooked.error, /would exceed dated capacity/, 'Every committed worker on the plan must fit global dated capacity')
+ await cmd('save:staffing', { ...companionDraft, ...companion, commitment: 'tentative' })
  const reviewAs = async cookie => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true })
   await context.addCookies(cookie.split('; ').map(part => {
@@ -222,7 +235,9 @@ try {
   await page.goto(h.origin + '/app/review')
   return { context, page, panel: page.locator('#staffing-recovery') }
  }
- await cmd('recovery:staffing-preview', { ...bookingInput, workerId: firstWorker.id }, firstWorker.cookie, 403)
+ await cmd('recovery:staffing-preview', firstInput, firstWorker.cookie, 403)
+ await cmd('recovery:staffing-preview', firstInput, agent.cookie, 403)
+ await cmd('recovery:staffing-preview', firstInput, unrelatedLead.cookie, 403)
  const leadReview = await reviewAs(lead.cookie)
  await leadReview.panel.getByLabel('Committed booking').selectOption(`${booking.id}:${booking.revision}`)
  await leadReview.panel.getByLabel('Replacement worker').selectOption(firstWorker.id)
@@ -234,10 +249,13 @@ try {
  assert.equal(offered.value.status, 'offered')
  assert.equal(offered.value.dailySeconds, dailySeconds)
  assert.equal(offered.value.from, replacementDates.from); assert.equal(offered.value.to, replacementDates.to)
+ assert.equal(offered.value.service, 'Design')
  assert.equal((await h.state(firstWorker.cookie)).data.engagements.some(r => r.id === replacementProject.id), false)
  assert.deepEqual(await recoveryOffers(nextWorker.cookie), [])
+ assert.deepEqual(await recoveryOffers(unrelatedLead.cookie), [], 'A grant for the same person does not transfer an offer to another operator')
  const offerRef = { id: offered.id, revision: offered.revision }
  await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, nextWorker.cookie, 403)
+ await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, unrelatedLead.cookie, 403)
  await cmd('recovery:staffing-respond', { ...offerRef, outcome: 'confirmed' }, lead.cookie, 403)
  await cmd('recovery:staffing-apply', offerRef, lead.cookie, 409)
 
@@ -266,12 +284,19 @@ try {
  assert.match(reassignment.alternatives[0].refusals.join(' '), /worker refused hours on these dates/)
  const refused = await cmd('recovery:staffing-preview', { ...bookingInput, workerId: firstWorker.id }, lead.cookie, 409)
  assert.match(refused.error, /worker refused hours on these dates/)
+ const bypass = await cmd('save:staffing', { ...bookingDraft, ...booking, personId: unpriced.id }, lead.cookie, 409)
+ assert.match(bypass.error, /worker refused hours on these dates/)
+ const split = await cmd('staffing:preview', { id: booking.id, revision: booking.revision, operation: 'split',
+  splitDate: replacementDates.to, secondPersonId: unpriced.id }, lead.cookie, 409)
+ assert.match(split.error, /Staffing recovery confirmations|worker refused hours on these dates/)
 
  const nextInput = { ...bookingInput, workerId: nextWorker.id }
  const candidate = await cmd('recovery:staffing-preview', nextInput, lead.cookie)
  assert.equal(candidate.previousId, offered.id)
  await cmd('recovery:staffing-offer', nextInput, lead.cookie, 409)
  await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: candidate.fingerprint }, nextWorker.cookie, 403)
+ const unapproved = await cmd('save:staffing', { ...bookingDraft, ...booking, personId: foreign.id }, lead.cookie, 409)
+ assert.match(unapproved.error, /Staffing recovery confirmations/)
  assert.deepEqual(await recoveryOffers(nextWorker.cookie), [], 'A feasible replacement requires a new lead approval')
  const nextOffer = await cmd('recovery:staffing-offer', { ...nextInput, fingerprint: candidate.fingerprint }, lead.cookie)
  assert.equal((await recoveryOffers(nextWorker.cookie))[0].value.previousId, offered.id)
@@ -295,8 +320,29 @@ try {
  assert.equal(applied.value.from, replacementDates.from); assert.equal(applied.value.to, replacementDates.to)
  assert.equal(applied.value.dailySeconds, dailySeconds)
  assert.equal((await recoveryOffers(nextWorker.cookie)).find(r => r.id === reviewed.id).value.status, 'applied')
+ assert((await h.state(nextWorker.cookie)).data.engagements.some(r => r.id === replacementProject.id),
+  'The confirmed worker gains project access only when the lead applies the recovery')
  await leadReview.context.close()
  console.log('PASS native staffing recovery: exact browser offer and refusal, blocked reassignment, fresh lead approval, worker confirmation and native staffing apply')
+
+ const pendingInput = { bookingId: booking.id, bookingRevision: applied.revision, workerId: lead.id }
+ const pendingPreview = await cmd('recovery:staffing-preview', pendingInput)
+ const pending = await cmd('recovery:staffing-offer', { ...pendingInput, fingerprint: pendingPreview.fingerprint })
+ const offerHistory = async app => {
+  const response = await app.request(`/api/gauge/history/staffingRecoveries/${reviewed.id}`, app.owner)
+  assert.equal(response.status, 200)
+  return response.json()
+ }
+ const originalOffers = await recoveryOffers(owner), originalHistory = await offerHistory(h)
+ await restoreInstallation(h, async restored => {
+  const restoredState = await restored.state()
+  assert.deepEqual(restoredState.data.staffingRecoveries, originalOffers, 'Every staffing offer field survives restore')
+  assert.deepEqual(await offerHistory(restored), originalHistory, 'Exact offer decision revisions survive restore')
+  assert.deepEqual(restoredState.data.staffing.find(r => r.id === booking.id), applied, 'Restore does not apply pending staffing')
+  await restored.cmd('recovery:staffing-respond', { ...pending, outcome: 'confirmed' }, lead.cookie, 401)
+  await restored.cmd('recovery:staffing-apply', pending, restored.owner, 409)
+ })
+ console.log('PASS staffing recovery installation restore: exact decisions and revisions, fresh authority and no pending application replay')
 
  console.log('PASS native two-project recovery comparison: independent margin and monthly cash, six-hour excess costing and lead condition, predecessor refusal, client-date and phase and retainer exceptions, stale and unauthorized and revoked refusal, unknown costs and currencies, read-only browser comparison at 1440 with 1440 and 390 proof')
 } finally { await browser?.close(); await h.dispose() }

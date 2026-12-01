@@ -148,7 +148,7 @@ export async function staffingConfirmationPanel(env: Bindings, a: Actor, report:
    decision('recovery:staffing-withdraw', 'Withdraw offer', row, true, 'quiet') : ''
   const state = open && !current ? 'Expired' : offerStatus[v.status]
   return `<article class="g-card" id="${e(row.id)}"><h3>${e(v.engagementName)} · ${e(nameOf(d.people, v.personId, 'Worker'))}</h3>
-   <p>${e(recoveryDates(v))} · ${e(v.timezone)}</p><p class="g-note">${e(state)}${v.reason ? ` · ${e(v.reason)}` : ''}</p>
+   <p>${e(recoveryDates(v))} · ${e(v.timezone)}${v.service ? ` · ${e(v.service)}` : ''}</p><p class="g-note">${e(state)}${v.reason ? ` · ${e(v.reason)}` : ''}</p>
    ${v.status === 'refused' && canManage(v) ? '<p>Check a different worker and approve a new offer for this booking.</p>' : ''}
    <div class="g-row-actions">${reply}${manage}</div></article>`
  }).join('')
@@ -167,7 +167,7 @@ export async function staffingConfirmationPanel(env: Bindings, a: Actor, report:
    '<p class="g-note">A replacement worker needs active Gauge access to receive an offer.</p>'
  }
  const approval = preview ? form('recovery:staffing-offer', preview.previousId ? 'Approve a new staffing offer' : 'Approve staffing offer',
-  `<p class="g-field--wide">${e(preview.workerName)} · ${e(preview.engagementName)} · ${e(recoveryDates(preview))} · ${e(preview.timezone)}. Feasible with current native capacity and terms. The worker must reply before the first date.</p>` +
+  `<p class="g-field--wide">${e(preview.workerName)} · ${e(preview.engagementName)} · ${e(recoveryDates(preview))} · ${e(preview.timezone)} · ${e(preview.service)}. Feasible with current native capacity and terms. The worker must reply before the first date.</p>` +
   ['bookingId', 'bookingRevision', 'workerId', 'fingerprint'].map(field => recoveryField(field, preview[field])).join(''),
   undefined, preview.previousId ? 'Approve and offer replacement' : 'Approve and offer hours') : ''
  return `<section id="staffing-recovery"><h2>Staffing recovery confirmations</h2>${approval}${picker}${offers}</section>`

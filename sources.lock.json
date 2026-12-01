@@ -447,7 +447,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "7712436234232995dfdc4f2df225e8b1eacd574017762b5a59610684c4f392f2",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -495,7 +495,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "2bf4fd599beb5d142c302c68414a081515f33731c749b43547e2fe13a327f91a",
       "executable": false
     },
     "DEMO.md": {
@@ -535,7 +535,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "2a7673ccfeee4e04f8a5c09a29aecfffa51fa3f52a2d4d0052358908eee0cdae",
       "executable": false
     },
     "docs/engagements.md": {
@@ -2571,7 +2571,7 @@
       "executable": false
     },
     "src/gauge/ui-operational-cases.ts": {
-      "sha256": "4129d73a9aebc9025a18948a3b0310936d12bf3c240c6d23f8156e539db520a6",
+      "sha256": "e6f7ef7e00893cc77f0fb22079cb950a6e2abe104e39b436092e44bd3fa2897a",
       "executable": false
     },
     "src/gauge/ui-operations.ts": {
@@ -2671,7 +2671,7 @@
       "executable": false
     },
     "src/gauge/ui-retainers.ts": {
-      "sha256": "d4253cfa1312bab02b541ec1991bd944f4205515b1b075347711d2750ddabf78",
+      "sha256": "eaa186a01f5b96e955f2531a25e219c6635cbaaa628fb2a49b6810f195774cc2",
       "executable": false
     },
     "src/gauge/ui-revenue-dashboard.ts": {
@@ -4891,7 +4891,7 @@
       "executable": false
     },
     "tests/gauge-retainer-overage-review.mjs": {
-      "sha256": "091a96760241c190f55702c118d0f6c7df36a1ae587bb93caaca44736441433e",
+      "sha256": "5cf2b91daad836f0a1f0679e03083cadb8e4b215a4ca822684caa256bc731786",
       "executable": false
     },
     "tests/gauge-retainer-rules.mjs": {

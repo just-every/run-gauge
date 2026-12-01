@@ -69,7 +69,7 @@ try {
  await cmd('packet:create',{engagementId:project.id,title:'Bypass client decision',sources:[`retainerPeriods:${period.id}`]},finance.cookie,409)
  assert.equal((await sourcePackets()).length,0)
 
- await queue.getByText('Assign blocker',{exact:true}).click()
+ await queue.locator('summary').getByText('Assign blocker',{exact:true}).click()
  const blocker=queue.locator('form').filter({has:page.locator('[name=action][value="retainer:assign-blocker"]')})
  await blocker.getByLabel('Responsible person').selectOption(lead.id)
  await blocker.getByLabel('Next action').fill('Review the submitted support time')
@@ -109,7 +109,9 @@ try {
  for(const privateText of ['Internal evidence','Retainer worker','retainerFingerprint','requestedBy','ownerId'])assert(!clientDocument.includes(privateText))
  assert.equal((await decide(quote)).status,200)
 
- await approve(await time('2026-11-05','10'))
+ const latePending=await time('2026-11-05','10')
+ assert.match((await financeDraft((await reviewState()).revision,409)).error,/Pending time needs approval/)
+ await approve(latePending)
  assert.equal((await clientRead()).overageReviews[0].status,'stale')
  assert.match((await financeDraft((await reviewState()).revision,409)).error,/request a new client decision/)
  assert.equal((await sourcePackets()).length,0)

@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { type Actor, Transaction, all, get, finance, fence } from './store'
 import { type Value, type Row, type Kind, need, text, date, flag, workDate, sum, Fault } from './model'
-import { retainerPeriods } from './retainer-periods'
+import { latestRetainerLifecycle, retainerIssueDate, retainerPeriods } from './retainer-periods'
 import { retainerFees } from './retainer-fees'
 import { retainerOverage } from './retainer-overages'
 import { retainerConsumption } from './retainer-consumption'
@@ -11,7 +11,6 @@ import { scheduledCreditConsent, scheduledCreditLines } from './retainer-schedul
 import { autoIssueConsent, autoIssueCheck, scheduleAuthority, scheduleLocks, issueScheduledInvoice } from './retainer-auto-issue'
 
 const next=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10)
-export function retainerIssueDate(period:Row,basis:string){return basis==='arrears'?next(period.value.activeEnd):period.value.activeStart}
 export async function scheduleCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Row|null>{
  if(!['retainer:schedule','retainer:run'].includes(action))return null
  need(finance(a),'Finance access required',403)
@@ -51,7 +50,7 @@ async function runPeriod(env:Bindings,a:Actor,tx:Transaction,schedule:Row,asOf:s
  const data=Object.fromEntries(await Promise.all(kinds.map(async k=>[k,await all(env,k)]))) as Record<Kind,Row[]>
  for(const k of kinds){for(const row of data[k])tx.observe(k,row);tx.guard(`(SELECT COUNT(*) FROM g_${k})=?`,data[k].length)}
  const versions=data.retainers.filter(t=>t.value.rootId===schedule.value.rootId).sort((a,b)=>a.value.terms.start.localeCompare(b.value.terms.start))
- const latestLifecycle=data.retainerAdjustments.filter(r=>r.value.rootId===schedule.value.rootId&&r.value.status==='approved'&&['cancellation','renewal','pause'].includes(r.value.kind)).sort((a,b)=>a.value.approvedAt-b.value.approvedAt).at(-1)
+ const latestLifecycle=latestRetainerLifecycle(data.retainerAdjustments,schedule.value.rootId)
 
  let selected:{period:Row;term:Row}|undefined
  for(const term of versions){
@@ -63,14 +62,14 @@ async function runPeriod(env:Bindings,a:Actor,tx:Transaction,schedule:Row,asOf:s
    if(!calculated||successor&&calculated.activeEnd>=successor.value.terms.start)break
    const existing=data.retainerPeriods.find(p=>p.value.rootId===schedule.value.rootId&&p.value.periodStart===calculated.periodStart)
    const period=existing??{id:crypto.randomUUID(),revision:crypto.randomUUID(),value:{...calculated,engagementId:schedule.value.engagementId,rootId:schedule.value.rootId,retainerId:term.id,unit:term.value.terms.unit,currency:term.value.terms.currency,reason:schedule.value.reason,openedBy:a.session.operator.id,openedAt:Date.now()}}
-   if(!data.retainerRuns.some(r=>r.value.periodId===period.id)&&retainerIssueDate(period,schedule.value.basis)<=asOf){selected={period,term};break}
+   if(!data.retainerRuns.some(r=>r.value.periodId===period.id)&&retainerIssueDate(period.value.activeStart,period.value.activeEnd,schedule.value.basis)<=asOf){selected={period,term};break}
    cursor=next(calculated.periodEnd)
   }
   if(selected)break
  }
  if(!selected)return schedule
  let {period}=selected;const {term}=selected
- const issueDate=retainerIssueDate(period,schedule.value.basis),lines:Value[]=[],exceptions:Value[]=[]
+ const issueDate=retainerIssueDate(period.value.activeStart,period.value.activeEnd,schedule.value.basis),lines:Value[]=[],exceptions:Value[]=[]
  // Only ended periods contribute overages. Disputes/ambiguity remain explicit exceptions, never guessed.
  const work=await all(env,'time'),balances=retainerConsumption({...data,time:work})
  for(const previous of data.retainerPeriods.filter(p=>p.value.rootId===schedule.value.rootId&&p.value.periodEnd<issueDate)){

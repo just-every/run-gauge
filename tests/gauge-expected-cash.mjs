@@ -5,6 +5,98 @@ import { execFileSync } from 'node:child_process'
 import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
 
+async function unopenedRetainerJourney(h, page, worker) {
+ const { cmd, request, owner } = h
+ const query = new URLSearchParams({from:'2026-11-01',to:'2026-11-30',asOf:'2026-11-01'})
+ const read = async (day = '2026-11-01', cookie = owner) => {
+  query.set('asOf', day)
+  const response = await request('/api/gauge/state?' + query, cookie)
+  const snapshot = await response.json()
+  assert.equal(response.status, 200, snapshot.error)
+  return snapshot
+ }
+ const client = await cmd('save:clients', {name:'Recurring service client', paymentTermsDays:20})
+ const setup = async (basis, feeMinor) => {
+  const engagement = await cmd('save:engagements', {name:`Recurring ${basis} service`, clientId:client.id, leadId:worker.id, members:[worker.id], scope:'Contracted support', timezone:'America/New_York'})
+  const preview = await cmd('retainer:preview', {engagementId:engagement.id, operation:'terms', terms:{
+   name:`Recurring ${basis} retainer`, feeMinor, frequency:'monthly', unit:'hours', allowance:3600, services:[basis], consumes:'billable',
+   proration:'calendar', start:'2026-10-01', end:'2027-02-15', renewal:'automatic', noticeDays:0
+  }})
+  const term = await cmd('retainer:approve', {...preview.input, fingerprint:preview.fingerprint, reason:'Contracted monthly fee'})
+  const schedule = await cmd('retainer:schedule', {retainerId:term.id, basis, from:'2026-11-01', enabled:true, autoIssue:false, heldPeriodIds:[], reason:`Contract bills in ${basis}`})
+  return {engagement, term, schedule}
+ }
+ const advance = await setup('advance', 210001), arrears = await setup('arrears', 420002)
+ const items = (snapshot, project) => snapshot.cash.engagements.find(e => e.engagementId === project.engagement.id).items
+ const projection = (snapshot, project, start) => items(snapshot, project).find(i => i.projectedPeriodStart === start)
+ const feeDates = (snapshot, project) => items(snapshot, project).filter(i => i.projectedPeriodStart).map(i => [i.projectedPeriodStart,i.invoiceDate,i.receiptDate,i.cashMonth,i.amountMinor])
+ let data = await read()
+ assert.deepEqual(feeDates(data, advance), [
+  ['2026-11-01','2026-11-01','2026-11-21','2026-11',210001],
+  ['2026-12-01','2026-12-01','2026-12-21','2026-12',210001],
+  ['2027-01-01','2027-01-01','2027-01-21','2027-01',210001]
+ ])
+ assert.deepEqual(feeDates(data, arrears), [
+  ['2026-11-01','2026-12-01','2026-12-21','2026-12',420002],
+  ['2026-12-01','2027-01-01','2027-01-21','2027-01',420002],
+  ['2027-01-01','2027-02-01','2027-02-21','2027-02',420002]
+ ])
+ for (const project of [advance, arrears]) {
+  assert.deepEqual(data.data.retainerPeriods.filter(p => p.value.retainerId === project.term.id).map(p => p.value.periodStart), ['2026-10-01'], 'Reading projections opens no periods')
+  const projected = projection(data, project, '2026-11-01')
+  assert.equal(projected.issued, false)
+  const figure = data.lineage.find(f => f.id === `cash:USD:${projected.cashMonth}:expectedMinor`)
+  for (const [kind, row] of [['retainers', project.term], ['retainerSchedules', project.schedule], ['clients', client]]) {
+   assert(figure.sources.some(s => s.kind === kind && s.id === row.id && s.revision === row.revision))
+  }
+ }
+ await page.goto(h.origin + '/app/review?' + query)
+ await page.locator('#cash-sources > summary').click()
+ for (const [project, schedule, receipt] of [[advance,'In advance','2026-11-21'],[arrears,'In arrears','2026-12-21']]) {
+  const source = projection(data, project, '2026-11-01')
+  const visible = await page.locator(`[data-cash-source="${source.source}"]`).innerText()
+  for (const label of ['Unopened retainer period 2026-11-01', schedule, 'Net 20', `On terms ${receipt}`]) assert(visible.includes(label), visible)
+ }
+ await page.locator('#cash-forecast a[href*="cash%3AUSD%3A2026-11%3AexpectedMinor"]').click()
+ assert.equal(new URL(page.url()).searchParams.get('asOf'), '2026-11-01')
+ assert.match(await page.locator('#report-evidence').innerText(), /Expected cash on terms, 2026-11/)
+ const member = await h.invite('retainer-cash-staff')
+ await cmd('grant',{operatorId:member.id,role:'staff',personId:worker.id,enabled:true})
+ assert.equal((await read('2026-11-01', member.cookie)).cash, null, 'Projected fees require finance access')
+
+ for (const [project, day, receiptDate] of [[advance,'2026-11-01','2026-11-21'],[arrears,'2026-12-01','2026-12-21']]) {
+  data = await read(day)
+  let expected = projection(data, project, '2026-11-01')
+  assert(expected, 'The unopened fee remains projected on its scheduled invoice day')
+  if (project === advance) {
+   await cmd('cash:approve', {...Object.fromEntries(query),engagementId:project.engagement.id,sourceKey:expected.probabilityBasis.key,fingerprint:expected.probabilityBasis.fingerprint,collectionPercent:50,reason:'Reviewed recurring collection probability'})
+   data = await read(day)
+   expected = projection(data, project, '2026-11-01')
+   assert.equal(expected.expectedMinor, 105001)
+  }
+  const cashMonth = snapshot => snapshot.cash.months.find(m => m.currency === 'USD' && m.month === expected.cashMonth)
+  const placement = item => [item.invoiceDate,item.receiptDate,item.amountMinor,item.expectedMinor]
+  const monthTotal = cashMonth(data).expectedMinor
+  const run = await cmd('retainer:run', {...project.schedule, asOf:day})
+  data = await read(day)
+  const period = data.data.retainerPeriods.find(p => p.value.retainerId === project.term.id && p.value.periodStart === '2026-11-01')
+  assert(period)
+  assert.equal(projection(data, project, '2026-11-01'), undefined)
+  const opened = items(data, project).filter(i => i.source === `retainerPeriods:${period.id}`)
+  assert.deepEqual(opened.map(placement), [placement(expected)], 'Opening replaces the projection once')
+  assert.equal(cashMonth(data).expectedMinor, monthTotal)
+  const packet = await cmd('packet:approve', data.data.packets.find(p => p.id === run.value.packetId))
+  const invoice = await cmd('invoice:issue', {...packet, issueDate:day, dueDate:receiptDate, billTo:'Recurring service client', remitTo:'Agency operating account', reference:'November service'})
+  data = await read(day)
+  assert(!items(data, project).some(i => i.source === opened[0].source || i.source === expected.source))
+  assert.deepEqual(items(data, project).filter(i => i.invoiceId === invoice.id).map(placement), [placement(expected)], 'Issuing replaces the opened fee once')
+  assert.equal(cashMonth(data).expectedMinor, monthTotal)
+ }
+ const february = projection(await read('2026-12-01'), advance, '2027-02-01')
+ assert.deepEqual([february.invoiceDate,february.receiptDate,february.amountMinor], ['2027-02-01','2027-02-21',115501], 'Partial final month uses 11 of 20 saved working days')
+ console.log('PASS FINANCE-007 three-month unopened retainer forecast in Review, advance and arrears terms, and exact replacement on opening and issuance')
+}
+
 // FINANCE-007 expected cash basis as of 10 October 2026, through the command and state doors, for the points today's
 // records carry: Net 30, milestone moves, arrears fees, an advance retainer, invoice
 // issuance and a dated dispute. Processor ACH settlement still needs its sandbox.
@@ -210,6 +302,7 @@ try {
  data=await fxRead()
  assert.equal(converted(data,'2026-12').minor,null);assert.equal(converted(data,'2026-12').historical.minor,null)
  assert.deepEqual(converted(data,'2026-12').unknownCurrencies,['GBP'])
+ await unopenedRetainerJourney(h, page, worker)
  console.log('PASS FINANCE-007 dated FX on both curves, independent ranges, exact rate and source drills and CSV, later acceptance, overdue clamping, immutable receipts and credits, missing rates and unpriced cash')
  console.log('PASS FINANCE-007 unissued milestone and arrears placement on Net 30, approved days late range and delivery-plan moves as of 10 October')
 } finally { await browser?.close(); await h.dispose() }

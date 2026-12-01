@@ -1,8 +1,21 @@
 import { type Row, need } from './model'
+import type { RetainerCalendar, RetainerPeriod } from './retainer-periods'
 
 const DAY=86400000
 const halfUp=(minor:number,n:number,d:number)=>Number((2n*BigInt(minor)*BigInt(n)+BigInt(d))/(2n*BigInt(d)))
 const previous=(day:string)=>new Date(Date.parse(day)-DAY).toISOString().slice(0,10)
+
+function workingFee(fee: number, calendar: RetainerCalendar, period: Pick<RetainerPeriod, 'periodStart' | 'periodEnd' | 'activeStart' | 'activeEnd'>) {
+ const eligible=(day:string)=>calendar.weekdays.includes(new Date(day+'T00:00:00Z').getUTCDay())&&!calendar.holidays.includes(day)
+ const count=(from:string,through:string)=>{let n=0;for(let at=Date.parse(from);at<=Date.parse(through);at+=DAY)if(eligible(new Date(at).toISOString().slice(0,10)))n++;return n}
+ const denominator=count(period.periodStart,period.periodEnd)
+ if (!denominator) return null
+ return (day:string)=>halfUp(fee,count(period.activeStart,day<period.activeEnd?day:period.activeEnd),denominator)
+}
+
+export function projectedRetainerFee(term: Row, period: RetainerPeriod): number | null {
+ return workingFee(term.value.terms.feeMinor, term.value.calendar, period)?.(period.activeEnd) ?? null
+}
 
 /** REPORT-001: separate period fee, never the allowance's value. Cumulative rounding keeps month totals exact. */
 export function retainerFees(data:Record<string,Row[]>,asOf:string) {
@@ -10,12 +23,10 @@ export function retainerFees(data:Record<string,Row[]>,asOf:string) {
   const p=period.value,version=(data.retainers??[]).find(r=>r.id===p.retainerId)
   need(version,'Retainer period has no commercial version',409)
   const t=version.value.terms,fee:number|null=t.feeMinor??null,calendar=version.value.calendar
-  const eligible=(day:string)=>calendar.weekdays.includes(new Date(day+'T00:00:00Z').getUTCDay())&&!calendar.holidays.includes(day)
-  const count=(from:string,through:string)=>{let n=0;for(let at=Date.parse(from);at<=Date.parse(through);at+=DAY)if(eligible(new Date(at).toISOString().slice(0,10)))n++;return n}
-  const denominator=fee===null?null:count(p.periodStart,p.periodEnd)
-  need(fee===null||denominator!>0,'The saved workweek has no working days for this period fee',409)
-  const earnedThrough=(day:string)=>fee===null?null:halfUp(fee,count(p.activeStart,day<p.activeEnd?day:p.activeEnd),denominator!)
-  const totalMinor=fee===null?null:halfUp(fee,count(p.activeStart,p.activeEnd),denominator!)
+  const earned=fee===null?null:workingFee(fee,calendar,{periodStart:p.periodStart,periodEnd:p.periodEnd,activeStart:p.activeStart,activeEnd:p.activeEnd})
+  need(fee===null||earned,'The saved workweek has no working days for this period fee',409)
+  const earnedThrough=(day:string)=>earned?.(day)??null
+  const totalMinor=earnedThrough(p.activeEnd)
   const months=[]
   const first=new Date(p.activeStart+'T00:00:00Z');first.setUTCDate(1)
   for(let start=first.toISOString().slice(0,10);start<=p.activeEnd;){

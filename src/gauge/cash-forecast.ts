@@ -2,8 +2,8 @@ import { cashBasis, cashReference, cashProbability, type CashBasis, type CashRef
 import { projectBillingData } from './consolidated-billing'
 import { capBalances } from './budget-caps'
 import { retainerConsumption } from './retainer-consumption'
-import { retainerIssueDate } from './retainer-schedule'
-import { retainerFees } from './retainer-fees'
+import { retainerIssueDate, unopenedRetainerPeriods } from './retainer-periods'
+import { projectedRetainerFee, retainerFees } from './retainer-fees'
 import { type Row, type Kind, sum } from './model'
 import { liveInvoices } from './invoice-standing'
 import { acceptedDelivery } from './milestone-delivery'
@@ -24,7 +24,7 @@ const DAY = 86400000
 const addDays = (day: string, days: number) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10)
 const nextMonthStart = (month: string) => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10) }
 type CashMonth = { currency: string, month: string, revenueMinor: number, tentativeMinor: number, pipelineMinor: number, invoicesMinor: number, openMinor: number, expectedMinor: number, historicalOpenMinor: number, historicalExpectedMinor: number, pastDueMinor: number, engagements: string[] }
-type ScheduledInvoice = { collectibleOpenMinor?: number, probabilityBasis?: CashBasis, inheritedBasis?: CashBasis, source: string, revenueMonth: string | null, invoiceDate: string, amountMinor: number, openMinor: number, issued: boolean, invoiceSnapshot: Row | null, promiseSnapshot?: Row, promised?:boolean, paymentSnapshots: Row[], creditSnapshots?: Row[], creditedMinor?: number, disputedMinor?: number, disputeSnapshot?: Row, assumption?: string }
+type ScheduledInvoice = { collectibleOpenMinor?: number, probabilityBasis?: CashBasis, inheritedBasis?: CashBasis, source: string, revenueMonth: string | null, invoiceDate: string, amountMinor: number, openMinor: number, issued: boolean, invoiceSnapshot: Row | null, promiseSnapshot?: Row, promised?:boolean, paymentSnapshots: Row[], creditSnapshots?: Row[], creditedMinor?: number, disputedMinor?: number, disputeSnapshot?: Row, assumption?: string, projectedPeriodStart?: string }
 const percentOf = (minor: number, percent: number) => Number((BigInt(minor) * BigInt(percent) + 50n) / 100n)
 const milestoneInvoiceDate = (row: Row): string => acceptedDelivery(row.value) && row.value.delivery.decisions.at(-1).date > row.value.due ? row.value.delivery.decisions.at(-1).date : row.value.due
 
@@ -32,13 +32,14 @@ export function cashForecast(data: Record<string, Row[]>, forecast: Forecast) {
  const caps=capBalances(data)
  const balances=retainerConsumption({retainers:data.retainers??[],retainerPeriods:data.retainerPeriods??[],time:data.time??[],retainerCloses:data.retainerCloses??[],retainerAdjustments:data.retainerAdjustments??[]})
  const asOf = forecast.asOf, clients = new Map((data.clients ?? []).map(c => [c.id, c]))
+ const projections = unopenedRetainerPeriods(data, asOf), fees = retainerFees(data, asOf)
 
  const place = (day: string) => (day < asOf ? asOf : day).slice(0, 7)
  const engagements = forecast.engagements.map(f => {
   // The client's finance-set Net N is used when set; "Net 30 assumed" appears only while it is unset (SETUP-002).
   const e = data.engagements.find(r => r.id === f.engagementId)!, client = clients.get(e.value.clientId), set = client?.value.paymentTermsDays ?? null, terms: number = set ?? 30
   const daysLate = client?.value.daysLate ?? null, percent = client?.value.collectionPercent ?? 100
-  const incomplete = [...f.incomplete], sources = { ...f.sources, clients: client ? [client.id] : [], milestones: [...(f.sources.milestones ?? [])], invoices: [] as string[], payments: [] as string[], invoiceCorrections: [] as string[], fixedCharges: [] as string[],timeSlices:(data.timeSlices??[]).filter(s=>s.value.engagementId===e.id).map(s=>s.id),capWriteDowns:(data.capWriteDowns??[]).filter(s=>s.value.engagementId===e.id).map(s=>s.id),retainerSchedules:[] as string[],retainerCharges:[] as string[] }
+  const incomplete = [...f.incomplete], sources = { ...f.sources, clients: client ? [client.id] : [], milestones: [...(f.sources.milestones ?? [])], invoices: [] as string[], payments: [] as string[], invoiceCorrections: [] as string[], fixedCharges: [] as string[],timeSlices:(data.timeSlices??[]).filter(s=>s.value.engagementId===e.id).map(s=>s.id),capWriteDowns:(data.capWriteDowns??[]).filter(s=>s.value.engagementId===e.id).map(s=>s.id),retainers:[...(f.sources.retainers??[])],retainerSchedules:[] as string[],retainerCharges:[] as string[] }
   const billing=projectBillingData(data,e.id,asOf),actualInvoices=billing.invoices.filter(i=>i.value.issueDate<=asOf),receipts=billing.payments.filter(p=>p.value.date<=asOf),live=new Map(liveInvoices(billing,asOf).map(s=>[s.invoice.id,s]))
   const issuedMilestones = new Set<string>(), billedByMonth = new Map<string, number>()
   for (const invoice of actualInvoices.filter(i => !i.value.reissueOf)) for (const line of invoice.value.lines) {
@@ -67,21 +68,42 @@ export function cashForecast(data: Record<string, Row[]>, forecast: Forecast) {
   }
   const retainerReferences = (period: Row, charge?: Row) => {
    const frozen = charge?.value, term = frozen?.termsSnapshot ?? data.retainers.find(r => r.id === period.value.retainerId)!
-   const savedPeriod = frozen?.periodSnapshot ?? period, configured = (data.retainerSchedules ?? []).find(s => s.value.rootId === period.value.rootId && period.value.activeStart >= s.value.from)
+   const savedPeriod = frozen?.periodSnapshot ?? period, configured = (data.retainerSchedules ?? []).find(s => s.value.rootId === period.value.rootId && period.value.activeEnd >= s.value.from)
    return [cashReference('retainerPeriods', savedPeriod), cashReference('retainers', term), ...(frozen?.scheduleId ? [{kind: 'retainerSchedules' as const, id: frozen.scheduleId, revision: frozen.scheduleRevision}] : configured ? [cashReference('retainerSchedules', configured)] : [])]
   }
-  const schedule = (source: string, revenueMonth: string, invoiceDate: string, amountMinor: number, assumption?: string, refs = references(source)) => invoices.push({ probabilityBasis: basis(source, invoiceDate, amountMinor, refs), source, revenueMonth, invoiceDate, amountMinor, openMinor: amountMinor, issued: false, invoiceSnapshot: null, paymentSnapshots: [], ...(assumption ? { assumption } : {}) })
+  const projectionKey = (rootId: string, periodStart: string) => `retainerProjection:${rootId}:${periodStart}`
+  const projectionBasis = (period: Row, invoiceDate: string, amountMinor: number, refs: CashReference[], net = terms) => refs.some(r => r.kind === 'retainerSchedules')
+   ? basis(projectionKey(period.value.rootId, period.value.periodStart), invoiceDate, amountMinor, refs.filter(r => r.kind !== 'retainerPeriods'), net)
+   : undefined
+  const schedule = (source: string, revenueMonth: string, invoiceDate: string, amountMinor: number, assumption?: string, refs = references(source), extra?: Pick<ScheduledInvoice, 'inheritedBasis' | 'projectedPeriodStart'>) => invoices.push({ probabilityBasis: basis(source, invoiceDate, amountMinor, refs), source, revenueMonth, invoiceDate, amountMinor, openMinor: amountMinor, issued: false, invoiceSnapshot: null, paymentSnapshots: [], ...(assumption ? { assumption } : {}), ...extra })
   const milestones = ['fixed','mixed'].includes(f.basis) ? (data.milestones ?? []).filter(m => m.value.engagementId === e.id && m.value.status === 'approved') : []
   for (const m of milestones) { if (!sources.milestones.includes(m.id)) sources.milestones.push(m.id); if (!issuedMilestones.has(m.id)) schedule(`milestones:${m.id}`, m.value.due.slice(0, 7), milestoneInvoiceDate(m), m.value.amountMinor) }
   for (const charge of (data.fixedCharges??[]).filter(c=>c.value.engagementId===e.id&&c.value.status==='approved')) {
    (sources.fixedCharges??=[]).push(charge.id)
    if (!issuedMilestones.has(charge.id)) schedule(`fixedCharges:${charge.id}`,charge.value.date.slice(0,7),charge.value.date,charge.value.amountMinor)
   }
-  if(f.basis==='retainer')for(const fee of retainerFees(data,asOf).filter(p=>p.engagementId===e.id&&p.totalMinor!==null)){
-   const period=data.retainerPeriods.find(p=>p.id===fee.periodId)!,configured=(data.retainerSchedules??[]).find(s=>s.value.rootId===period.value.rootId&&period.value.activeStart>=s.value.from)
+  if(f.basis==='retainer')for(const fee of fees.filter(p=>p.engagementId===e.id&&p.totalMinor!==null)){
+   const period=data.retainerPeriods.find(p=>p.id===fee.periodId)!,configured=(data.retainerSchedules??[]).find(s=>s.value.rootId===period.value.rootId&&period.value.activeEnd>=s.value.from)
    const charge=(data.retainerCharges??[]).find(c=>c.value.periodId===fee.periodId)
    if(configured)sources.retainerSchedules.push(configured.id);if(charge)sources.retainerCharges.push(charge.id)
-   if(!charge||!issuedMilestones.has(charge.id))schedule(`retainerPeriods:${fee.periodId}`,fee.periodStart.slice(0,7),charge?.value.date??(configured?retainerIssueDate(period,configured.value.basis):fee.activeStart),fee.totalMinor!,configured?'Contractual retainer schedule; not issued':'Assumed in advance on active period start, not issued; RETAINER-005 sets the schedule',retainerReferences(period,charge))
+   if(!charge||!issuedMilestones.has(charge.id)){
+    const invoiceDate=charge?.value.date??(configured?retainerIssueDate(fee.activeStart,fee.activeEnd,configured.value.basis):fee.activeStart)
+    const refs=retainerReferences(period,charge)
+    const inheritedBasis=projectionBasis(period,invoiceDate,fee.totalMinor!,refs)
+    schedule(`retainerPeriods:${fee.periodId}`,fee.periodStart.slice(0,7),invoiceDate,fee.totalMinor!,configured?'Contractual retainer schedule; not issued':'Assumed in advance on active period start, not issued; RETAINER-005 sets the schedule',refs,inheritedBasis?{inheritedBasis}:undefined)
+   }
+  }
+  for (const {schedule: policy, term, period} of projections.filter(p => p.term.value.engagementId === e.id)) {
+   const amount = projectedRetainerFee(term, period)
+   if (amount === null) {
+    sources.retainerSchedules.push(policy.id); sources.retainers.push(term.id)
+    incomplete.push(`retainers:${term.id}: no working days for the projected ${period.periodStart} fee`)
+   } else if (amount > 0) {
+    const invoiceDate = retainerIssueDate(period.activeStart, period.activeEnd, policy.value.basis)
+    schedule(projectionKey(policy.value.rootId, period.periodStart), period.periodStart.slice(0, 7), invoiceDate, amount,
+     `Projected retainer fee · ${policy.value.basis === 'arrears' ? 'In arrears' : 'In advance'} · ${set === null ? 'Net 30 assumed' : `Net ${terms}`}`,
+     [cashReference('retainers', term), cashReference('retainerSchedules', policy)], {projectedPeriodStart:period.periodStart})
+   }
   }
   const periodOverages=f.basis==='retainer'?balances.filter(b=>b.engagementId===e.id&&b.overageMinor>0):[]
   for(const balance of periodOverages){
@@ -113,7 +135,11 @@ export function cashForecast(data: Record<string, Row[]>, forecast: Forecast) {
    const lineBases = invoice.value.lines.map((line: any) => {
     const snapshot = line.sourceSnapshot as Row | undefined
     if (!snapshot || line.amountMinor <= 0) return null
-    if (line.kind === 'retainerCharges') return basis(`retainerPeriods:${snapshot.value.periodId}`, snapshot.value.date, line.amountMinor, retainerReferences(snapshot.value.periodSnapshot, snapshot), invoice.value.paymentTermsDays)
+    if (line.kind === 'retainerCharges') {
+     const period = snapshot.value.periodSnapshot, refs = retainerReferences(period, snapshot), net = invoice.value.paymentTermsDays
+     const opened = basis(`retainerPeriods:${snapshot.value.periodId}`, snapshot.value.date, line.amountMinor, refs, net)
+     return cashProbability(data,e.id,opened,client).decisionSnapshot ? opened : projectionBasis(period,snapshot.value.date,line.amountMinor,refs,net) ?? opened
+    }
     if (['milestones','fixedCharges'].includes(line.kind)) return basis(`${line.kind}:${line.sourceId}`, line.kind === 'milestones' ? milestoneInvoiceDate(snapshot) : snapshot.value.date, line.amountMinor, [cashReference(line.kind, snapshot)], invoice.value.paymentTermsDays)
     return null
    }) as (CashBasis | null)[]

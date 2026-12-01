@@ -1,4 +1,4 @@
-import { integer, need, text } from './model'
+import { integer, need, text, type Row } from './model'
 import { currencies } from './agency'
 import { normalizeRetainerRules, type RetainerRules } from './retainer-rules'
 
@@ -151,4 +151,43 @@ export function retainerPeriods(terms: RetainerTerms, from: string, to: string, 
     periodStart = next
   }
   return periods
+}
+
+export function retainerIssueDate(activeStart: string, activeEnd: string, basis: string): string {
+  return basis === 'arrears' ? dayText(dayNumber(activeEnd) + 1) : activeStart
+}
+
+export function latestRetainerLifecycle(adjustments: Row[], rootId: string): Row | undefined {
+  return adjustments.filter(row => row.value.rootId === rootId && row.value.status === 'approved' && ['cancellation', 'renewal', 'pause'].includes(row.value.kind))
+    .sort((a, b) => a.value.approvedAt - b.value.approvedAt).at(-1)
+}
+
+/** Select scheduled commercial periods for the as-of month and the following two months. */
+export function unopenedRetainerPeriods(data: Record<string, Row[]>, asOf: string) {
+  const horizon = new Date(asOf + 'T00:00:00Z')
+  horizon.setUTCMonth(horizon.getUTCMonth() + 3, 0)
+  const through = dayText(Math.min(lastDay, horizon.getTime() / DAY))
+  const projections: { schedule: Row; term: Row; period: RetainerPeriod }[] = []
+  for (const schedule of data.retainerSchedules ?? []) {
+    // An arrears fee remains a projection on the day the scheduler can first open it.
+    const forecastStart = schedule.value.basis === 'arrears' && dayNumber(asOf) > firstDay ? dayText(dayNumber(asOf) - 1) : asOf
+    const from = schedule.value.from > forecastStart ? schedule.value.from : forecastStart
+    if (!schedule.value.enabled || from > through) continue
+    const rootId = schedule.value.rootId
+    const lifecycle = latestRetainerLifecycle(data.retainerAdjustments ?? [], rootId)
+    if (lifecycle && lifecycle.value.kind !== 'renewal') continue
+    const versions = (data.retainers ?? []).filter(term => term.value.rootId === rootId).sort((a, b) => a.value.number - b.value.number)
+    const saved = new Set((data.retainerPeriods ?? []).filter(row => row.value.rootId === rootId).map(row => row.value.periodStart))
+    for (const [index, term] of versions.entries()) {
+      if (term.value.terms.feeMinor == null) continue
+      const successor = versions[index + 1]
+      // Only the dates are needed here. Fee proration uses the saved working calendar separately.
+      const periods = retainerPeriods({ ...term.value.terms, proration: 'calendar' }, from, through, term.value.calendar)
+      for (const period of periods) {
+        if (saved.has(period.periodStart) || successor && period.activeEnd >= successor.value.terms.start) continue
+        projections.push({ schedule, term, period })
+      }
+    }
+  }
+  return projections
 }

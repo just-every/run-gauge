@@ -1678,7 +1678,7 @@
       "executable": false
     },
     "src/gauge/cash-forecast.ts": {
-      "sha256": "c2573e0f79da11e1f3e0560a4d35f55ef8b28679606fb18e3dcc2d35e2cbc11d",
+      "sha256": "930b23b21f99153591ac8be71a6c8b41057c7025c6b78af3dc28f5f27c1af026",
       "executable": false
     },
     "src/gauge/catalog.ts": {
@@ -2106,7 +2106,7 @@
       "executable": false
     },
     "src/gauge/report-lineage-cash.ts": {
-      "sha256": "45ba0db39576ea7b102a6a97b869d4531e64470815e88cd59cdeeff74e786b1a",
+      "sha256": "5f5defa4641045dd474782a9fcc6a2df694810a0bac54237fae4dcc7dcb7bcc3",
       "executable": false
     },
     "src/gauge/report-lineage-custom.ts": {
@@ -2218,7 +2218,7 @@
       "executable": false
     },
     "src/gauge/retainer-fees.ts": {
-      "sha256": "3c73cb3b91fe105e5d9d1c211c7bd7381e12f14fb90a082b1d5914ed18fe18ca",
+      "sha256": "2dd9e68e6b5c7330d80261fb516350a744d28365a847f0713e0620f728401f2f",
       "executable": false
     },
     "src/gauge/retainer-overages.ts": {
@@ -2226,7 +2226,7 @@
       "executable": false
     },
     "src/gauge/retainer-periods.ts": {
-      "sha256": "3e5b19ef2315e3b696ae9123de9641c7b69853ffa8a50f5a30f58652a8e64979",
+      "sha256": "0fa7176d01b43cff95734c26a9183a40307e9b2b426274998eeac6c8b17dd28f",
       "executable": false
     },
     "src/gauge/retainer-privacy.ts": {
@@ -2242,7 +2242,7 @@
       "executable": false
     },
     "src/gauge/retainer-schedule.ts": {
-      "sha256": "afb57440d411dff3167b11e544f441ea19b01c208de06c7dc6e451f3793de895",
+      "sha256": "cecd74e55dc12b097c3d26ae37c8fabedc5cdd71869dd02ff8dc99e7eacf2860",
       "executable": false
     },
     "src/gauge/retainer-source-lock.ts": {
@@ -2426,7 +2426,7 @@
       "executable": false
     },
     "src/gauge/ui-cash.ts": {
-      "sha256": "57a7ca2251b696b8258893cf2bba277980c3087a905a7ed1c942e7af748a0bb0",
+      "sha256": "af530c1c4199672c86c6edbeff5de57ff2f28c5eda2aca55260c18b9f037223b",
       "executable": false
     },
     "src/gauge/ui-client-change.ts": {
@@ -4730,7 +4730,7 @@
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {
-      "sha256": "48cb4ba33973fcb9565e3420449248124ce6d51d284e2dee4fdd8f8d896ca373",
+      "sha256": "109786dfe0c51ed498e089684daa2f9d1f397b53ef9c35221c78db6b3a43ecc1",
       "executable": false
     },
     "tests/gauge-finance-forecast.mjs": {

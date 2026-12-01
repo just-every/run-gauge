@@ -23,8 +23,8 @@ function worker(a: Actor) {
  return {personId:a.personId,operatorId:a.session.operator.id}
 }
 
-async function recordedClock(env: Bindings, personId: string) {
- return (await env.DB.prepare('SELECT start_ms,end_ms FROM g_time WHERE person_id=? AND start_ms IS NOT NULL ORDER BY start_ms').bind(personId).all<ClockInterval>()).results
+async function recordedClock(env: Bindings, personId: string, start: number, end: number) {
+ return (await env.DB.prepare('SELECT start_ms,end_ms FROM g_time WHERE person_id=? AND start_ms<? AND (end_ms IS NULL OR end_ms>?) ORDER BY start_ms').bind(personId,end,start).all<ClockInterval>()).results
 }
 
 /** Use the longest open part of the event, with the earlier part winning a tie. */
@@ -48,11 +48,17 @@ export function missingInterval(event: CalendarEvent, recorded: ClockInterval[])
 export async function calendarInbox(env: Bindings, a: Actor) {
  const own=worker(a)
  if(!own)return null
+ const person=await get(env,'people',own.personId)
  const rows=(await env.DB.prepare(`SELECT id,revision,name,events,skipped ${ownSources} ORDER BY created_at DESC,id`).bind(own.personId,own.operatorId).all<StoredSource>()).results
- const recorded=rows.length?await recordedClock(env,own.personId):[]
+ const sources=rows.map(({events,...source})=>({...source,events:JSON.parse(events) as CalendarEvent[]}))
+ const active=sources.flatMap(source=>source.events)
+ const recorded=active.length?await recordedClock(env,own.personId,Math.min(...active.map(e=>e.start)),Math.max(...active.map(e=>e.end))):[]
  if(a.role==='owner')need(await env.DB.prepare(ownerLink).bind(own.operatorId,own.personId,a.grantVersion).first(),'Your worker link changed; reload',403)
  await fence(env,a)
- return rows.map(({events,...source})=>({ ...source, suggestions:(JSON.parse(events) as CalendarEvent[]).map(event=>({event,interval:missingInterval(event,recorded)})) }))
+ return {
+  timezone:person.value.timezone as string,
+  sources:sources.map(({events,...source})=>({...source,suggestions:events.map(event=>({event,interval:missingInterval(event,recorded)}))})),
+ }
 }
 
 export async function calendarEvidenceCommand(env: Bindings, a: Actor, tx: Transaction, action: string, input: Value) {
@@ -102,12 +108,12 @@ export async function calendarEvidenceCommand(env: Bindings, a: Actor, tx: Trans
   return {id,revision:nextRevision}
  }
  need([true,false,'true','false'].includes(input.billable),'Choose billable or nonbillable explicitly')
- const interval=missingInterval(event,await recordedClock(env,own.personId))
+ const interval=missingInterval(event,await recordedClock(env,own.personId,event.start,event.end))
  need(interval&&interval.start===integer(input.suggestedStart,'Suggested start',1,Number.MAX_SAFE_INTEGER),'The missing interval changed; review it again',409)
  const seconds=integer(input.actualDurationSeconds,'Actual duration in seconds',1,interval.durationSeconds)
  const draft=await timeCommand(env,a,tx,'time:save',{
   personId:own.personId,engagementId:input.engagementId,taskId:input.taskId,service:input.service,
-  start:interval.start,end:interval.start+seconds*1000,timezone:event.timezone,billable:input.billable,notes:input.notes,
+  start:interval.start,end:interval.start+seconds*1000,timezone:input.workTimezone,billable:input.billable,notes:input.notes,
  },{type:'calendar-evidence',sourceId:id,suggestionId:event.id})
  return draft
 }

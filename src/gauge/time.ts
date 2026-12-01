@@ -28,6 +28,7 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   const policy=await observedPolicy(env,tx),settings=reviewSettings(policy)
   const billable=input.billable===undefined?(settings.serviceBillability[String(input.service)]??true):flag(input.billable)
   const person = await get(env,'people',text(input.personId,'Person')); need(finance(a) || a.personId === person.id,'You can only record your own time',403); tx.observe('people',person)
+  if(source)need(input.timezone===person.value.timezone,'Your work timezone changed; review the suggestion again',409)
   const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
   need(e.value.type !== 'internal' || !billable,'Internal time cannot be billable')
   const task = await get(env,'tasks',text(input.taskId,'Task')); need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task); need(task.value.billable!==false||!billable,'This task is nonbillable')

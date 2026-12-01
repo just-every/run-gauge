@@ -28,14 +28,16 @@ try {
  const dismissedTitle='Canceled work planning'
  const file=[
   'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Gauge//Synthetic calendar test//EN',
-  'BEGIN:VEVENT','UID:ambiguous@example.test','DTSTART;TZID=America/New_York:20261005T090000','DTEND;TZID=America/New_York:20261005T103000',
+  'BEGIN:VEVENT','UID:ambiguous@example.test','DTSTART:20261006T013000Z','DTEND:20261006T030000Z',
   'SUMMARY:Checkout sync with Pacific Trail and','  Capitol Grain','DESCRIPTION:Private calendar description',
   'BEGIN:VALARM','SUMMARY:Alarm text','END:VALARM','END:VEVENT',
-  'BEGIN:VEVENT','UID:unused@example.test','DTSTART:20261005T170000Z','DURATION:PT42M10S',`SUMMARY:${unusedTitle}`,'END:VEVENT',
+  'BEGIN:VEVENT','UID:unused@example.test','DTSTART;X-NOTE="sample;TZID=UTC";TZID="America/New_York":20261005T130000','DURATION:+PT42M10S',`SUMMARY:${unusedTitle}`,'END:VEVENT',
   'BEGIN:VEVENT','UID:dismissed@example.test','DTSTART:20261005T190000Z','DURATION:PT30M',`SUMMARY:${dismissedTitle}`,'END:VEVENT',
   'BEGIN:VEVENT','UID:all-day@example.test','DTSTART;VALUE=DATE:20261006','DTEND;VALUE=DATE:20261007','SUMMARY:All-day event','END:VEVENT',
   'BEGIN:VEVENT','UID:repeating@example.test','DTSTART:20261007T160000Z','DTEND:20261007T170000Z','RRULE:FREQ=WEEKLY','SUMMARY:Recurring event','END:VEVENT',
   'BEGIN:VEVENT','UID:fold@example.test','DTSTART;TZID=America/New_York:20261101T011500','DTEND;TZID=America/New_York:20261101T014500','SUMMARY:Ambiguous DST event','END:VEVENT',
+  'BEGIN:VEVENT','UID:conflict@example.test','DTSTART:20261005T150000Z','DURATION:PT30M','SUMMARY:Event with a conflicting copy','END:VEVENT',
+  'BEGIN:VEVENT','UID:conflict@example.test','DTSTART:20261005T150000Z','DURATION:PT30M','STATUS:CANCELLED','END:VEVENT',
   'END:VCALENDAR','',
  ].join('\r\n')
 
@@ -49,7 +51,8 @@ try {
  assert.equal(await inbox.getByRole('heading',{name:filename}).count(),1)
  assert.equal(await inbox.getByText(title,{exact:true}).count(),1)
  assert.equal(await inbox.getByText('Multiple possible engagements: Pacific Trail checkout, Capitol Grain checkout.').count(),1)
- assert.equal(await inbox.getByText('Skipped 3 calendar events',{exact:false}).count(),1)
+ assert.equal(await inbox.getByText('Skipped 5 calendar events',{exact:false}).count(),1)
+ assert.equal(await inbox.getByText('Event with a conflicting copy',{exact:true}).count(),0)
  assert.equal(await inbox.getByText(unusedTitle,{exact:true}).count(),1,'Calendar markup remains literal text')
  assert.equal(await inbox.locator('b').count(),0)
  assert(!(await inbox.innerText()).includes('Private calendar description'))
@@ -58,7 +61,7 @@ try {
   await inbox.getByRole('listitem').filter({hasText:title}).getByRole('link',{name:'Review suggestion'}).click()
   return inbox.locator('form').filter({has:page.locator('[name=action][value="calendarEvidence:confirm"]')})
  }
- const fields=async form=>Object.fromEntries(await Promise.all(['id','revision','suggestionId','suggestedStart'].map(async name=>[name,await form.locator(`[name=${name}]`).inputValue()])))
+ const fields=async form=>Object.fromEntries(await Promise.all(['id','revision','suggestionId','suggestedStart','workTimezone'].map(async name=>[name,await form.locator(`[name=${name}]`).inputValue()])))
  const form=await review(title), evidence=await fields(form)
  for(const name of ['engagementId','taskId','billable'])assert.equal(await form.locator(`[name=${name}]`).inputValue(),'')
  assert.equal(await form.getByLabel('Actual duration (seconds)').inputValue(),'5400')
@@ -75,7 +78,11 @@ try {
  await cmd('calendarEvidence:confirm',{...confirm,engagementId:undefined},staff.cookie,400)
  await cmd('calendarEvidence:confirm',{...confirm,actualDurationSeconds:undefined},staff.cookie,400)
  await cmd('calendarEvidence:confirm',{...confirm,taskId:otherTask.id},staff.cookie,400)
+ await cmd('calendarEvidence:confirm',{...confirm,workTimezone:'UTC'},staff.cookie,409)
+ const lock=await cmd('time:policy',{lockThrough:'2026-10-05',reason:'Close the worker’s October 5 timesheet'})
+ await cmd('calendarEvidence:confirm',confirm,staff.cookie,409)
  assert.equal((await state(staff.cookie)).data.time.length,0,'Unresolved and incomplete choices never save an entry')
+ await cmd('time:policy',{...lock,lockThrough:null,reason:'Allow the worker to complete the test timesheet'})
 
  await form.locator('[name=engagementId]').selectOption(project.id)
  await form.locator('[name=taskId]').selectOption(task.id)
@@ -89,7 +96,9 @@ try {
  assert.equal(confirmation.status(),303,await page.getByRole('alert').allTextContents())
  const [draft]=(await state(staff.cookie)).data.time
  assert.deepEqual(draft.value.source,{type:'calendar-evidence',sourceId:evidence.id,suggestionId:evidence.suggestionId})
- assert.equal(draft.value.start,Date.parse('2026-10-05T13:00:00Z'))
+ assert.equal(draft.value.start,Date.parse('2026-10-06T01:30:00Z'))
+ assert.equal(draft.value.timezone,zone)
+ assert.equal(draft.value.workDate,'2026-10-05','UTC events use the worker’s timesheet date')
  assert.equal(draft.value.personId,worker.id)
  assert.equal(draft.value.engagementId,project.id)
  assert.equal(draft.value.taskId,task.id)

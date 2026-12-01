@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "1d345708d76c6b8dbee0fa82e673bc5ac88a73579ad355addc027f11d3fb63bc",
+      "sha256": "3a51b294c1e7f7bfc306f516220eec66bf5dd68f5f5d6de54d5563d34aa9be6d",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -1675,11 +1675,11 @@
       "executable": false
     },
     "src/gauge/calendar-evidence.ts": {
-      "sha256": "d50f3fee36183e4aaabcb1ffe081f45880b6a06b95ae0238d4f15aebd2f09ada",
+      "sha256": "26e3686de0828f4201e734ac952efb691aa8a6fed0f039c6f5e99b74c5996ae4",
       "executable": false
     },
     "src/gauge/calendar-file.ts": {
-      "sha256": "72e4b54edb9573e24e7459e153ea0446b1385a0bc1f53a23fd9692492a1a4521",
+      "sha256": "bb05fada74a7626cb78b980f010cb1164ee7f0c7d2b4d1da0ce1e8fafebfcc4e",
       "executable": false
     },
     "src/gauge/cash-assumptions.ts": {
@@ -2395,7 +2395,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "99639168a40781d8f8ed094533dfa52ecbf77e18476e4ad40d778b7ef810d616",
+      "sha256": "66fd6037f6b7dc2209cf093625a645ef7c9c6dfec0dd2003b6bc684484eda70c",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -2723,7 +2723,7 @@
       "executable": false
     },
     "src/gauge/ui-timesheets.ts": {
-      "sha256": "15300bade62104e79f85548f04482f133364a4f3d4e74c225fe8174eee0e18d8",
+      "sha256": "6d50d9a0e3ede2e144cd24b352f18fdf4b62b10bcfe7423b681591632a08e716",
       "executable": false
     },
     "src/gauge/ui-utilization.ts": {
@@ -4703,7 +4703,7 @@
       "executable": false
     },
     "tests/gauge-calendar-evidence.mjs": {
-      "sha256": "e53c0cab37277b72e93aa44dddd0618a537875d78057c8ef6fa2bf016c780d0a",
+      "sha256": "364dca66022f313a590ba1bce793ff12f91ef5f82c099ead6e536dcd27af8456",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {

@@ -8,19 +8,20 @@ export interface CalendarEvent {
  timezone: string
 }
 
-type Property = { value:string; tzid?:string }
+type Property = { value:string; tzid?:string; valueType?:string }
 type Fields = Map<string,Property[]>
 
 // Resolve a wall time only when exactly one instant matches. DST gaps and folds
 // need explicit UTC instants to establish the event's elapsed time.
 function clock(property: Property | undefined, fallback: string, zones: Map<string,Intl.DateTimeFormat>) {
- const parts=property?.value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/)
+ if(!property||property.valueType&&property.valueType!=='DATE-TIME')return null
+ const parts=property.value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/i)
  if(!parts)return null
  const [,year,month,day,hour,minute,second,utc]=parts
  const iso=`${year}-${month}-${day}T${hour}:${minute}:${second}.000Z`, wall=Date.parse(iso)
  if(!Number.isFinite(wall)||new Date(wall).toISOString()!==iso)return null
- if(utc)return property?.tzid?null:{ms:wall,timezone:'UTC'}
- const timezone=property?.tzid??fallback
+ if(utc)return property.tzid?null:{ms:wall,timezone:'UTC'}
+ const timezone=property.tzid??fallback
  let formatter=zones.get(timezone)
  if(!formatter){
   try{formatter=new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'})}catch{return null}
@@ -42,7 +43,7 @@ function eventFrom(fields: Fields, timezone: string, zones: Map<string,Intl.Date
  if(['DTSTART','DTEND','DURATION'].some(k=>(fields.get(k)?.length??0)>1)||fields.has('DTEND')&&fields.has('DURATION'))return null
  const start=clock(read('DTSTART'),timezone,zones)
  if(!start||start.ms<=0)return null
- const duration=read('DURATION')?.value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/)
+ const duration=read('DURATION')?.value.match(/^\+?PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i)
  const end=fields.has('DTEND')?clock(read('DTEND'),timezone,zones)?.ms:duration?start.ms+(+(duration[1]??0)*3600 + +(duration[2]??0)*60 + +(duration[3]??0))*1000:undefined
  if(end===undefined||end<=start.ms||end>now||end-start.ms>86400000)return null
  const title=(read('SUMMARY')?.value??'').replace(/\\([nN,;\\])/g,(_,c)=>/[nN]/.test(c)?' ':c).trim().slice(0,200)||'Untitled calendar event'
@@ -51,7 +52,7 @@ function eventFrom(fields: Fields, timezone: string, zones: Map<string,Intl.Date
 
 /** Read a bounded iCalendar snapshot, keeping only fields needed for worker review. */
 export function calendarFile(content: string, timezone: string, now: number) {
- const stack:string[]=[], events:CalendarEvent[]=[], zones=new Map<string,Intl.DateTimeFormat>(), uids=new Set<string>()
+ const stack:string[]=[], candidates:{event:CalendarEvent;uid?:string}[]=[], zones=new Map<string,Intl.DateTimeFormat>(), uids=new Map<string,number>()
  let root=false, cancellation=false, count=0, fields:Fields=new Map()
  const lines=content.replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').split('\n')
  for(const line of lines){
@@ -68,7 +69,8 @@ export function calendarFile(content: string, timezone: string, now: number) {
     if(stack.length===1&&name==='VEVENT'){
      need(++count<=100,'Upload a calendar with at most 100 events')
      const uid=fields.get('UID')?.[0].value, event=eventFrom(fields,timezone,zones,now)
-     if(event&&(!uid||!uids.has(uid))){events.push(event);if(uid)uids.add(uid)}
+     if(uid)uids.set(uid,(uids.get(uid)??0)+1)
+     if(event)candidates.push({event,uid})
     }
    }
    continue
@@ -78,12 +80,17 @@ export function calendarFile(content: string, timezone: string, now: number) {
   if(stack.length!==2||stack[1]!=='VEVENT')continue
   const match=line.match(/^((?:[^":]|"[^"]*")*):(.*)$/)
   if(!match)continue
-  const name=match[1].split(';',1)[0].toUpperCase()
-  const param=match[1].match(/;TZID=(?:"([^"]+)"|([^;]+))/i)
+  const [property,...parameters]=match[1].match(/(?:[^";]|"[^"]*")+/g)??[]
+  const name=property?.toUpperCase()
+  if(!name)continue
+  const param=(key:string)=>parameters.find(p=>p.toUpperCase().startsWith(key+'='))?.slice(key.length+1).replace(/^"(.*)"$/,'$1')
   const props=fields.get(name)??[]
-  props.push({value:match[2],tzid:param?.[1]??param?.[2]})
+  props.push({value:match[2],tzid:param('TZID'),valueType:param('VALUE')?.toUpperCase()})
   fields.set(name,props)
  }
  need(root&&!stack.length,'The calendar file is incomplete')
- return cancellation?{events:[],skipped:count}:{events,skipped:count-events.length}
+ // A canceled or revised copy can accompany a valid-looking event. A snapshot
+ // with competing records for a UID does not establish which one to suggest.
+ const events=cancellation?[]:candidates.filter(({uid})=>!uid||uids.get(uid)===1).map(({event})=>event)
+ return {events,skipped:count-events.length}
 }

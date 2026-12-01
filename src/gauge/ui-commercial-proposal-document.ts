@@ -1,6 +1,7 @@
 import type { Row } from './model'
 import type { CommercialProposalDocument,CommercialProposalInput } from './commercial-proposal-document'
-import { escape as e,input,area,amount,table } from './ui-forms'
+import { scopeBillingClauses } from './signed-scope'
+import { escape as e,input,area,amount,table,check } from './ui-forms'
 import { money,hours,day } from './ui-format'
 
 const prose=(value:string)=>e(value).replace(/\r?\n/g,'<br>')
@@ -28,6 +29,7 @@ export function commercialProposalDocumentBody(document:CommercialProposalDocume
    {label:'Due',line:2,cell:r=>e(day(r.value.due))},
    {label:'Amount',line:2,num:true,cell:r=>e(money(r.value.amountMinor,d.currency))},
   ])
+  + (d.statementOfWork?`<section class="g-card"><h2>Statement of work</h2><h3>Delivery roles</h3>${list(d.statementOfWork.roles)}<h3>Billing terms</h3>${list(scopeBillingClauses(d).map(c=>c.quote))}</section>`:'')
   + `<section class="g-card"><h2>Review and acceptance</h2><p>${d.signatureRequired?'A provider signature is required before acceptance can be completed.':'Acceptance is recorded separately from this proposal document.'}</p></section></article>`
 }
 
@@ -55,5 +57,6 @@ export function commercialProposalPreparationFields(estimate:Row,defaults:Partia
   const payment=payments[index],prefix='proposalPayment'+index,required=index===0||!!payment
   fields+=`<fieldset class="g-form g-field--wide"><legend>Payment ${index+1}${required?'':' (optional)'}</legend>${input(prefix+'Name','Payment description',payment?.name??'','text',required)}${input(prefix+'Due','Payment due date',payment?.due??'','date',required)}${amount(prefix+'AmountDollars',`Payment amount (${v.currency})`,payment?.amountMinor??'',required)}</fieldset>`
  }
+ fields+=`<fieldset class="g-form g-field--wide"><legend>Statement of work for delivery planning</legend><p class="g-note g-field--wide">Use a provider signature, one fixed-fee phase, one payment due on or after delivery, and no expense lines. If the contract also includes a competing retainer fee for the same work, enter it below. The retainer covers the calendar month in which delivery starts.</p>${check('signedScope','Include a statement of work',!!defaults.statementOfWork)}${amount('signedRetainerFeeDollars','Competing monthly retainer fee (optional)',defaults.statementOfWork?.retainerFeeMinor??'',false)}</fieldset>`
  return fields
 }

@@ -102,9 +102,20 @@ export async function commercialProposalJourney(h,browser){
   await page.goto(h.origin+'/app/rates?'+new URLSearchParams({explainPerson:person.id,explainEngagement:converted.id,explainTask:task.id,explainService:'Design',explainDate:'2026-11-02'}));assert.match(await page.locator('#rate-explain').innerText(),/Client-accepted estimate/);await capture('client-rate-provenance','#rate-explain')
   await cmd('commercial:revoke',{...await record(three.id),reason:'Owner revokes recipient access after handover'});assert.equal((await request(path(three.id),recipient.cookie)).status,403)
   // A signature requirement is preserved and cannot be bypassed with ordinary client-link acceptance.
+  const deliveryLead=await h.invite('signed-delivery-lead'),otherLead=await h.invite('different-delivery-lead'),financial=await h.invite('signed-scope-finance')
+  const otherPerson=await cmd('save:people',{name:'Other delivery lead',timezone:zone})
+  const leadGrant={operatorId:deliveryLead.id,personId:person.id,role:'lead'}
+  await cmd('grant',{...leadGrant,enabled:true})
+  await cmd('grant',{operatorId:otherLead.id,personId:otherPerson.id,role:'lead',enabled:true})
+  await cmd('grant',{operatorId:financial.id,personId:otherPerson.id,role:'finance',enabled:true})
   const signatureOpportunity=await cmd('save:opportunities',{...estimateInput,clientId:client.id,ownerId:person.id,name:'Signature-required work',stage:'proposal',probability:50,amountMinor:150000,demandSeconds:36000,services:'Design',from:'2026-11-02',to:'2026-11-06'})
   const signatureEstimate=await cmd('estimate:save',{...estimateInput,opportunityId:signatureOpportunity.id})
-  const signature=await cmd('commercial:prepare',{...input,estimateId:signatureEstimate.id,estimateRevision:signatureEstimate.revision,signatureRequired:true})
+  const signedInput={...input,estimateId:signatureEstimate.id,estimateRevision:signatureEstimate.revision,
+   paymentSchedule:[{name:'Launch handover',due:'2026-11-06',amountMinor:150000}],statementOfWork:{retainerFeeMinor:120000}}
+  await cmd('commercial:prepare',signedInput,owner,400)
+  const signature=await cmd('commercial:prepare',{...signedInput,signatureRequired:true})
+  await cmd('estimate:convert',signatureEstimate,owner,409)
+  await cmd('opportunity:convert',signatureOpportunity,owner,409)
   await cmd('commercial:send',{...signature,connectionId:connection.id,reason:'Request review while signature evidence is pending'})
   await respond(signature,'accepted','A checkbox must never manufacture a signature',409)
   // Readback uses published Resend and Inkwell network contracts. The provider
@@ -156,6 +167,7 @@ export async function commercialProposalJourney(h,browser){
   const evidence=(await state()).data.commercialEvents.find(e=>e.value.proposalId===signature.id&&e.value.type==='signature-evidence'&&e.value.status==='verified')
   assert(evidence);assert.equal(evidence.value.artifacts.signed.base64,signedPdf.toString('base64'));assert.equal(evidence.value.artifacts.certificate.sha256,hash(certificate))
   await context.clearCookies();await context.addCookies(cookies(recipient.cookie));await page.goto(h.origin+path(signature.id));await capture('client-signed-evidence','#client-response')
+  assert.match(await page.locator('#proposal-document').innerText(),/This fee includes the same delivery, with no separate milestone charge/)
   assert.deepEqual(Buffer.from(await(await request(path(signature.id)+'/evidence/signed',recipient.cookie)).arrayBuffer()),signedPdf)
   assert.equal((await request(path(signature.id)+'/evidence/signed',outsider.cookie)).status,403)
   await respond(signature,'accepted','I confirm the exact proposal with its verified signed evidence.')
@@ -176,11 +188,17 @@ export async function commercialProposalJourney(h,browser){
   const signatureCheckpoints=page.locator('section.g-card').filter({has:page.getByRole('heading',{name:'Reconciliation checkpoints',exact:true})})
   for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.match(await signatureCheckpoints.innerText(),/Northline signed documents/);if(shots)await signatureCheckpoints.screenshot({path:`${shots}/inkwell-reconciliation-${width}.png`})}
   await cmd('commercial:signature-readback',await record(signature.id),staff.cookie,403)
+  await signedScopePlanJourney(h,page,context,cookies,{
+   estimate:signatureEstimate,opportunity:signatureOpportunity,proposal:await record(signature.id),signedSha256:hash(signedPdf),
+   existingEngagement:converted,lead:deliveryLead,leadGrant,otherLead,staff,financial,scope:input.scope,
+  })
   const staleSignatureSync=await cmd('providerSync:start',{connectionId:inkwell.id})
   await cmd('commercial:revoke',{...await record(signature.id),reason:'End signed document access'})
   const beforeStaleRead=h.providerRequests.length;await cmd('providerSync:advance',staleSignatureSync)
   const staleSignatureCheckpoint=(await state()).data.providerSyncs.find(s=>s.id===staleSignatureSync.id);assert.equal(staleSignatureCheckpoint.value.cursor,0);assert.equal(staleSignatureCheckpoint.value.status,'exception');assert.equal(staleSignatureCheckpoint.value.exceptionClass,'source-changed');assert.equal(h.providerRequests.length,beforeStaleRead,'A revoked native source does not request any provider data')
   assert.equal((await request(path(signature.id)+'/evidence/certificate',recipient.cookie)).status,403)
+  const retained=await request(`/app/engagements?estimate=${signatureEstimate.id}`,owner)
+  assert.match(await retained.text(),/Recorded approvals/,'Converted scope and citations survive withdrawal of client access')
   h.providerEdge.handler=null
   assert((await state()).data.commercialEvents.some(e=>e.value.type==='viewed'&&e.value.proposalId===two.id))
   assert.deepEqual((await record(one.id)).value.document,originalDocument,'Later scope, price, responses and signature work never rewrite an earlier commercial document')
@@ -188,6 +206,111 @@ export async function commercialProposalJourney(h,browser){
   assert.equal((await state(staff.cookie)).data.commercialProposals.length,0)
   console.log('PASS commercialProposalJourney: exact version delivery, private-cost exclusion, recipient proof, question/rejection/acceptance, fresh price acceptance, primary native conversion, revoked links, signature refusal and 1440/390')
  }finally{await context.close()}
+}
+
+async function signedScopePlanJourney(h,page,context,cookies,fixture) {
+ const {cmd,owner,post,request,state}=h
+ const {estimate,opportunity,proposal,signedSha256,existingEngagement,lead,leadGrant,otherLead,staff,financial,scope}=fixture
+ const path=`/app/engagements?estimate=${estimate.id}`,review=page.locator('#signed-scope-plan')
+ const selectActor=async cookie=>{
+  await context.clearCookies()
+  await context.addCookies(cookies(cookie))
+  const response=await page.goto(h.origin+path)
+  assert.equal(response.status(),200,response.status()===200?'':await page.locator('body').innerText())
+ }
+ const approvalForm=resolution=>review.locator('form').filter({has:page.locator(`[name=resolution][value=${resolution}]`)})
+ const payload=async resolution=>approvalForm(resolution).evaluate(form=>Object.fromEntries(new FormData(form)))
+ const approve=async resolution=>{
+  const form=approvalForm(resolution)
+  await form.getByLabel('Review reason').fill('Reviewed the exact '+resolution+' terms, staffing and budget')
+  await form.getByRole('button',{name:`Approve ${resolution} fee`,exact:true}).click()
+  assert.match(page.url(),/#signed-scope-plan$/)
+ }
+ const effectCounts=async()=>{
+  const data=(await state()).data
+  return Object.fromEntries(['engagements','estimateConversions','budgets','resourceRequests','tasks','milestones','staffing','retainers','invoices']
+   .map(kind=>[kind,data[kind].length]))
+ }
+ const before=await effectCounts()
+ await selectActor(lead.cookie)
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1000})
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  assert.match(await review.innerText(),/cover the same delivery/)
+ }
+ for(const excerpt of [scope,'Three concepts','Media buying and printing','Designer','1500.00','1200.00','/statementOfWork/retainer']){
+  assert((await review.innerText()).includes(excerpt),`Review cites ${excerpt}`)
+ }
+ assert(!(await review.innerText()).includes('Estimated cost'))
+ const planInputs=await payload('retainer')
+ const leadView=(await state(lead.cookie)).data
+ assert(leadView.commercialProposals.some(r=>r.id===proposal.id&&!r.value.nativeOriginal),'Assigned lead sees terms without owner-only PDF bytes')
+ assert(!(await state(otherLead.cookie)).data.commercialProposals.some(r=>r.id===proposal.id),'Another lead cannot see the signed scope')
+ assert.equal((await request(`/api/gauge/history/commercialProposals/${proposal.id}`,otherLead.cookie)).status,403)
+ const {action,key,...inputs}=planInputs
+ const retainer={...inputs,reason:'Reviewed the signed scope'}
+ await cmd(action,retainer,otherLead.cookie,403)
+ await cmd(action,retainer,staff.cookie,403)
+ await cmd(action,{...retainer,digest:'changed'},lead.cookie,409)
+ await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
+ const currentOpp=(await state()).data.opportunities.find(r=>r.id===opportunity.id)
+ await cmd('save:opportunities',{...currentOpp.value,...opportunity,stage:'won',probability:100,engagementId:existingEngagement.id},owner,409)
+
+ await approve('retainer')
+ await cmd(action,retainer,lead.cookie,409)
+ await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
+ await selectActor(financial.cookie)
+ await approve('milestone')
+ await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
+ assert.deepEqual(await effectCounts(),before,'Conflicting approvals have no delivery, staffing or billing effects')
+ assert.equal(await page.locator('form').filter({has:page.locator('[name=action][value="estimate:convert"]')}).count(),0)
+
+ await approve('retainer')
+ const convert=page.locator('form').filter({has:page.locator('[name=action][value="estimate:convert"]')})
+ assert.equal(await convert.count(),1,'Matching approvals expose native creation')
+ const conversion=await convert.evaluate(form=>Object.fromEntries(new FormData(form)))
+ await cmd('grant',{...leadGrant,enabled:false})
+ await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
+ await cmd('grant',{...leadGrant,enabled:true})
+ await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie,409)
+ await selectActor(lead.cookie)
+ await approve('retainer')
+ await selectActor(financial.cookie)
+ await cmd('estimate:convert',{...estimate,scopeDigest:'outdated'},financial.cookie,409)
+ const replay=await Promise.all([post('/api/gauge/command',conversion,financial.cookie),post('/api/gauge/command',conversion,financial.cookie)])
+ assert(replay.every(r=>r.status===200),'Concurrent exact replay acknowledges one conversion')
+ const [created,duplicate]=await Promise.all(replay.map(r=>r.json()))
+ assert.deepEqual(created,duplicate)
+ assert.equal((await cmd('estimate:convert',{...estimate,scopeDigest:inputs.digest},financial.cookie)).id,created.id)
+
+ const {data}=await state()
+ const saved=data.estimateConversions.filter(r=>r.value.estimateId===estimate.id)
+ assert.equal(saved.length,1)
+ const plan=saved[0].value.signedScopePlan
+ assert.deepEqual([plan.proposalId,plan.proposalRevision,plan.fingerprint,plan.signature.signedSha256],
+  [proposal.id,proposal.revision,proposal.value.fingerprint,signedSha256])
+ assert.equal(plan.digest,inputs.digest)
+ assert.deepEqual(plan.reviews.map(r=>r.role),['lead','finance'])
+ assert.deepEqual(plan.billing,{trigger:'period-start',start:'2026-11-01',end:'2026-11-30',service:'Design',feeMinor:120000})
+ assert.deepEqual(plan.billingCitations.map(c=>[c.path,c.selected]),
+  [['/statementOfWork/milestone',false],['/statementOfWork/retainer',true]])
+ assert.deepEqual(plan.staffing.map(s=>[s.role,s.effortSeconds,s.feasibleEnd,s.citation.path]),
+  [['Designer',36000,'2026-11-03','/statementOfWork/roles/0']])
+ const budget=data.budgets.find(r=>r.id===saved[0].value.budgetId)
+ assert.deepEqual([budget.value.status,budget.value.amountMinor,budget.value.phases[0].feeBudgetMinor,budget.value.signedScopeDigest],
+  ['draft',120000,120000,plan.digest])
+ const requests=data.resourceRequests.filter(r=>r.value.engagementId===created.id)
+ assert.deepEqual(requests.map(r=>[r.value.role,r.value.dailySeconds,r.value.status]),[['Designer',7200,'open']])
+ assert.equal(data.engagements.find(r=>r.id===created.id).value.scope,scope)
+ assert.deepEqual(await effectCounts(),{...before,engagements:before.engagements+1,estimateConversions:before.estimateConversions+1,
+  budgets:before.budgets+1,resourceRequests:before.resourceRequests+1,tasks:before.tasks+1},
+ 'Only one set of delivery drafts exists, with no milestone charge, retainer activation, invoice or staffing commitment')
+
+ await page.goto(h.origin+`/app/engagements?edit=${created.id}`)
+ assert.match(await page.getByRole('heading',{name:'Signed scope delivery plan'}).locator('..').innerText(),/Retainer billing at period start/)
+ await page.getByRole('link',{name:'Review the signed source and decisions'}).click()
+ assert.match(await review.innerText(),/Recorded approvals/)
+ console.log('PASS RECOVER-007 signedScopePlanJourney: exact signed citations, conflict review, scoped approvals, draft effects and concurrent replay')
 }
 
 export async function commercialRestartJourney(browser){

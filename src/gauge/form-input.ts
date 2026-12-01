@@ -121,6 +121,7 @@ export function formInput(form: FormData): Value {
   input.deliverables=String(input.deliverables??'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
   input.exclusions=String(input.exclusions??'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
   need(['true','false'].includes(input.signatureRequired),'Choose whether a provider signature is required');input.signatureRequired=input.signatureRequired==='true'
+  if(form.has('signedScope')||input.signedRetainerFeeMinor!==undefined&&input.signedRetainerFeeMinor!=='')input.statementOfWork=input.signedRetainerFeeMinor===''||input.signedRetainerFeeMinor===undefined?{}:{retainerFeeMinor:input.signedRetainerFeeMinor}
   input.paymentSchedule=[]
   for(let i=0;i<30;i++){const prefix='proposalPayment'+i,name=input[prefix+'Name'],due=input[prefix+'Due'],amountMinor=input[prefix+'AmountMinor'];if(name||due||amountMinor!==undefined&&amountMinor!=='')input.paymentSchedule.push({name,due,amountMinor})}
  }

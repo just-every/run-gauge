@@ -20,6 +20,6 @@ export function commercialProposalSection(a:Actor,report:Report,estimate:Row){
   if(a.role==='owner'&&v.status!=='revoked')html+=form('commercial:revoke','Revoke client access',area('reason','Revocation reason'),row,'Revoke client access')
   html+='</section>'
  }
- if(a.role==='owner'&&!report.data.estimateConversions.some(c=>c.value.estimateId===estimate.id))html+=form('commercial:prepare',latest?'Prepare a new proposal version':'Prepare client proposal',commercialProposalPreparationFields(estimate,latest?{...latest.value.document,recipientName:latest.value.document.recipient.name,recipientContact:latest.value.document.recipient.contact}:{} )+(latest?hidden('previousId',latest.id):'')+area('reason','Proposal version reason'),undefined,'Prepare proposal')
+ if(a.role==='owner'&&!report.data.estimateConversions.some(c=>c.value.estimateId===estimate.id))html+=form('commercial:prepare',latest?'Prepare a new proposal version':'Prepare client proposal',commercialProposalPreparationFields(estimate,latest?{...latest.value.document,recipientName:latest.value.document.recipient.name,recipientContact:latest.value.document.recipient.contact,...(latest.value.document.statementOfWork?{statementOfWork:{retainerFeeMinor:latest.value.document.statementOfWork.retainer?.feeMinor}}:{})}:{} )+(latest?hidden('previousId',latest.id):'')+area('reason','Proposal version reason'),undefined,'Prepare proposal')
  return html+'</section>'
 }

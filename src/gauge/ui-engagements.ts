@@ -1,3 +1,4 @@
+import { signedScopeDraft } from './ui-signed-scope'
 // Engagements and agreed work: the list of engagements with approved hours on
 // their estimate, clients and people, and one engagement's detail (?edit=<id>):
 // its facts, scope, terms, tasks, milestones and economics, with the forms that
@@ -48,6 +49,8 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
   const id = focus.id, own = <T extends Row>(rows: T[]) => rows.filter(r => r.value.engagementId === id)
   const facts = `<section class="g-card g-facts"><h2 class="g-hide">Facts</h2><dl><div><dt>Client</dt><dd>${e(x.type==='internal'?`Internal · ${x.internalCategory}`:nameOf(d.clients, x.clientId))}</dd></div><div><dt>Responsible lead</dt><dd>${e(nameOf(d.people, x.leadId))}</dd></div><div class="g-fact-people"><dt>Assigned people</dt><dd>${e((x.members ?? []).map((p: string) => nameOf(d.people, p)).join(', ') || '—')}</dd></div><div><dt>Billing currency</dt><dd>${e(x.currency)}</dd></div><div><dt>Work timezone</dt><dd>${e(x.timezone)}</dd></div></dl></section>`
   const scope = `<section class="g-card"><h2>Agreed scope</h2><p>${e(x.scope)}</p>${acceptanceSummary(x)}</section>`
+  const signedPlan=manager?d.estimateConversions.find(c=>c.value.engagementId===id)?.value.signedScopePlan:undefined
+  const signedPlanCard=signedPlan?`<section class="g-card"><h2>Signed scope delivery plan</h2>${signedScopeDraft(signedPlan)}<p><a href="/app/engagements?estimate=${e(signedPlan.estimateId)}#signed-scope-plan">Review the signed source and decisions</a></p></section>`:''
   const budgets = own(d.budgets), milestones = own(d.milestones)
   const budgetCard = manager ? `<section class="g-card"><h2>Budget versions</h2>${budgets.length ? `<ul class="g-versions">${budgets.map(b => `<li id="${e(b.id)}"><p class="g-summary">${e(termsLine(b))} · ${chip(b.value.status)}</p><p class="g-note">${e(b.value.reason)}</p>${acceptanceSummary(b.value)}${b.value.status === 'draft' ? decision('budget:approve', 'Approve terms', b) : '<p class="g-note">Immutable approved version</p>'}</li>`).join('')}</ul>` : '<p class="g-empty">No records yet.</p>'}</section>` : ''
   const taskCard = tasksSection(a,report,options,id)
@@ -56,7 +59,7 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
   const economics = econ ? `<section class="g-card g-card--strong"><h2>Engagement economics</h2><div class="g-econ-detail">${economicsCard(report, a, econ, false)}<p class="g-big"><span>Remaining effort</span><strong class="g-num">${hours(econ.remainingSeconds)}</strong></p></div></section>` : ''
   const forms = (finance(a) ? engagementForm() : '') + (manager ? (x.type==='internal'?taskForm(id):terms(id) + taskForm(id) + milestoneForm(id)) : '')
   return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1></div>`
-   + `<div class="g-detail-top">${facts}${scope}</div>${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${economics}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
+   + `<div class="g-detail-top">${facts}${scope}</div>${signedPlanCard}${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${economics}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
  }
  let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div>'
  body += table('Engagements', d.engagements, [

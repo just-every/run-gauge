@@ -566,7 +566,7 @@
       "executable": false
     },
     "docs/time.md": {
-      "sha256": "3cea7c6ec6b0ee3d118471dda4f73d616d92788ef684a28f1b72e3dec96abf0a",
+      "sha256": "dfc0702585d749c761bb95e9c8e94e739d1e4efbbab653a717d8f0c516807b57",
       "executable": false
     },
     "docs/week-in-review.md": {
@@ -582,7 +582,7 @@
       "executable": false
     },
     "examples/juniper-legal/README.md": {
-      "sha256": "f1e1a759566190e987ef790311e7021e7b0e3550786ce37ba4e0f321ce442112",
+      "sha256": "bc29d524884a90cdf5bcb0622ad19b5532fec4cd7812a6ca632f560d8be28faa",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1250,7 +1250,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "664ae5ee84a1d43a5c1b2ad1a8fe63b1e89300d5033d6eeb8e25feb11bb3d366",
+      "sha256": "de071a69cf4cda368ee081dd7d33d265ed96d7244a275f89a356cab5d1a40c18",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4670,7 +4670,7 @@
       "executable": false
     },
     "tests/fresh-clone.mjs": {
-      "sha256": "a846bfad71794891e3fe30c3fdaf20686bb50cdcf1888bd431d5d2973e9aad13",
+      "sha256": "bd370391bcab646ff96ceb3214f29ff14e76d5b6d9bdaeb69e44eefb6ec31c97",
       "executable": false
     },
     "tests/gauge-agency.mjs": {

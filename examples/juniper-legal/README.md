@@ -15,7 +15,7 @@ rer setup --owner-email owner@juniper-legal.example
 rer dev
 ```
 
-Use your own owner mailbox outside this example. Open the private sign-in link printed by `rer dev`, select **CAD** and **America/Toronto** on **Finish setup**, and confirm the owner. Check the signed-in workspace for the Juniper Legal name. In a signed-out tab, check the installed lobby for the name and forest-green accent, then check **Sign in** for the name. Commit the public branding and source lock on the business branch so they travel with the edition.
+Use your own owner mailbox outside this example. Open the private sign-in link printed by `rer dev`. On **Finish setup**, select **CAD**, enter **America/Toronto** as the work timezone and confirm the owner. Check the signed-in workspace for the Juniper Legal name. To check the signed-out lobby and **Sign in** in local development, open the private link printed by `rer dev --as signed-out`. Commit the public branding and source lock on the business branch so they travel with the edition.
 
 ## Set client-facing invoice wording
 
@@ -34,7 +34,7 @@ Use “Juniper Legal client invoice defaults” as the reason and choose **Save 
 
 ## Require a second approver for material adjustments
 
-On **Access**, follow **Two-person review limit**. Enter **500.00** in **Review adjustments above (CAD; empty for no limit)**, enter “Partner review for material billing adjustments” as the reason and choose **Save review limit**. Give at least one other person finance authority through a separate operator account.
+On **Access**, follow **Two-person review limit**. Enter **500.00** in **Review adjustments above (CAD; empty for no limit)**, enter “Partner review for material billing adjustments” as the reason and choose **Save review limit**. Give at least one other person finance authority through a separate operator account. For a local rehearsal, enter once with `rer dev --as finance` to create the local operator. Return as owner, then use **Access → Assign or revoke Gauge access** to give that operator the finance role linked to a separate person. Use the local finance sign-in again to rehearse a second approval.
 
 For an adjustment to an approved billing packet, an absolute change of CAD 500.00 sits at the limit. A CAD 500.01 credit must be approved by another finance operator or the owner. The preparer sees the independent approval status and can cancel the draft. The limit also governs other reviewed finance actions, such as invoice corrections. After saving the policy, check it with both operators before using it on live work.
 

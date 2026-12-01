@@ -5,6 +5,18 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+If automatic tool downloads fail but the npm registry is reachable, make the checkout's exact tools available for the command through npm. From the checkout root, with npm and Node already installed:
+
+```sh
+npm exec --yes \
+  --package="node@$(cat .node-version)" \
+  --package="$(node -p 'require("./package.json").packageManager')" \
+  --package="@runeditrun/rer@$(node -p 'require("./package.json").devDependencies["@runeditrun/rer"]')" \
+  -- rer install
+```
+
+Replace `install` with the `rer` verb and arguments you need. This uses the checkout's declared versions even if the host has a different `node` or `pnpm` on `PATH`.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs
@@ -96,16 +108,14 @@ port changes, its data is kept, no reset is needed, and setup prints the old
 and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
-Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+Heavy work (install, setup, build, verify, export and import) waits in a machine-wide gate in
+`~/.rer/jobs` when all job slots are in use or available memory is at or below
+2 GiB by default. The default is one to three slots based on CPU count and memory. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). A fresh `rer dev` can wait while its installation or owner setup runs behind another checkout's heavy work. Once ready, the running dev server releases that job slot.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those

@@ -4,7 +4,11 @@ Every hour in Gauge is recorded against an engagement, a task and a service, in 
 
 On **Time**, **Manual time** records an interval: the engagement, the person, the task, the service, the **Start** and **End** date and time (read in the work timezone), the work timezone, notes and whether it is billable.
 
-**Start persistent timer** starts a timer that keeps running until you stop it, even if you close the page. Choose **Stop timer** on the entry when you finish. Gauge refuses overlapping entries and a second running timer for the same person.
+**Start persistent timer** keeps running even if you close the page. Open **Time** on a desktop or phone browser to find your running timer. Choose **Stop timer now** when you finish on the same work date. Gauge refuses overlapping entries and a second running timer for the same person.
+
+If you stopped offline or forgot to stop, enter the actual stop date and time in the timer’s work timezone. If clocks moved back and that time occurred twice, enter the UTC offset for the occurrence you worked. Choose **Keep one interval**, **Split at work-timezone midnight**, or **Discard this timer**. Keeping or splitting saves draft time for you to review and submit.
+
+If the Time page is already open when you go offline, **Confirm and save draft time** holds the choice and stop time in that tab. After reconnecting, confirm again to save. If you switched devices, enter the actual stop time in the new browser session.
 
 ## Submit, return and approve
 

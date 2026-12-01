@@ -44,7 +44,11 @@ const sectionFor=(action:string)=>(action.startsWith('learning:')||action.starts
 const auditQuery=(url:URL):AuditQuery=>Object.fromEntries(['kind','recordId','actor','action','text','from','to'].map(k=>[k,url.searchParams.get(k)||null]))
 function customOptions(url:URL,a:Actor){const parse=(name:string,defaultValue:any)=>{const raw=url.searchParams.get(name);if(!raw)return defaultValue;try{return JSON.parse(raw)}catch{need(false,'Use valid custom report filters')}};return {customGroup:url.searchParams.get('customGroup'),customFilters:{...parse('customFilters',{}),...customFilters(a,Object.fromEntries([...url.searchParams].filter(([k,v])=>k.startsWith('filter:')&&v.trim()).map(([k,v])=>[k.slice(7),v])),undefined,true)},customMeasures:url.searchParams.has('customMeasure')?url.searchParams.getAll('customMeasure'):parse('customMeasures',[]),...(url.searchParams.get('customProfitGroup')?{portfolioGroup:'custom:'+url.searchParams.get('customProfitGroup')}:{})}}
 const headers={'cache-control':'no-store','referrer-policy':'strict-origin','x-content-type-options':'nosniff','x-robots-tag':'noindex','content-security-policy':"default-src 'self'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
-const pageHeaders=(section:string)=>({...headers,'content-type':'text/html; charset=utf-8',...(section==='time'?{'content-security-policy':headers['content-security-policy'].replace("script-src 'none'","script-src 'self'")}:{} )})
+const pageHeaders = (section: string) => ({
+ ...headers,
+ 'content-type':'text/html; charset=utf-8',
+ 'content-security-policy': section === 'time' ? headers['content-security-policy'].replace("script-src 'none'","script-src 'self'") : headers['content-security-policy'],
+})
 export async function gaugeResponse(request:Request,original:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname;if(path!=='/api/gauge'&&!path.startsWith('/api/gauge/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  if(path.startsWith('/app/client-intake/')||path.startsWith('/api/gauge/intake-files/'))return intakeResponse(request,runtimeBindings(original))

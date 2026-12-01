@@ -31,9 +31,9 @@ function runningTimer(a: Actor, report: Report, row: Row) {
   <p>Started <time datetime="${new Date(v.start).toISOString()}">${e(started)}</time> (${e(v.timezone)}).</p>
   ${overnight ? '' : decision('timer:stop','Stop timer now',row)}
   <p>If you stopped while offline or forgot the timer, enter when work actually ended in ${e(v.timezone)}.</p>
-  ${form('timer:recover','Confirm actual time',fields,row,'Confirm and save draft time')}
+  ${form('timer:recover','Confirm actual time',fields,row,'Confirm and save draft time','g-bare')}
   <p role="status" data-timer-status hidden></p>
-  <details class="g-reveal"><summary>Discard this timer</summary><p>Discarding ends the timer without recording any time.</p>
+  <details class="g-reveal"><summary>Discard this timer</summary><p>Discarding ends the timer and removes the interval.</p>
    ${decision('timer:recover','Confirm discard',row,false,'secondary','<input type="hidden" name="mode" value="discard">')}
   </details>
  </section>`

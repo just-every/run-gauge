@@ -52,7 +52,7 @@ async function recoverTimer(env: Bindings, tx: Transaction, row: Row, input: Val
  need(end > v.start,'Stop time must be after the timer started')
  need(end <= Date.now(),'Stop time cannot be in the future')
  const [first,...rest] = recoveredIntervals(v,end,input.mode === 'split')
- await assertTimeUnlocked(env,tx,rest.map(entry=>entry.workDate))
+ if (rest.length) await assertTimeUnlocked(env,tx,rest.map(entry=>entry.workDate))
  const saved = await tx.record('time',first,row,undefined,'timer:recover')
  for (const interval of rest) await tx.record('time',interval,undefined,undefined,'timer:recover')
  return saved
@@ -67,7 +67,7 @@ export async function snapshotRates(env: Bindings,tx: Transaction,row: Row) {
  const phase=await phaseFor(env,tx,engagement.id,row.value.phaseKey)
  return freeze(env,tx,row,engagement,{mode:phase?.mode??budgets[0].value.mode,roundingSeconds:budgets[0].value.roundingSeconds,budgetId:budgets[0].id})
 }
-export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value): Promise<Value | null> {
+export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action: string,input: Value): Promise<Row | {id:string;revision:null} | null> {
  if (!['time:save','timer:start','timer:stop','timer:recover','time:submit','time:return','time:approve','time:correct'].includes(action)) return null
  if (action === 'time:save' || action === 'timer:start') {
   const old = input.id ? await get(env,'time',input.id) : undefined

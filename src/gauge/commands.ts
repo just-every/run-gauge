@@ -122,15 +122,26 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action===harvestCutoverAdopt)need(a.role==='owner'&&a.session.kind==='native','Only the native owner can adopt a Harvest opening balance',403)
  const followupProof=action==='providerJob:apply-followup'?await verifyProviderFollowup(env,a,input):null
  const digestInput=followupProof?{...input,signature:'verified-workflow-proof'}:input
- const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action})),previous=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
- if(previous){need(previous.actor===a.session.operator.id && previous.digest===digest,'Request key already used for different work',409);await fence(env,a);return JSON.parse(previous.result)}
+ const key=text(input.key,'Unique request key',200),digest=sha256(canonicalJson({...digestInput,file:input.file instanceof File?{name:input.file.name,size:input.file.size,hash:sha256(new Uint8Array(await input.file.arrayBuffer()))}:null,action}))
+ const replay=async()=>{
+  const receipt=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>()
+  if(!receipt)return null
+  need(receipt.actor===a.session.operator.id&&receipt.digest===digest,'Request key already used for different work',409)
+  await fence(env,a)
+  return JSON.parse(receipt.result)
+ }
+ const previous=await replay()
+ if(previous)return previous
  const tx=followupProof?.tx??new Transaction(env,a)
  tx.key=key;tx.action=action
  if(['save:clients','save:people','save:engagements','save:tasks'].includes(action))tx.customWrite={scope:action.slice(5),id:input.id,values:input.customFields}
  if(action==='opportunity:convert')tx.customWrite={scope:'engagements',values:input.customFields}
  const alertInputs=await observeBudgetAlerts(env,tx,action)
  let result:Value|null=action.startsWith('privacy:')?await privacyCommand(env,a,tx,action,input):followupProof?await applyProviderFollowup(env,a,tx,input,followupProof):await retainerCommand(env,a,tx,action,input)
- if(action===harvestCutoverAdopt)result=await importCommand(env,a,action,input,tx)
+ if(action===harvestCutoverAdopt){
+  try {result=await importCommand(env,a,action,input,tx)}
+  catch(error){const duplicate=await replay();if(duplicate)return duplicate;throw error}
+ }
  if(!result)result=await vendorCommand(env,a,tx,action,input)
  if(!result)result=await analystCapture(env,a,tx,action,input)
  if(!result)result=await learningCommand(env,a,tx,action,input)
@@ -194,7 +205,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  await recordBudgetAlerts(tx,alertInputs,action,result)
  const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true};
  tx.sql('INSERT INTO g_receipts(key,actor,digest,result) VALUES(?,?,?,?)',key,a.session.operator.id,digest,JSON.stringify(acknowledgement))
- try {await tx.commit()}catch(error){const retry=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>();if(retry?.actor===a.session.operator.id&&retry.digest===digest){await fence(env,a);return JSON.parse(retry.result)}
+ try {await tx.commit()}catch(error){const duplicate=await replay();if(duplicate)return duplicate
   // Distinct received-bill drafts can race the table observation. The failed D1
   // batch is atomic: rebuild once against current rows with the same request key,
   // retaining every duplicate, source-revision and authority check. Approvals

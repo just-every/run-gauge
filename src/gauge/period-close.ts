@@ -74,6 +74,7 @@ export async function periodCommand(env:Bindings,a:Actor,tx:Transaction,action:s
  need(finance(a),'Finance access required',403)
  if(action==='period:match'){
   const invoice=await get(env,'invoices',text(input.invoiceId,'Invoice'));need(invoice.revision===input.invoiceRevision,'Invoice changed; review its exact revision',409);tx.observe('invoices',invoice)
+  need(!invoice.value.harvestOpening,'Harvest opening balances are reconciled through Imports',409)
   const window=bounds(input.month);need(inWindow(invoice.value.issueDate,window.from,window.to),'Invoice is outside this agency month')
   const corrections=await all(env,'invoiceCorrections');for(const c of corrections)tx.observe('invoiceCorrections',c);tx.guard('(SELECT COUNT(*) FROM g_invoiceCorrections)=?',corrections.length)
   const standing=liveInvoices({invoices:[invoice],invoiceCorrections:corrections},window.to)[0],net=standing?.netMinor??0

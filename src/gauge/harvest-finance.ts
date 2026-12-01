@@ -69,13 +69,7 @@ export function harvestFinance(m:Value, content:string|undefined, clients:Map<st
      v.familyId=text(v.familyId,'Stable retainer family ID',200)
     }else{
      v.amountMinor=signed(v.amountMinor,'Source amount')
-     if(kind==='invoices'){
-      v.paidMinor=signed(v.paidMinor,'Invoice paid amount');v.outstandingMinor=signed(v.outstandingMinor,'Invoice outstanding amount')
-      if(v.reference!=null&&v.reference!=='')v.reference=text(v.reference,'Harvest invoice reference',200)
-      if(v.dueDate!=null&&v.dueDate!=='')v.dueDate=date(v.dueDate)
-      if(v.dueDate&&v.dueDate<v.date)report(kind,'Original due date precedes the invoice date',v.id)
-      if(sum([v.amountMinor,-v.paidMinor])!==v.outstandingMinor)report(kind,'Invoice amount, paid and outstanding do not reconcile',v.id)
-     }
+     if(kind==='invoices'){v.paidMinor=signed(v.paidMinor,'Invoice paid amount');v.outstandingMinor=signed(v.outstandingMinor,'Invoice outstanding amount');if(sum([v.amountMinor,-v.paidMinor])!==v.outstandingMinor)report(kind,'Invoice amount, paid and outstanding do not reconcile',v.id)}
     }
    }
    const review=m.sourceCoverage?.[kind]

@@ -27,7 +27,7 @@ try {
  pack.manifest.finance=referenceManifest.finance
  Object.assign(pack.manifest.finance.columns.invoices,{reference:'number',dueDate:'dueDate',projectId:'projectId'})
  pack.files['finance.json']=JSON.stringify({expenses:[],estimates:[],retainers:[],invoices:[
-  {id:'INV-204',number:'204-A',clientId:'northstar',projectId:'launch',date:'2026-09-30',dueDate:'2026-10-30',amountMinor:22500,paidMinor:5000,outstandingMinor:17500,currency:'USD'},
+  {id:'INV-204',number:'204-A',clientId:'northstar',projectId:'launch',date:'2026-09-30',dueDate:'2026-10-30',amountMinor:22500,paidMinor:5000,outstandingMinor:17500,currency:'USD',sourceMemo:'Keep this unmapped field in the original'},
   {id:'INV-205',number:'205-A',clientId:'northstar',projectId:'launch',date:'2026-10-04',dueDate:'2026-11-03',amountMinor:1500,paidMinor:1500,outstandingMinor:0,currency:'USD'},
  ],payments:[
   {id:'synthetic-gauge-payment-1',invoiceId:'INV-204',date:'2026-10-02',amountMinor:5000,currency:'USD'},
@@ -47,6 +47,7 @@ try {
  const xlsx = structuredClone(pack); delete xlsx.files['time.csv']
  xlsx.manifest.timeWorksheet = 'Detailed time'; xlsx.workbook = { base64: bytes.toString('base64') }
  const xlsxPreview = await cmd('import:preview', { package: xlsx })
+ assert(xlsxPreview.omissions.some(reason=>reason.includes('Unmapped finance fields')))
  assert.deepEqual(xlsxPreview.timeControls, pack.manifest.timeReconciliation, 'MIGRATE-002 XLSX controls match independent report')
  assert.deepEqual(xlsxPreview.timeSources, ['brand', 'web'].map((sourceId, i) => ({ sourceId, location: { artifact: 'time.xlsx', row: [2, 4][i], pointer: 'Detailed time' } })), 'MIGRATE-002 worksheet and original row locations')
  const modern = structuredClone(xlsx), modernRows = structuredClone(rows)
@@ -149,6 +150,12 @@ try {
  let replay = await cmd('import:create', { package: pack, fingerprint: again.fingerprint })
  while (['queued', 'applying'].includes(replay.state)) replay = await cmd('import:resume', { id: replay.id })
  assert.equal((await state()).data.time.length, 2)
+ const relabelled = structuredClone(pack)
+ for(const coverage of Object.values(relabelled.manifest.sourceCoverage))coverage.account='synthetic-different-harvest-account'
+ const relabelledPreview=await cmd('import:preview',{package:relabelled})
+ let relabelledJob=await cmd('import:create',{package:relabelled,fingerprint:relabelledPreview.fingerprint})
+ while(['queued','applying'].includes(relabelledJob.state))relabelledJob=await cmd('import:resume',{id:relabelledJob.id})
+ assert.equal(relabelledJob.state,'completed')
 
  // Source billing flags still refuse re-billing after ordinary native review; source rounding never replaces actual time.
  const engagement = data.data.engagements[0]
@@ -173,6 +180,9 @@ try {
  const compare='import:harvest:cutover-preview',adopt='import:harvest:cutover-adopt'
  const finance=await h.invite('cutover-finance')
  await cmd('grant',{operatorId:finance.id,personId:data.data.people[0].id,role:'finance',enabled:true})
+ const staff=await h.invite('cutover-staff')
+ await cmd('grant',{operatorId:staff.id,personId:data.data.people[0].id,role:'staff',enabled:true})
+ await cmd(compare,comparison,staff.cookie,403)
  const earlier=await cmd(compare,{...comparison,cutoverDate:'2026-10-01',invoiceMinor:22500,paymentCount:0,paymentMinor:0},finance.cookie)
  assert(earlier.candidates[0].problems.includes('Harvest has payment activity on or after cutover.'))
  const canAdopt=await cmd(compare,comparison,finance.cookie)
@@ -188,6 +198,22 @@ try {
  const blocked=await cmd(adopt,{...decision,paymentMinor:6499,fingerprint:mismatch.candidates[0].fingerprint},owner,409)
  assert.match(blocked.error,/totals differ/)
  assert.equal((await state()).data.invoices.length,0)
+
+ const unmapped=structuredClone(xlsx)
+ unmapped.manifest.namespace='harvest-cutover-unmapped-reference'
+ for(const coverage of Object.values(unmapped.manifest.sourceCoverage))coverage.account='synthetic-unmapped-reference'
+ delete unmapped.manifest.finance.columns.invoices.reference
+ const unmappedPreview=await cmd('import:preview',{package:unmapped},finance.cookie)
+ let unmappedJob=await cmd('import:create',{package:unmapped,fingerprint:unmappedPreview.fingerprint},finance.cookie)
+ while(unmappedJob.state==='applying')unmappedJob=await cmd('import:resume',{id:unmappedJob.id},finance.cookie)
+ assert.equal(unmappedJob.state,'completed')
+ const unmappedComparison=await cmd(compare,{...comparison,jobId:unmappedJob.id})
+ assert.equal(unmappedComparison.canAdopt,false)
+ assert.deepEqual(unmappedComparison.findings,[])
+ const [unmappedInvoice]=unmappedComparison.candidates
+ assert.equal(unmappedInvoice.reference,null)
+ assert.match(unmappedInvoice.problems.join(' '),/Map the original Harvest invoice reference/)
+ await cmd(adopt,{...decision,jobId:unmappedJob.id,fingerprint:unmappedInvoice.fingerprint},owner,409)
 
  // A complete comparison month can still omit earlier payments on an open invoice.
  const shortened=structuredClone(xlsx)
@@ -245,11 +271,17 @@ try {
   page.waitForRequest(r=>r.method()==='POST'&&new URL(r.url()).pathname==='/app/action'),
   page.getByRole('button',{name:'Adopt opening balance'}).click(),
  ])
- await page.waitForURL('**/app/billing?saved=1#invoice-*')
- const retry=await request('/app/action',owner,{method:'POST',body:submission.postDataBuffer(),headers:{origin:h.origin,'content-type':submission.headers()['content-type']}})
+ const [retry]=await Promise.all([
+  request('/app/action',owner,{method:'POST',body:submission.postDataBuffer(),headers:{origin:h.origin,'content-type':submission.headers()['content-type']}}),
+  page.waitForURL('**/app/billing?saved=1#invoice-*'),
+ ])
  assert.equal(retry.status,303)
  assert.equal(retry.headers.get('location'),new URL(page.url()).pathname+new URL(page.url()).search+new URL(page.url()).hash)
  await cmd(adopt,decision,owner,409)
+ const mismatchedAccount=await cmd(compare,{...comparison,jobId:relabelledJob.id},finance.cookie)
+ assert.equal(mismatchedAccount.canAdopt,false)
+ assert.match(mismatchedAccount.findings.join(' '),/linked to a different Harvest account/)
+ await cmd(adopt,{...decision,jobId:relabelledJob.id,fingerprint:mismatchedAccount.candidates[0].fingerprint},owner,409)
  await cmd('import:undo',{id:jobId},owner,409)
  const ledger=await state()
  assert.equal(ledger.data.invoices.length,1)
@@ -266,13 +298,41 @@ try {
  const historyResponse=await request('/api/gauge/archives/'+opening.value.harvestOpening.archiveId,owner)
  assert.equal(historyResponse.status,200)
  assert.equal((await historyResponse.json()).record.reference,'204-A')
+ assert.equal((await request('/api/gauge/archives/'+opening.value.harvestOpening.archiveId,staff.cookie)).status,403)
+ const financeOriginal=retained.find(o=>o.kind==='artifact'&&o.name==='finance.json')
+ assert.equal(Buffer.from(financeOriginal.original.base64,'base64').toString(),pack.files['finance.json'])
  const readReceivables=async asOf=>(await request('/api/gauge/receivables?asOf='+asOf,owner)).json()
  assert.equal((await readReceivables('2026-10-31')).invoices.length,0)
- assert.equal((await readReceivables('2026-11-01')).invoices[0].openMinor,17500)
+ const atCutover=await readReceivables('2026-11-01')
+ assert.equal(atCutover.invoices[0].harvestOpening.reference,'204-A')
+ for(const row of [atCutover.invoices[0],atCutover.totals[0],atCutover.clients[0].totals[0]]){
+  assert.deepEqual([row.invoicedMinor,row.openingBalanceMinor,row.openMinor],[0,17500,17500])
+ }
+ const statementResponse=await request('/api/gauge/receivables.csv?asOf=2026-11-01&fingerprint='+atCutover.fingerprint,owner)
+ assert.equal(statementResponse.status,200)
+ const statement=await statementResponse.text()
+ assert.match(statement,/^"row".*"opening balance minor"\r?$/m)
+ assert.match(statement,/^"opening balance".*"204-A","0","0","17500".*,"17500"\r?$/m)
+ const unrelatedClient=(await state()).data.clients.find(r=>r.id!==opening.value.clientId)
+ const otherStatement=await request('/api/gauge/receivables?asOf=2026-11-01&clientId='+unrelatedClient.id,finance.cookie)
+ assert.deepEqual((await otherStatement.json()).invoices,[])
+ assert.equal((await request('/api/gauge/receivables?asOf=2026-11-01',staff.cookie)).status,403)
+ const priorReceipt=await cmd('receipt:record',{clientId:opening.value.clientId,currency:'USD',date:'2026-10-31',amountMinor:1000,reference:'Pre-cutover bank receipt'},finance.cookie)
+ const oldAllocation=await cmd('receipt:allocate',{...priorReceipt,invoiceId:opening.id,date:'2026-11-01',amountMinor:1000},finance.cookie,400)
+ assert.match(oldAllocation.error,/Receipt predates the Harvest cutover/)
+ assert.equal(await page.locator('#stripe-'+opening.id).count(),0)
+ const checkout=await cmd('stripe:checkout',{id:opening.id,revision:opening.revision,amountMinor:1000},owner,409)
+ assert.match(checkout.error,/Record received payments/)
+ const match=await cmd('period:match',{invoiceId:opening.id,invoiceRevision:opening.revision,month:'2026-11'},finance.cookie,409)
+ assert.match(match.error,/reconciled through Imports/)
  const receipt={id:opening.id,revision:opening.revision,amountMinor:2500,reference:'Post-cutover bank receipt'}
  await cmd('payment:record',{...receipt,date:'2026-10-31'},finance.cookie,400)
  await cmd('payment:record',{...receipt,date:'2026-11-01'},finance.cookie)
  assert.equal((await readReceivables('2026-11-01')).invoices[0].openMinor,15000)
+ const report=await (await request('/api/gauge/state?from=2026-11-01&to=2026-11-30&asOf=2026-11-01',owner)).json()
+ for(const row of [report.cash.issuedTotals[0],report.revenueDashboard.wip[0]]){
+  assert.deepEqual([row.invoicedMinor,row.openingBalanceMinor,row.paidMinor,row.openMinor],[0,17500,2500,15000])
+ }
  console.log('PASS MIGRATE-010 Harvest monthly finance mismatch blocks cutover; owner adoption, exact replay, original reference and opening balance, dated receipt, and 1440/390 Imports forms')
  console.log('PASS MIGRATE-002 XLSX bounded value-only decoding, worksheet selection, binary custody, cross-format replay; raw 7596 / rounded 8100 seconds, historical rates, invoice reference, source approval/lock evidence, independent controls, preview/apply, native approval, duplicate-billing refusal and original custody')
 } finally { await browser?.close(); await h.dispose() }

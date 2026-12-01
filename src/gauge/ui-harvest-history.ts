@@ -34,7 +34,8 @@ export function harvestCutoverSection(jobs:Awaited<ReturnType<typeof harvestCuto
   body+=findings.length?`<ul class="g-lines" role="alert">${findings.map(f=>`<li>${e(f)}</li>`).join('')}</ul>`:'<p>The month reconciles. Gauge takes responsibility for receipts dated at or after cutover on each invoice the owner adopts.</p>'
   if(!preview.candidates.length)body+='<p>No open Harvest invoices at this cutover.</p>'
   for(const c of preview.candidates){
-   const detail=`<p>Harvest ${e(c.reference)} · Opening balance ${money(c.openingMinor,'USD')} · Originally issued ${e(c.sourceIssueDate)} · Original due date ${e(c.dueDate??'unavailable')}</p>`
+   const label=c.reference?`Harvest invoice ${e(c.reference)}`:`Harvest source ID ${e(c.invoiceId)}`
+   const detail=`<p>${label} · Opening balance ${money(c.openingMinor,'USD')} · Originally issued ${e(c.sourceIssueDate)} · Original due date ${e(c.dueDate??'unavailable')}</p>`
    if(owner&&!findings.length&&!c.adoptedId&&!c.problems.length){
     const hidden=Object.entries({jobId:preview.jobId,cutoverDate:preview.cutoverDate,...comparison,invoiceId:c.invoiceId,fingerprint:c.fingerprint,confirm:'adopt-harvest-opening'})
      .map(([key,value])=>`<input type="hidden" name="${e(key)}" value="${e(value)}">`).join('')

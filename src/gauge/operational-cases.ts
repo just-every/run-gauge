@@ -1,11 +1,12 @@
 import type { Bindings } from '../auth.server'
 import { type Actor, Transaction, all, get, fence } from './store'
-import { type Kind, type Value, type Row, need, text, instant, workDate } from './model'
+import { type Kind, type Value, type Row, Fault, decode, need, text, instant, workDate } from './model'
 import { canonicalJson,sha256 } from '../modules/import-kit/src/d1/index'
 import { reports } from './reports'
 import { latestCommercial } from './commercial-proposals'
 const owner=(a:Actor)=>need(a.role==='owner'&&a.session.kind==='native'&&!a.scheduled&&!a.clientProposal,'Only the native owner manages operational cases under the current policy',403)
 const sourceKinds:Kind[]=['opportunities','engagements','milestones','resourceRequests','budgetAlerts','packets']
+export const isInvoiceCase=(v:Value)=>v.type==='billing-exception'&&v.source.kind==='packets'
 async function source(env:Bindings,ref:unknown,tx?:Transaction){
  const m=text(ref,'Exact source reference',300).match(/^([a-zA-Z]+):([^:@]+)@([^@]+)$/)
  need(m&&sourceKinds.includes(m[1] as Kind),'Choose an exact current risk, input, staffing or billing source')
@@ -44,7 +45,32 @@ export async function caseForecast(env:Bindings,a:Actor,value:Value,tx?:Transact
  return {projection,economicHash,fingerprint,engagementId:ctx.engagementId,opportunityId:ctx.opportunityId,changed:economicHash!==value.baseline?.economicHash}
 }
 async function event(tx:Transaction,row:Row,type:string,reason:string,details:Value={}){return tx.record('caseEvents',{caseId:row.id,type,reason,...details,by:tx.actor.session.operator.id,at:Date.now()},undefined,undefined,'case:'+type)}
-export async function caseClosePreview(env:Bindings,a:Actor,input:Value){owner(a);const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409);return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}}
+async function invoiceCaseEvidence(env:Bindings,row:Row,tx?:Transaction){
+ const ref=row.value.source,packet=await get(env,'packets',ref.id)
+ const preview={kind:'invoice',id:row.id,revision:row.revision}
+ if(packet.revision!==ref.revision||packet.value.status!=='approved')return {...preview,hold:'Review a billing case linked to the exact approved packet revision.'}
+ // A reissue can change the amount and lines. Only the original invoice is evidence of exact packet issuance.
+ const voidExists="EXISTS(SELECT 1 FROM g_invoiceCorrections WHERE invoice_id=i.id AND kind='void' AND status='issued')"
+ const record=await env.DB.prepare(`SELECT i.id,i.revision,i.data,${voidExists} AS voided
+  FROM g_invoices i WHERE i.packet_id=? AND json_extract(i.data,'$.packetRevision')=? AND json_extract(i.data,'$.reissueOf') IS NULL`)
+  .bind(packet.id,packet.revision).first<{id:string;revision:string;data:string;voided:number}>()
+ if(!record)return {...preview,hold:'Awaiting an issued invoice for this exact approved billing packet.'}
+ if(record.voided)return {...preview,hold:'The linked invoice was voided. This billing case remains open.'}
+ const invoice=decode(record)
+ if(tx){
+  tx.observe('packets',packet)
+  tx.observe('invoices',invoice)
+  tx.guard(`NOT EXISTS(SELECT 1 FROM g_invoices i WHERE i.id=? AND ${voidExists})`,invoice.id)
+ }
+ const evidence={packetId:packet.id,packetRevision:packet.revision,invoiceId:invoice.id,invoiceRevision:invoice.revision,invoiceNumber:invoice.value.number}
+ return {...preview,evidence,fingerprint:sha256(canonicalJson({...preview,...evidence}))}
+}
+export async function caseClosePreview(env:Bindings,a:Actor,input:Value){
+ owner(a);await fence(env,a)
+ const row=await get(env,'operationalCases',text(input.id,'Case'));need(row.revision===input.revision&&row.value.status!=='closed','Case changed or closed',409)
+ if(isInvoiceCase(row.value))return invoiceCaseEvidence(env,row)
+ return {id:row.id,revision:row.revision,...await caseForecast(env,a,row.value)}
+}
 export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value){
  if(!action.startsWith('case:'))return null
  owner(a);const reason=text(input.reason,'Case decision reason')
@@ -78,6 +104,13 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
   await event(tx,row,'attempt',reason,{jobId:job.id,jobRevision:job.revision,source:job.value.source,status:job.value.status,externalReference:job.value.providerMessageId??null,meaning:'Provider invocation/submission only; delivery, reply and completion remain independent.'})
   v.replyState='awaiting';v.status='open';v.snoozeUntil=null
  }
+ else if(action==='case:close'&&isInvoiceCase(v)){
+  need(input.confirm==='close-with-issued-invoice','Confirm closure with the issued invoice')
+  const proof=await invoiceCaseEvidence(env,row,tx)
+  if('hold' in proof)throw new Fault(proof.hold,409)
+  need(input.fingerprint===proof.fingerprint,'Invoice evidence changed; review closure again',409)
+  v.completion={...proof.evidence,fingerprint:proof.fingerprint,reason}
+ }
  else if(action==='case:close'){
   need(input.confirm==='close-verified-case','Confirm verified closure')
   const accepted=await get(env,'commercialEvents',text(input.acceptanceId,'Verified client acceptance'));tx.observe('commercialEvents',accepted)
@@ -91,9 +124,12 @@ export async function caseCommand(env:Bindings,a:Actor,tx:Transaction,action:str
   const attempts=(await all(env,'caseEvents')).filter(e=>e.value.caseId===row.id&&e.value.type==='attempt'&&e.value.source.id===proposal.id)
   need(attempts.length,'Record the approved request attempt for this exact accepted proposal',409);for(const e of attempts)tx.observe('caseEvents',e)
   const proof=await caseForecast(env,a,v,tx);need(proof.changed,'The native forecast has not changed from the opening baseline',409);need(input.fingerprint===proof.fingerprint,'Forecast changed; review closure again',409)
-  v.status='closed';v.replyState='verified-acceptance';v.closedBy=a.session.operator.id;v.closedAt=Date.now();v.snoozeUntil=null;v.completion={acceptanceId:accepted.id,proposalId:proposal.id,fingerprint:proof.fingerprint,economicHash:proof.economicHash,projection:proof.projection,engagementId:proof.engagementId,reason}
-  await event(tx,row,'closed',reason,{completion:v.completion})
+  v.replyState='verified-acceptance';v.completion={acceptanceId:accepted.id,proposalId:proposal.id,fingerprint:proof.fingerprint,economicHash:proof.economicHash,projection:proof.projection,engagementId:proof.engagementId,reason}
  }
  else return null
+ if(action==='case:close'){
+  v.status='closed';v.closedBy=a.session.operator.id;v.closedAt=Date.now();v.snoozeUntil=null
+  await event(tx,row,'closed',reason,{completion:v.completion})
+ }
  return tx.record('operationalCases',v,row,undefined,action)
 }

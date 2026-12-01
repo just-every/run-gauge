@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "2b5887ff16af0c3365b04e205b17c09ccc43cc5fecc9f876007558f6e72d283d",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90e78db467d3747767273999c3771f0ec08276f80854792b4a3fd83863f3d002",
+      "sha256": "42956b4b45f9d53f96ff4c21f50fe6a324f2652804d392eb7ff96015e40633bb",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "c0dce5b8c9d6b5d63b8a78acc8689639d8fc958b913f04bd78ee9ae505f841d7",
       "executable": false
     },
     "DEMO.md": {
@@ -534,7 +534,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "7c280d79b35a8b7dc08e4c7eee78c416ef1519416e1c81cfaa9bdfffdfc6b63a",
       "executable": false
     },
     "docs/engagements.md": {
@@ -1970,7 +1970,7 @@
       "executable": false
     },
     "src/gauge/operational-cases.ts": {
-      "sha256": "7ee55700c29ef96bf335cf50e117094dedd9de9341f8786ff4fa22dc7e38f52b",
+      "sha256": "c80ae312fc742ef24127369cffbccbff2cc7c6adc72ad45ed8074e3c711b9aee",
       "executable": false
     },
     "src/gauge/period-close.ts": {
@@ -2558,7 +2558,7 @@
       "executable": false
     },
     "src/gauge/ui-operational-cases.ts": {
-      "sha256": "145804ba20b7fc8bfa6b04f797b65ebe8245280eacfb7ae659313d543fb0d479",
+      "sha256": "9cc268bb74b60b3c538c0bbec955c646736d9da0ef497dd942f8a63917326512",
       "executable": false
     },
     "src/gauge/ui-operations.ts": {
@@ -4793,8 +4793,12 @@
       "sha256": "a7ce090e952de992e2242ad2638e7907a3d7f7b4e5d7f081cfd50d5678cdca98",
       "executable": false
     },
+    "tests/gauge-operational-cases.mjs": {
+      "sha256": "4c164835fbb9f7435821305c4f9d53601f8b033a8c317b6aa1b7f6c0e3890e75",
+      "executable": false
+    },
     "tests/gauge-pipeline.mjs": {
-      "sha256": "4ac1a19dbc688d0727c95f3444efc5bd458a146fed8b0f8914b3c507dba6aa56",
+      "sha256": "e99abbef330c6cf913d678e87d7220a10cb5a9bb45ad19e096605ec6f2041cfb",
       "executable": false
     },
     "tests/gauge-portability.mjs": {

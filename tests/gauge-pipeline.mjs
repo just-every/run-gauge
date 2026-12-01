@@ -1,5 +1,6 @@
 import { providerCustodyJourney, connectorHealthJourney } from './gauge-provider-custody.mjs'
 import { commercialProposalJourney,commercialRestartJourney } from './gauge-commercial-proposals.mjs'
+import { billingCaseJourney } from './gauge-operational-cases.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
@@ -140,6 +141,7 @@ try {
  await cmd('grant', { operatorId: lead.id, personId: person.id, role: 'lead', enabled: false })
  assert.equal((await request(`/api/gauge/history/opportunities/${first.id}`, lead.cookie)).status, 403)
  await commercialProposalJourney(h,browser)
+ await billingCaseJourney(h,browser,{client,person})
  await estimateJourney(h)
  await h.close();await providerCustodyJourney(browser);await connectorHealthJourney(browser);await commercialRestartJourney(browser)
  console.log('PASS SALES-001 two probabilities, won/lost history, separate tentative demand, exact replay, scoped access and booked backlog without double counting')

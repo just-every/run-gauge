@@ -21,7 +21,7 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
  if (action === 'time:save' || action === 'timer:start') {
   const old = input.id ? await get(env,'time',input.id) : undefined
   if (old) { need(finance(a) || a.personId === old.value.personId, 'Only your own entry', 403); const original = await access(env,a,old.value.engagementId); tx.observe('engagements',original); need(old.value.personId === input.personId && old.value.engagementId === input.engagementId,'Cannot move an existing entry'); need(old.revision === input.revision,'Entry changed; reload',409); need(['draft','returned'].includes(old.value.status),'Submitted or approved entries require return/correction',409) }
-  if(a.appKey&&old)need(old.value.status==='draft','App credentials edit draft time only',403)
+  if(a.appKey&&old)need(old.value.status==='draft'&&old.value.end!==null,'App credentials edit stopped draft time only',403)
   if(old)await assertRetainerSourceEditable(env,tx,old)
   if(old)await assertTimeUnlocked(env,tx,[old.value.workDate])
   const policy=await observedPolicy(env,tx),settings=reviewSettings(policy)
@@ -43,7 +43,18 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
  const v = {...row.value}; const manage = ['time:approve','time:return','time:correct'].includes(action)
  const e = manage&&action!=='time:correct' ? await timeReviewer(env,a,tx,row) : await access(env,a,v.engagementId,manage); tx.observe('engagements',e)
  if (!manage) need(finance(a) || a.personId === v.personId,'Only your own entry',403)
- if (action === 'timer:stop') { need(v.start !== null && v.end === null,'Timer already stopped',409); v.end=Date.now(); v.durationSeconds=Math.round((v.end-v.start)/1000); need(v.end>v.start,'Timer has no elapsed duration') }
+ if (action === 'timer:stop') {
+  need(v.start !== null && v.end === null,'Timer already stopped',409)
+  if(a.appKey){
+   need(v.status==='draft','Only a draft timer can be stopped',409)
+   need(input.confirmed===true&&['stop','keep-idle','trim-idle'].includes(input.decision),'Confirm the stop time or idle correction')
+   v.end=instant(input.end)
+   need(v.end<=Date.now()+60000,'Time cannot end in the future')
+   v.timerStopDecision=input.decision
+  }else v.end=Date.now()
+  v.durationSeconds=Math.round((v.end-v.start)/1000)
+  need(v.end>v.start&&(!a.appKey||v.durationSeconds>0),'Timer has no elapsed duration')
+ }
  if (action === 'time:submit') { need(v.durationSeconds > 0 && ['draft','returned'].includes(v.status),'Stop the timer and save a draft first'); const policy=await observedPolicy(env,tx);await enforceTimeReview(env,a,tx,row,policy);v.status='submitted';v.submittedAt=Date.now();v.reviewApprovals=[];v.reviewPolicyRevision=policy?.revision??null }
  if (action === 'time:return') { need(v.status === 'submitted','Only submitted time can be returned'); v.status='returned'; v.reviewNote=text(input.reason,'Return reason');v.reviewApprovals=[] }
  if (action === 'time:approve') { need(v.status === 'submitted','Approve the exact submitted revision'); const policy=await observedPolicy(env,tx),settings=await enforceTimeReview(env,a,tx,row,policy)

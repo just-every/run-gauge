@@ -458,7 +458,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90e78db467d3747767273999c3771f0ec08276f80854792b4a3fd83863f3d002",
+      "sha256": "bd6a010ff06d90f836c330c0edfc9aeb674d1c666a8806ee6fe27b79ec3e88f9",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -586,7 +586,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "2fc08c87d64d0ba9e864056d4b111be16815026c3a224c785dfe618c647ac154",
+      "sha256": "dd204d96c71915071ca9505e3b8d9295bcc6c604097d401169866756c2c03f4c",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -963,6 +963,10 @@
     },
     "migrations/core/0091_gauge_app_draft_reads.sql": {
       "sha256": "0d61c7658d7d520f084d4678a4d912719ed51bf0dbea701bdd880a1e8fd9dbfc",
+      "executable": false
+    },
+    "migrations/core/0092_gauge_desktop_timer_scope.sql": {
+      "sha256": "ad123518d07f5c787aa374e73928d56fea1e2533c46353163ba18c359c4b7108",
       "executable": false
     },
     "MOVE-IN.md": {
@@ -1626,7 +1630,7 @@
       "executable": false
     },
     "src/gauge/app-keys.ts": {
-      "sha256": "fe162cc409d0acfc299065343e01cddcc0a5e3f54ebde2dd747f9e90e83b2897",
+      "sha256": "8cc35fa808ee7344e21d160a110396a26ba05d013e61b7cebf6b49cc406a6e55",
       "executable": false
     },
     "src/gauge/approval-policy.ts": {
@@ -2338,7 +2342,7 @@
       "executable": false
     },
     "src/gauge/store.ts": {
-      "sha256": "11c869cdfe3faff359440f1590dadb921048202a3715011d86b35ab3118a301d",
+      "sha256": "bf18755b73c5bbeccc9f080b67af7d125d641899d5e84791ca1babc4f589c1ae",
       "executable": false
     },
     "src/gauge/stripe-api.ts": {
@@ -2382,7 +2386,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "c3d677d4ce01952180c21f210bc68039e11a05146636fe660248173cefb0a67f",
+      "sha256": "277a4ab2325e36fa2b9374e825000e81d75607a20c12d92ebf0a64606257e737",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -2398,7 +2402,7 @@
       "executable": false
     },
     "src/gauge/ui-api-keys.ts": {
-      "sha256": "3f67307735f6499a5cbb28eca079fba9267e0738f080d68d03db9315e28d01d4",
+      "sha256": "15629901375b91875f9017abc5c00fd8a34b6e2c011c80e3b6ea314dd372ecb4",
       "executable": false
     },
     "src/gauge/ui-approvals.ts": {
@@ -4727,6 +4731,10 @@
     },
     "tests/gauge-demand-forecast.mjs": {
       "sha256": "cc005169eeb311f848d876d259642707bb499fbee9638a4fc875de93c0dc92f6",
+      "executable": false
+    },
+    "tests/gauge-desktop-timer.mjs": {
+      "sha256": "b9f693dda6ed69c4707d395be1d50ad443eac39911748fb46e9085ac49affd06",
       "executable": false
     },
     "tests/gauge-expected-cash.mjs": {

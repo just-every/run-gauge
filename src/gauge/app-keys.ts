@@ -1,12 +1,15 @@
 import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import { actor, type Actor, Transaction, fence, get, access } from './store'
-import { need, text, uuid, date, type Row } from './model'
+import { need, text, uuid, date, decode, type RecordRow, type Row } from './model'
 import { visible } from './reports'
 import { command, publicResult } from './commands'
 
+export const desktopTimerScope='projects:read timer:read timer:write'
+export const appScopes=['projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write',desktopTimerScope]
+
 const encode = (value:unknown) => btoa(unescape(encodeURIComponent(JSON.stringify(value)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
-const decode = (value:string):{fingerprint:string;after:string} => {
+const decodeCursor = (value:string):{fingerprint:string;after:string} => {
  try {
   need(value.length<=2048,'Invalid page cursor')
   const cursor=JSON.parse(decodeURIComponent(escape(atob(value.replace(/-/g,'+').replace(/_/g,'/')))))
@@ -17,7 +20,7 @@ const decode = (value:string):{fingerprint:string;after:string} => {
 function paginated(rows:Row[],url:URL,binding:Record<string,unknown>) {
  const limit=Number(url.searchParams.get('limit')??50);need(Number.isInteger(limit)&&limit>=1&&limit<=100,'Page size must be 1 to 100')
  const fingerprint=sha256(canonicalJson({...binding,rows})),cursor=url.searchParams.get('cursor');let start=0
- if(cursor){const c=decode(cursor);need(c.fingerprint===fingerprint,'List or filters changed; restart pagination',409);const index=rows.findIndex(r=>r.id===c.after);need(index>=0,'Invalid page cursor');start=index+1}
+ if(cursor){const c=decodeCursor(cursor);need(c.fingerprint===fingerprint,'List or filters changed; restart pagination',409);const index=rows.findIndex(r=>r.id===c.after);need(index>=0,'Invalid page cursor');start=index+1}
  const page=rows.slice(start,start+limit)
  return {page,nextCursor:start+limit<rows.length?encode({fingerprint,after:page.at(-1)!.id}):null}
 }
@@ -32,7 +35,7 @@ export async function appKeyCommand(env:Bindings,a:Actor,action:string,input:Rec
  let result:any,token:string|undefined
  if(action==='appkey:create'){
   const label=text(input.label,'App label',80),operatorId=text(input.operatorId,'Staff operator'),scope=text(input.scope,'App scope')
-  need(['projects:read','projects:read time:write','projects:read time:read','projects:read time:read time:write'].includes(scope),'Choose a supported app scope')
+  need(appScopes.includes(scope),'Choose a supported app scope')
   const grant=await env.DB.prepare("SELECT o.version AS operatorVersion,g.version AS grantVersion,g.person_id AS personId FROM oa_operators o JOIN g_grants g ON g.operator_id=o.id WHERE o.id=? AND o.status='active' AND o.role='member' AND g.enabled=1 AND g.role='staff'").bind(operatorId).first<any>()
   need(grant?.personId,'Choose an active staff operator with a person',403)
   const person=await get(env,'people',grant.personId);tx.observe('people',person)
@@ -61,7 +64,7 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
  const key=await env.DB.prepare("SELECT * FROM g_app_keys WHERE hash=? AND revoked_at IS NULL AND expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)").bind(sha256(token)).first<any>();need(key,'Invalid or revoked app credential',401)
  const operator=await env.DB.prepare('SELECT * FROM oa_operators WHERE id=?').bind(key.operator_id).first<any>();need(operator,'Invalid app principal',401)
  const a=await actor(env,{id:'app:'+key.id,kind:'native',operatorId:operator.id,createdAt:0,expiresAt:0,operator:{id:operator.id,email:operator.email,displayName:operator.display_name,role:operator.role,status:operator.status,version:operator.version,createdAt:operator.created_at}})
- a.appKey={id:key.id,hash:key.hash,ownerId:key.created_by,engagementIds:JSON.parse(key.engagement_ids)}
+ a.appKey={id:key.id,hash:key.hash,ownerId:key.created_by,engagementIds:JSON.parse(key.engagement_ids),scope:key.scope}
  await fence(env,a)
  const audit=new Transaction(env,a);audit.audit('appkey:use','appKeys',key.id,{label:key.label,scope:key.scope,method:request.method,path:url.pathname,personId:key.person_id,engagementIds:a.appKey.engagementIds,credentialVersion:key.credential_version,operatorVersion:key.operator_version,grantVersion:key.grant_version,expiresAt:key.expires_at});audit.sql('UPDATE g_app_keys SET last_used_at=? WHERE id=?',Date.now(),key.id);await audit.commit()
  const responseHeaders={...headers,'gauge-api-version':'1'}
@@ -84,6 +87,20 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
   const {page,nextCursor}=paginated(rows,url,{key:key.id,resource:tasks?'tasks':'projects',projectId:projectId??null,clientId,q})
   await fence(env,a);return Response.json({version:'1',...(tasks?{tasks:page}:{projects:page}),nextCursor},{headers:responseHeaders})
  }
+ const timerRoute=url.pathname==='/api/gauge/v1/timer'
+ if(timerRoute&&request.method==='GET'){
+  need(key.scope===desktopTimerScope,'Desktop timer scope required',403)
+  const row=await env.DB.prepare(`SELECT t.id,t.revision,t.data FROM g_time t JOIN g_engagements e ON e.id=t.engagement_id
+   WHERE t.person_id=? AND t.start_ms IS NOT NULL AND t.end_ms IS NULL AND t.status='draft'
+   AND t.engagement_id IN (SELECT value FROM json_each(?))
+   AND EXISTS(SELECT 1 FROM json_each(e.data,'$.members') WHERE value=t.person_id)`).bind(a.personId,key.engagement_ids).first<RecordRow>()
+  await fence(env,a)
+  const timer=row?decode(row):null
+  return Response.json({version:'1',serverNow:Date.now(),timer:timer?{
+   id:timer.id,revision:timer.revision,projectId:timer.value.engagementId,taskId:timer.value.taskId,
+   start:timer.value.start,timezone:timer.value.timezone,
+  }:null},{headers:responseHeaders})
+ }
  const timeRoute=url.pathname.match(/^\/api\/gauge\/v1\/time(?:\/([^/%]+))?$/)
  if(timeRoute&&request.method==='GET'){
   need(key.scope.split(' ').includes('time:read'),'Draft time read scope required',403)
@@ -103,17 +120,35 @@ export async function appKeyRequest(env:Bindings,request:Request,url:URL,headers
   const {page,nextCursor}=paginated(filtered,url,{key:key.id,resource:'draft-time',projectId,taskId,from,to})
   await fence(env,a);return Response.json({version:'1',time:page,nextCursor},{headers:responseHeaders})
  }
- need(url.pathname==='/api/gauge/v1/time','App credential cannot open this route',403)
- need(request.method==='POST','Use POST for draft time',405);need(key.scope.includes('time:write'),'Draft time scope required',403)
+ need(timerRoute||url.pathname==='/api/gauge/v1/time','App credential cannot open this route',403)
+ need(request.method==='POST',timerRoute?'Use GET or POST for the desktop timer':'Use POST for draft time',405)
+ if(timerRoute)need(key.scope===desktopTimerScope,'Desktop timer scope required',403)
+ else need(key.scope.includes('time:write'),'Draft time scope required',403)
  need(Number(request.headers.get('content-length')??0)<=16384,'Request too large',413)
  const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader){for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();need(false,'Request too large',413)}chunks.push(value)}}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
  let input:any;try{input=JSON.parse(new TextDecoder().decode(bytes))}catch{need(false,'Use a JSON object')}
  need(input&&typeof input==='object'&&!Array.isArray(input),'Use a JSON object')
+ const requestKey='app:'+key.id+':'+text(input.key,'Unique request key',120)
+ if(timerRoute){
+  const {action}=input
+  need(action==='timer:start'||action==='timer:stop','App credentials can only start and stop this timer',403)
+  if(action==='timer:start'){
+   need(!input.id&&!input.revision,'Start a new timer')
+   need(input.personId===undefined||input.personId===a.personId,'App credentials write only their named person',403)
+   await access(env,a,text(input.engagementId,'Engagement'))
+  }else{
+   const id=text(input.id,'Timer')
+   const row=await env.DB.prepare('SELECT person_id,engagement_id FROM g_time WHERE id=?').bind(id).first<{person_id:string;engagement_id:string}>()
+   need(row&&row.person_id===a.personId&&a.appKey.engagementIds.includes(row.engagement_id),'Timer not found',404)
+   await access(env,a,row.engagement_id)
+  }
+  const result=await command(env,a,action,{...input,key:requestKey,personId:a.personId})
+  return Response.json(publicResult(result),{headers:responseHeaders})
+ }
  need(!input.action||input.action==='time:save','App credentials save draft time only',403)
  need(input.personId===a.personId,'App credentials write only their named person',403)
  await access(env,a,text(input.engagementId,'Engagement'))
- const requestKey=text(input.key,'Unique request key',120)
  // Namespace receipts by credential, so another app cannot receive its outcome.
- const result=await command(env,a,'time:save',{...input,key:'app:'+key.id+':'+requestKey})
+ const result=await command(env,a,'time:save',{...input,key:requestKey})
  return Response.json(publicResult(result),{headers:responseHeaders})
 }

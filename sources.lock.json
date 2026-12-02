@@ -1247,7 +1247,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "664ae5ee84a1d43a5c1b2ad1a8fe63b1e89300d5033d6eeb8e25feb11bb3d366",
+      "sha256": "8dfeed31920ce1fa4fe4f1b3de9e6689e6624e6fbfba0ea3a2dd591f4c7ceb8e",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1399,7 +1399,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "ddb5a32b548f839647714422fedf433cf26aa588f699107dcf02c1d7303a9af3",
+      "sha256": "6e1238c8f82089c66d397b4effff0fe4a87d22d3f594e1e7b898f161dc8e2e8e",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -2758,12 +2758,16 @@
       "sha256": "ef6f4aff06a234713128b555baf0fb2ffab9312d831ca6e50e03ee28b1e1fdf8",
       "executable": false
     },
+    "src/local-auth-inbox.ts": {
+      "sha256": "a270270b1bae59bcbe1784d057e3df8f80f9b2631da96562c1ff17c56a76e472",
+      "executable": false
+    },
     "src/mail.server.d.mts": {
       "sha256": "2e3eaa0588f12f6f04b565b948a0b8b823c201f349cdf9dd75c42c2d2413732b",
       "executable": false
     },
     "src/mail.server.mjs": {
-      "sha256": "37582acd15d4d9b73e97c0c69e72e0cbbd791cbc0ce62cdcdc28e38473b1f86b",
+      "sha256": "ed6716dc3875e923c4f489175c09ff7e53a87d6b933f379fbc3be0a53444747d",
       "executable": false
     },
     "src/modules/ai/client.mjs": {
@@ -4451,7 +4455,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "79540e700d89d02af4df1297bd844c0e58f0a4758a647eda87d873a8b7109168",
+      "sha256": "5e04d25d673a3f0e9a977159631c276c172294880b2b3446b49fd82a67a1964f",
       "executable": false
     },
     "src/server.ts": {
@@ -4806,6 +4810,10 @@
       "sha256": "df6acc75d9593df5c16fd3fc86be4bb1a58698257b09e80ad66ee284183271b5",
       "executable": false
     },
+    "tests/gauge-local-inbox.mjs": {
+      "sha256": "90818a5b8f1b0004f62d82309804f165d0d3e4f46bc3249ad184dc06e3ae595b",
+      "executable": false
+    },
     "tests/gauge-mail-off.mjs": {
       "sha256": "27aed199ebf0fae466113d9a9f2dbf7119718f92a0b188d708bee77daf8cdc7a",
       "executable": false
@@ -4987,7 +4995,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "59737cc93a855277a7c8aabb754c1bcc2e56c0f9b12369e8e16ab999f018be36",
+      "sha256": "33dcbded3a1f329d18c54a71b01b4f1dc5db5b46a9d4ce0d624ff9b6b22c3c39",
       "executable": false
     },
     "tsconfig.json": {

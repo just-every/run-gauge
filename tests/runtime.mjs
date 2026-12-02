@@ -38,7 +38,7 @@ try {
   assert.equal(document.status, 200)
   const branding = JSON.parse(await readFile(new URL('../src/branding.json', import.meta.url)))
   assert.ok((await document.text()).includes(branding.name))
-  for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
+  for (const path of ['/missing', '/health/extra', '/api', '/api/missing', '/__dev/mail']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }
   console.log('HTTP-001 passed against emitted local Worker: health, the installed homepage, HTTP and document 404s')

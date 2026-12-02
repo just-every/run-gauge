@@ -27,6 +27,8 @@ rer dev
 
 For a new agency, an installer can run `rer setup --answers .rer/local/company-answers.json --non-interactive` with a private JSON file containing `OWNER_EMAIL` and a `company` object. Supply the display name, work timezone, one of Gauge's supported agency currencies, and the public introduction, services and contact details to show customers. The signed-out welcome page at `/` shows the supplied introduction, service names and descriptions, and email, phone and website links. The owner and granted staff open `/app` with the same service information and the agency's saved currency and timezone. The owner can enter the legal profile under Access.
 
+Run `pnpm run source:lock` after setup when retaining the generated branding and first-run files in an edition checkout. The source lock records the bytes of both files.
+
 Company setup creates no client, engagement, staff account, grant or billable activity. Client project access still requires an owner invitation. Setup without a company retains the native first-run form. Local operation uses the real Worker with persistent local D1 and Base's native sessions. The checkout pins Node 22.20.0, pnpm 10.12.4 and the published `@runeditrun/rer` 0.2.174.
 
 ## Daily use

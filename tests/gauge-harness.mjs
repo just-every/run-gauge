@@ -10,17 +10,18 @@ import {clockDatabase} from './gauge-test-clock.mjs'
 const {Miniflare,convertV4MiniflareOptions,Log,LogLevel}=createRequire(await realpath('node_modules/wrangler/package.json'))('miniflare')
 // The emitted Worker with production mail; outbound capture stands in for the mail provider and never reaches it.
 // GAUGE_TEST_NOW sweeps Worker clocks; a journey's explicit now owns its dated fixtures.
-export async function harness({currency='AUD',timezone='Australia/Brisbane',finishSetup=true,persistenceDirectory,beforeLogin,databaseBinding=true,mailFrom='Gauge <auth@example.test>',mailOff=false,now=process.env.GAUGE_TEST_NOW}={}){
+export async function harness({currency='AUD',timezone='Australia/Brisbane',finishSetup=true,persistenceDirectory,buildDirectory='dist',beforeLogin,databaseBinding=true,mailFrom='Gauge <auth@example.test>',mailOff=false,now=process.env.GAUGE_TEST_NOW}={}){
  const socket=createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r))
  const directory=persistenceDirectory??await mkdtemp(join(tmpdir(),'gauge-flow-')),origin=`https://127.0.0.1:${port}`,secret=()=>randomBytes(32).toString('hex'),mails=[],providerRequests=[],providerEdge={handler:null}
  const vars={AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret(),SETUP_TOKEN:secret(),...(mailOff?{MAIL_PROVIDER:'none'}:{MAIL_PROVIDER:'resend',MAIL_FROM:mailFrom,MAIL_API_KEY:'synthetic-gauge-900001'})}
- const config=JSON.parse(await readFile('dist/server/wrangler.json','utf8')),server=resolve('dist/server')
+ const server=resolve(buildDirectory,'server'),configPath=join(server,'wrangler.json')
+ const config=JSON.parse(await readFile(configPath,'utf8'))
  if(!persistenceDirectory){
   try{
-   execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--persist-to',directory,'--config','dist/server/wrangler.json'],{stdio:'pipe',maxBuffer:8*1024*1024,env:{...process.env,WRANGLER_SEND_METRICS:'false',CI:'true'}})
+   execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--persist-to',directory,'--config',configPath],{stdio:'pipe',maxBuffer:8*1024*1024,env:{...process.env,WRANGLER_SEND_METRICS:'false',CI:'true'}})
   }finally{
    // Wrangler scratch beside the emitted config must not become artifact input, even if migration fails.
-   await rm('dist/server/.wrangler',{recursive:true,force:true})
+   await rm(join(server,'.wrangler'),{recursive:true,force:true})
   }
  }
  const logs=[]
@@ -53,7 +54,7 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  const mf=new Miniflare({log,...convertV4MiniflareOptions({
   host:'127.0.0.1',port,https:true,
   modulesRoot:server,modules,
-  compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,assets:{directory:resolve('dist/client'),routerConfig:{has_user_worker:true}},
+  compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,assets:{directory:resolve(buildDirectory,'client'),routerConfig:{has_user_worker:true}},
   d1Databases:{DB:config.d1_databases[0].database_id},bindings:vars,
   outboundService:async request=>{const body=request.method==='GET'?null:request.headers.get('content-type')?.includes('application/x-www-form-urlencoded')?Object.fromEntries(new URLSearchParams(await request.clone().text())):await request.clone().json();providerRequests.push({url:request.url,method:request.method,headers:{authorization:request.headers.get('authorization'),signature:request.headers.get('x-gauge-signature'),eventId:request.headers.get('x-gauge-event-id'),idempotencyKey:request.headers.get('idempotency-key')},body});if(providerEdge.handler){const response=await providerEdge.handler(request,body);if(response)return response}if(request.url==='https://crank.example.test/api/crank/flows/budget-exception/trigger')return Response.json({id:`synthetic-gauge-run-${providerRequests.length}`,state:'pending'},{status:201});if(request.url!=='https://api.resend.com/emails')throw Error(`Unexpected test network destination ${new URL(request.url).origin}`);mails.push(body);return Response.json({id:`test-receipt-${mails.length}`})},
  }),unsafeTriggerHandlers:true,resourcePersistencePath:join(directory,'v3')})

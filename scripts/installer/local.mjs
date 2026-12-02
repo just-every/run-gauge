@@ -4,7 +4,9 @@ import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
+import { invalid } from '@runeditrun/rer/errors';
 import { localPortability } from '@runeditrun/rer/portability';
+import { currencies } from '../../src/gauge/agency-currencies.ts';
 import { portabilityPolicy } from './portability-policy.mjs';
 import * as model from './ui/seed.mjs';
 
@@ -12,7 +14,10 @@ export { selectLocalState };
 const lifecycle = operatorInstaller({
  database: 'gauge', features: model.features,
  async prepare({ root, input, store }) {
-  // export and import run prepare without answers; the saved branding stays.
+  const { content } = JSON.parse(await readFile(join(root, 'src/first-run.json'), 'utf8'));
+  if (content && !currencies.includes(content.currency)) {
+   throw invalid(`Set company.currency to a supported Gauge currency (${currencies.join(', ')}) and run setup again.`);
+  }
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
   const path = join(root, 'src/branding.json');

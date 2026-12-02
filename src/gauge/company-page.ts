@@ -9,6 +9,7 @@ import { need, text, zone } from './model'
 import { escape as e } from './ui-forms'
 
 type CompanyPage = {
+ name?: string
  locale: string
  about: string | null
  offers: { name: string; description: string | null }[]
@@ -41,6 +42,7 @@ export async function applyCompanyPage({ DB }: Bindings, content: FirstRunConten
  const email = suppliedText(content.email, 254)
  const website = suppliedText(content.website, 300)
  const page: CompanyPage = {
+  name: branding.name,
   locale,
   about: suppliedText(content.about, 500),
   offers: Array.isArray(content.offers) ? content.offers.map(offer => ({
@@ -81,13 +83,16 @@ export async function companyHome(request: Request, env: Bindings) {
  const page = await companyPage(env)
  if (!page) return null
  const frame = await themeFrame({ href: '/rer-theme.css', accentColor: branding.primaryColor })
- const phone = page.phone?.replace(/[^+0-9]/g, '')
+ const name = e(page.name ?? branding.name)
+ const [, dial = '', extension] = page.phone?.match(/^(\+?[\d().\s-]+)(?:\s*(?:ext(?:ension)?\.?|x|;ext=)\s*(\d+))?$/i) ?? []
+ const number = dial.replace(/[().\s-]/g, '')
+ const phoneHref = /\d/.test(number) ? `tel:${number}${extension ? `;ext=${extension}` : ''}` : ''
  const contacts = [
   page.email ? `<a href="mailto:${e(page.email.split('@').map(encodeURIComponent).join('@'))}">${e(page.email)}</a>` : '',
-  phone && /\d/.test(phone) ? `<a href="tel:${e(phone)}">${e(page.phone)}</a>` : '',
+  phoneHref ? `<a href="${phoneHref}">${e(page.phone)}</a>` : e(page.phone),
   page.website ? `<a href="${e(page.website)}">Visit our website</a>` : '',
  ].filter(Boolean)
- const body = `<!doctype html><html lang="${e(page.locale)}"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(branding.name)}</title>${fontHead}${frame.head}</head><body><main><h1>${e(branding.name)}</h1>
+ const body = `<!doctype html><html lang="${e(page.locale)}"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title>${fontHead}${frame.head}</head><body><main><h1>${name}</h1>
  ${page.about ? `<p>${e(page.about)}</p>` : ''}${serviceList(page, 'h2')}
  ${contacts.length ? `<h2>Discuss a project</h2><ul>${contacts.map(link => `<li>${link}</li>`).join('')}</ul>` : ''}
  <p><a href="/signin?returnTo=%2Fapp">Sign in</a> to open your workspace or an invited client project.</p></main></body></html>`

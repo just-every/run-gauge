@@ -6,6 +6,8 @@ The app's pages and any agent use the same server handlers. Session API calls ne
 
 The owner completes the first-run form at `/setup`, saving `currency` and an IANA `timezone` with the owner confirmation. New installations default to `USD` and `America/Los_Angeles`. Supported setup currencies are `USD`, `AUD`, `CAD`, `EUR`, `GBP`, `NZD`, `CHF` and `SGD`; each uses two decimal minor units. Setup checks the native owner session and origin and saves the choices with first-run completion. This is not a currency-change command for an operating agency.
 
+On a fresh installation, `rer setup --answers FILE` can supply `company.currency` and `company.timeZone` in place of the form. Gauge refuses unsupported currencies during setup preparation. Existing agency settings stay in place on reruns.
+
 Money inputs such as `amountMinor`, `costMinor` and `billMinor` are exact integer minor units; rates are minor units per hour. New engagements and rates use the saved agency currency. Terms, milestones, expenses, approved time economics and billing packets follow their engagement currency. On monetary record editors and packet commands, an optional `currency` input must match the relevant record; a mismatch is refused without conversion. Packet adjustments retain the original packet currency, and reports label amounts with their stored currency and refuse mixed-currency calculations.
 
 The forward migration infers an existing agency's currency from stored monetary records and leaves existing amounts, revisions and approved artifacts untouched. There is no FX conversion or per-client currency override; native pre-tax issuance is the partial REPORT-003 slice below. Approved packet downloads remain billing-preparation CSVs.

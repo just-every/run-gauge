@@ -21,7 +21,7 @@ function currencyCode(value: unknown) {
 }
 const dateField: Record<string, string> = { time_entries: 'spent_date', expenses: 'spent_date', estimates: 'issue_date', invoices: 'issue_date', invoice_payments: 'paid_date' }
 
-type Captured = { raw: Value; sourceId: string; artifact: string; hash: string; pointer: string; invoiceId?: string }
+type Captured = { raw: Value; original: string; sourceId: string; artifact: string; hash: string; pointer: string; invoiceId?: string }
 type Omission = { kind: string; sourceId?: string; reason: string; fields?: string[] }
 type Tally = { input: number; carried: number; evidenceOnly: number; notCarried: number }
 
@@ -47,6 +47,28 @@ function pageLink(link: unknown, endpoint: string) {
  need(url.origin === 'https://api.harvestapp.com' && url.pathname === '/v2/' + endpoint && !url.username && !url.password && !url.hash, 'Harvest page link changed endpoint')
  need([...url.searchParams.keys()].every(key => ['page', 'per_page', 'cursor', 'ref'].includes(key)), 'Harvest page link contains an unexpected filter')
  return link
+}
+
+// parseApiJson has already validated the envelope. Slice its top-level collection
+// elements before decimal lexemes are represented as strings for arithmetic.
+function originalRows(body: string, kind: string) {
+ const rows: string[] = []
+ let depth = 0, collectionKey = false, inCollection = false, start = 0
+ for (const match of body.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]]/g)) {
+  const token = match[0]
+  if (token.startsWith('"')) {
+   if (depth === 1) collectionKey = JSON.parse(token) === kind
+  } else if (token === '{' || token === '[') {
+   if (depth === 1 && collectionKey && token === '[') inCollection = true
+   if (inCollection && depth === 2 && token === '{') start = match.index!
+   depth++
+  } else {
+   depth--
+   if (inCollection && depth === 2 && token === '}') rows.push(body.slice(start, match.index! + 1))
+   if (inCollection && depth === 1) break
+  }
+ }
+ return rows
 }
 
 function harvestPages(input: HarvestInput, namespace: string, bundle: SourceBundle, findings: Omission[]) {
@@ -106,10 +128,12 @@ function harvestPages(input: HarvestInput, namespace: string, bundle: SourceBund
     if (seenLinks.has(next)) report('Harvest pagination next link repeated')
     seenLinks.add(next)
    }
+   const originals = originalRows(body, kind)
+   need(originals.length === entries.length, 'Harvest response must contain object rows: ' + artifact)
    for (const [offset, raw] of entries.entries()) {
     need(object(raw), 'Harvest row must be an object: ' + artifact)
     const rowId = sourceId(raw.id, 'Harvest row ID')
-    rows.push({ raw, sourceId: invoiceId ? invoiceId + ':' + rowId : rowId, artifact, hash, pointer: '/' + kind + '/' + offset, invoiceId })
+    rows.push({ raw, original: originals[offset], sourceId: invoiceId ? invoiceId + ':' + rowId : rowId, artifact, hash, pointer: '/' + kind + '/' + offset, invoiceId })
    }
   }
   if (next !== null) report('The last captured Harvest page still has a next link')
@@ -317,7 +341,7 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
    const effects: TargetEffect[] = value
     ? [{ targetKind: nativeKinds[kind], targetId: targetId(nativeKinds[kind], id), value }]
     : [{ targetKind: 'archives', targetId: targetId('archives', key), value: { name: 'Harvest ' + kind + ' ' + id,
-     mediaType: 'application/json', base64: Buffer.from(canonicalJson(r)).toString('base64'), semantics: disposition, source } }]
+     mediaType: 'application/json', base64: Buffer.from(row.original).toString('base64'), semantics: disposition, source } }]
    mappings.set(key, { effects })
   }
  }

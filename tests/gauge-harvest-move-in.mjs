@@ -99,6 +99,12 @@ try {
  for (const [name, contents] of Object.entries(files)) {
   assert.equal(Buffer.from(retained.find(r => r.name === name).original.base64, 'base64').toString('utf8'), contents, name)
  }
+ const invoiceArchive = data.archives.find(r => r.value.name === 'Harvest invoices 800')
+ const invoiceDownload = await request('/api/gauge/archives/' + invoiceArchive.id, owner)
+ assert.equal(invoiceDownload.status, 200)
+ const invoiceRow = await invoiceDownload.text()
+ assert.deepEqual(JSON.parse(invoiceRow), JSON.parse(files['invoices.1.json']).invoices[0], 'row download preserves Harvest JSON types')
+ assert(files['invoices.1.json'].includes(invoiceRow), 'row download preserves original number spelling')
  const savedReceipt = JSON.parse(Buffer.from(retained.find(r => r.name === 'harvest-receipt.json').original.base64, 'base64'))
  assert.deepEqual(savedReceipt.entityCounts, preview.entityCounts)
  assert.deepEqual(savedReceipt.omissions, preview.omissions)

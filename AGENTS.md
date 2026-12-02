@@ -28,7 +28,7 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 To install for a real owner instead of a review launch, run the verbs yourself
 from the checkout root. `rer` runs each verb with the exact `@runeditrun/rer`
-version this checkout pins in `package.json` (0.2.134); do not add a local CLI copy.
+version this checkout pins in `package.json` (0.2.174); do not add a local CLI copy.
 
 ```sh
 rer install
@@ -52,8 +52,9 @@ finishes first-run setup at `/setup`. Treat the line as a credential.
 `dev --as PERSONA` starts as a persona or signed out; legacy `dev --login`
 uses the same automatic sign-in. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
-signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. Local runs send no email.
+signed-out visitors sign in and return there. A fresh installation set up with
+the `company` answers opens directly at `/app` after sign-in. Once complete,
+`/setup` opens the app or settings. Local runs send no email.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails

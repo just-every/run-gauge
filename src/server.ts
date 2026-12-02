@@ -11,6 +11,9 @@ import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { runRetainerSchedules } from './gauge/retainer-schedule'
 import { gaugeResponse } from './gauge/http'
+import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
+import firstRun from './first-run.json'
+import { applyCompanyPage, companyHome } from './gauge/company-page'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
@@ -37,10 +40,15 @@ const worker = {
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
+    const home = await companyHome(request, runtimeBindings(env))
+    if (home) return home
     const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
     if (lobby) return lobby
     return dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request)))
   },
 } satisfies ExportedHandler<Bindings>
 
-export default withDemo(worker, { seed: seedDemo })
+const configured = firstRun as typeof firstRun & { content?: FirstRunContent }
+export default withDemo(withFirstRun<Bindings, typeof worker>(worker, {
+  content: configured.content, apply: applyCompanyPage,
+}), { seed: seedDemo })

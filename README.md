@@ -25,7 +25,9 @@ rer dev
 
 `rer dev` alone also works on a fresh checkout: it installs, sets up a local owner and starts the app. Open the `RER_OPEN` link it prints on this computer (it is a sign-in credential: keep it private). The owner finishes first-run setup at `/setup`; afterwards `/` is the Base Lobby with **Sign in**, and Gauge lives at `/app`. Stop the server with `rer dev --stop`.
 
-Gauge starts with no business records. Local operation uses the real Worker with persistent local D1 and Base's native sessions; no model, calendar, mail, accounting or cloud account is needed. The checkout pins Node 22.20.0, pnpm 10.12.4 and the published `@runeditrun/rer` 0.2.4.
+For a new agency, an installer can run `rer setup --answers .rer/local/company-answers.json --non-interactive` with a private JSON file containing `OWNER_EMAIL` and a `company` object. Supply the display name, work timezone, one of Gauge's supported agency currencies, and the public introduction, services and contact details to show customers. The signed-out welcome page at `/` shows the supplied introduction, service names and descriptions, and email, phone and website links. The owner and granted staff open `/app` with the same service information and the agency's saved currency and timezone. The owner can enter the legal profile under Access.
+
+Company setup creates no client, engagement, staff account, grant or billable activity. Client project access still requires an owner invitation. Setup without a company retains the native first-run form. Local operation uses the real Worker with persistent local D1 and Base's native sessions. The checkout pins Node 22.20.0, pnpm 10.12.4 and the published `@runeditrun/rer` 0.2.174.
 
 ## Daily use
 

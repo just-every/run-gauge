@@ -16,7 +16,7 @@ The complete job runs from pipeline and accepted scope through retainers, phase 
 
 ## Operating rules
 
-- New installations start empty. The owner enters real records or imports authorized source data. Existing demo/test fixtures are never a substitute for agency migration or live-provider evidence.
+- New installations start without operational records. On a fresh database, company setup answers can supply the workspace currency and timezone and publish the agency's public introduction, services and contact links. The owner enters real records or imports authorized source data. Existing demo/test fixtures are never a substitute for agency migration or live-provider evidence.
 - US-first means USD new-business defaults, US billing addresses and payment terms, sales-tax provider handoff, card/ACH through the agency merchant account and IANA timezones with daylight-saving handling. Exact money carries currency; durations remain whole seconds, separate from billing increments. Clients and engagements may bill in another ISO currency under SETUP-005. No implicit FX: conversion uses only SETUP-003's owner-approved, effective-dated rates, and historical AUD records never silently convert.
 - Every page, read, write, API, download and callback checks current native or scoped integration authority at the handler; writes recheck grants in the committing transaction. Revocation takes effect at the next request. Browser writes check origin, credentials stay private, and restored data never imports authority.
 - Every write uses a request key. Same key and content yields the original outcome; different content is refused. External commands also carry stable source/action identity and reconcile uncertain results before another attempt.

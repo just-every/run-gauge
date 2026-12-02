@@ -1,0 +1,7 @@
+{
+  "opens": "the agency's services and client sign-in at /, and the signed-in workspace at /app",
+  "takes": {
+    "about": { "label": "public agency introduction" },
+    "offers": { "label": "public agency services" }
+  }
+}

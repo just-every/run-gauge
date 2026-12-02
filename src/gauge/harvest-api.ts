@@ -15,10 +15,14 @@ const harvestZones = new Map([
 ])
 const nativeKinds: Record<string, string> = { clients: 'clients', users: 'people', projects: 'engagements', task_assignments: 'tasks', time_entries: 'time' }
 const paymentEndpoint = /^invoices\/([1-9]\d*)\/payments$/
+function currencyCode(value: unknown) {
+ need(typeof value === 'string' && /^[A-Z]{3}$/.test(value), 'Missing or invalid Harvest currency')
+ return value
+}
 const dateField: Record<string, string> = { time_entries: 'spent_date', expenses: 'spent_date', estimates: 'issue_date', invoices: 'issue_date', invoice_payments: 'paid_date' }
 
 type Captured = { raw: Value; sourceId: string; artifact: string; hash: string; pointer: string; invoiceId?: string }
-type Omission = { kind: string; sourceId?: string; reason: string }
+type Omission = { kind: string; sourceId?: string; reason: string; fields?: string[] }
 type Tally = { input: number; carried: number; evidenceOnly: number; notCarried: number }
 
 const object = (v: unknown): v is Value => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -41,7 +45,7 @@ function pageLink(link: unknown, endpoint: string) {
  let url: URL
  try { url = new URL(link) } catch { throw new Fault('Invalid Harvest page link') }
  need(url.origin === 'https://api.harvestapp.com' && url.pathname === '/v2/' + endpoint && !url.username && !url.password && !url.hash, 'Harvest page link changed endpoint')
- need([...url.searchParams.keys()].every(key => ['page', 'per_page', 'cursor'].includes(key)), 'Harvest page link contains an unexpected filter')
+ need([...url.searchParams.keys()].every(key => ['page', 'per_page', 'cursor', 'ref'].includes(key)), 'Harvest page link contains an unexpected filter')
  return link
 }
 
@@ -84,6 +88,10 @@ function harvestPages(input: HarvestInput, namespace: string, bundle: SourceBund
     throw error
    }
    need(object(page) && Array.isArray(page[kind]) && object(page.links) && Object.hasOwn(page.links, 'next'), 'Invalid Harvest response envelope: ' + artifact)
+   for (const relation of ['first', 'last', 'previous']) {
+    if (page.links[relation] != null) pageLink(page.links[relation], endpoint)
+   }
+   if (index === 1 && page.links.previous != null) report('First captured Harvest page has a previous link')
    const entries = page[kind] as unknown[]
    need((recordCount += entries.length) <= 1000, 'Harvest API package exceeds 1000 input rows')
    if (page.total_entries != null && page.total_entries !== expected) report('Harvest response total_entries disagrees with the independent count')
@@ -105,7 +113,7 @@ function harvestPages(input: HarvestInput, namespace: string, bundle: SourceBund
    }
   }
   if (next !== null) report('The last captured Harvest page still has a next link')
-  if (!Number.isSafeInteger(expected) || expected !== rows.length) report('Independent count differs from the number of captured rows')
+  if (!Number.isSafeInteger(expected) || expected !== new Set(rows.map(r => r.sourceId)).size) report('Independent count differs from the number of distinct captured source IDs')
   const group = records.get(kind) ?? []
   records.set(kind, group.concat(rows))
  }
@@ -139,6 +147,7 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
  const data = (kind: string) => captured.get(kind) ?? []
  const index = (kind: string) => new Map(data(kind).map(row => [row.sourceId, row.raw]))
  const clients = index('clients'), people = index('users'), projects = index('projects'), tasks = index('tasks'), invoices = index('invoices')
+ const billingCurrency = (project: Value) => currencyCode(project.currency ?? clients.get(ref(project, 'client'))?.currency ?? currency)
  const targetId = (kind: string, id: string) => 'hv_' + sha256(namespace + ':' + kind + ':' + id).slice(0, 32)
  const projectTasks = new Map<string, string>()
  for (const row of data('task_assignments')) {
@@ -147,6 +156,7 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
    findings.push({ kind: 'task_assignments', sourceId: row.sourceId, reason: 'Multiple assignment IDs for the same project and task' })
   projectTasks.set(key, row.sourceId)
  }
+ const activeMemberships = new Set<string>()
  const members = new Map<string, Captured[]>()
  const contacts = new Map<string, Captured[]>()
  for (const [kind, groups] of [['user_assignments', members], ['contacts', contacts]] as const)
@@ -190,13 +200,15 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
      need(day >= from && day <= to, 'Record is outside the reviewed Harvest history range')
     }
     if (kind === 'clients') {
-     need(typeof r.is_active === 'boolean' && typeof r.currency === 'string' && /^[A-Z]{3}$/.test(r.currency), 'Harvest client status or currency is missing')
-     value = { name: name(r), billingCurrency: r.currency, contacts: [...new Map((contacts.get(id) ?? []).map(row => [row.sourceId, row])).values()].map(contact), source: { ...source, active: r.is_active } }
+     need(typeof r.is_active === 'boolean', 'Harvest client status is missing')
+     value = { name: name(r), billingCurrency: currencyCode(r.currency ?? currency), contacts: [...new Map((contacts.get(id) ?? []).map(row => [row.sourceId, row])).values()].map(contact), source: { ...source, active: r.is_active } }
      if (r.address) receipt(kind, id, 'Unstructured billing address retained in the original; no postal fields inferred')
     }
     if (kind === 'users') {
      need(typeof r.is_active === 'boolean' && typeof r.is_contractor === 'boolean', 'Harvest user status is missing')
      value = { name: fullName(r), timezone: personZone(r), contractor: r.is_contractor, source: { ...source, active: r.is_active, emailHash: typeof r.email === 'string' ? sha256(r.email.trim().toLowerCase()) : null } }
+     const fields = ['weekly_capacity', 'default_hourly_rate', 'cost_rate', 'roles', 'access_roles', 'has_access_to_all_future_projects', 'telephone'].filter(field => r[field] != null)
+     if (fields.length) omissions.push({ kind, sourceId: id, fields, reason: 'These roster fields remain in the original. Native calendars, rate cards and access grants require review.' })
      if (r.is_active) receipt(kind, id, 'Sign-in and role need a separate owner-reviewed access transfer')
     }
     if (kind === 'projects') {
@@ -208,16 +220,15 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
      need(lead && people.has(lead), 'Review a responsible lead for this project')
      const memberIds = [...new Set(assignments.filter(a => a.raw.is_active).map(a => ref(a.raw, 'user')))].filter(user => people.get(user)?.is_active === true)
      need(typeof r.is_active === 'boolean' && typeof r.is_billable === 'boolean', 'Harvest project status is missing')
-     const commercialCurrency = clients.get(client)!.currency
-     need(typeof commercialCurrency === 'string' && /^[A-Z]{3}$/.test(commercialCurrency), 'Harvest project client currency is missing')
      value = { name: name(r), clientId: targetId('clients', client), leadId: targetId('people', lead), members: memberIds.map(user => targetId('people', user)),
-      scope: r.notes ?? '', currency: commercialCurrency, timezone, source: { ...source, active: r.is_active, code: r.code ?? null, startsOn: r.starts_on ?? null, endsOn: r.ends_on ?? null, billable: r.is_billable } }
+      scope: r.notes ?? '', currency: billingCurrency(r), timezone, source: { ...source, active: r.is_active, code: r.code ?? null, startsOn: r.starts_on ?? null, endsOn: r.ends_on ?? null, billable: r.is_billable } }
      if (!r.is_active) receipt(kind, id, 'Source archive flag retained; new time is blocked on the archived engagement')
      if (r.budget != null || r.fee != null) receipt(kind, id, 'Source budget and fees retained in the original; native terms require approval')
     }
     if (kind === 'task_assignments') {
      const project = ref(r, 'project'), task = ref(r, 'task'), definition = tasks.get(task)
      need(projects.has(project) && definition, 'Source project or task definition is missing')
+     need(typeof r.billable === 'boolean' && typeof r.is_active === 'boolean' && typeof definition.is_active === 'boolean', 'Source task billability or archive flag is missing')
      value = { name: name(definition), engagementId: targetId('engagements', project), status: 'todo', remainingSeconds: 0, billable: r.billable, source: { ...source, taskId: task, active: r.is_active && definition.is_active, billable: r.billable } }
      if (value.source.active === false) receipt(kind, id, 'Source archive flag retained; new time is blocked on the archived task')
     }
@@ -230,23 +241,26 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
      need(r.billable_rate != null || !r.billable, 'Source billable time lacks its historical rate')
      const billMinor = r.billable ? charge(billingSeconds ?? rawSeconds, integer(minor(r.billable_rate), 'Source billable rate')) : 0
      const invoiceId = r.invoice == null ? null : ref(r, 'invoice')
+     need(!invoiceId || r.is_billed, 'Time linked to a source invoice cannot be marked unbilled')
+     const sourceInvoice = invoiceId ? invoices.get(invoiceId) : null
+     need(!sourceInvoice || ref(sourceInvoice, 'client') === client, 'Source time and invoice belong to different clients')
+     need(clients.has(client) && p && ref(p, 'client') === client, 'Source time project or client is missing or inconsistent')
+     const projectCurrency = billingCurrency(p)
      const evidence = { ...source, rawSeconds, billingSeconds, billMinor, costMinor, billed: r.is_billed, invoiceId,
-      clockInstants: 'not-supplied', approved: r.approval_status == null ? (r.is_closed ?? null) : r.approval_status === 'approved', approvalStatus: r.approval_status ?? null, locked: r.is_locked ?? null, currency: clients.get(client)?.currency ?? null }
-     const clientCurrency = clients.get(client)?.currency
-     need(typeof clientCurrency === 'string' && /^[A-Z]{3}$/.test(clientCurrency), 'Source time client or currency is missing')
-     addHarvestTimeControl(timeControls, [client, workDate.slice(0, 7), clientCurrency].join('/'), evidence, r.billable)
-     if (r.is_billed && (!invoiceId || invoices.get(invoiceId)?.client?.id !== Number(client))) receipt(kind, id, 'Original invoice is unavailable; source-billed time still cannot rebill')
+      clockInstants: 'not-supplied', approved: r.approval_status == null ? (r.is_closed ?? null) : r.approval_status === 'approved', approvalStatus: r.approval_status ?? null, locked: r.is_locked ?? null, currency: projectCurrency, costCurrency: currency }
+     addHarvestTimeControl(timeControls, [client, workDate.slice(0, 7), projectCurrency].join('/'), evidence, r.billable)
+     if (r.is_billed && !sourceInvoice) receipt(kind, id, 'Original invoice is unavailable; source-billed time still cannot rebill')
      if (r.external_reference?.permalink) receipt(kind, id, 'External reference held in the original; Gauge did not fetch or recreate the linked item')
      if ((r.approval_status && r.approval_status !== 'unsubmitted') || r.is_locked) receipt(kind, id, 'Source approval and lock retained as evidence; native time is a draft')
      if (r.started_time || r.ended_time) receipt(kind, id, 'Source clock labels held in the original; native time uses the work date and exact duration')
-     if (r.is_running || rawSeconds === 0 || !p || !person || !definition || !assignment || ref(p, 'client') !== client) {
+     if (r.is_running || rawSeconds === 0 || !person || !definition || !assignment) {
       historicalOnly = true
       throw new Fault(r.is_running || rawSeconds === 0
        ? 'Running or zero-duration source time cannot become a stopped native time entry'
        : 'Source person, project, client or task assignment could not be joined')
      }
      value = { engagementId: targetId('engagements', project), personId: targetId('people', user), taskId: targetId('tasks', assignment!), service: name(definition!),
-      notes: r.notes ?? '', billable: r.billable, start: null, end: null, durationSeconds: rawSeconds, workDate, timezone: personZone(person!), status: 'draft', currency: clientCurrency, source: evidence }
+      notes: r.notes ?? '', billable: r.billable, start: null, end: null, durationSeconds: rawSeconds, workDate, timezone: personZone(person!), status: 'draft', currency: projectCurrency, source: evidence }
     }
     if (kind === 'tasks') receipt(kind, id, 'Global Harvest task template retained; Gauge tasks are scoped to imported project assignments')
     if (kind === 'contacts') {
@@ -259,17 +273,30 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
      need(projects.has(ref(r, 'project')) && user, 'Source project or assigned person is missing')
      need(typeof r.is_active === 'boolean' && typeof r.is_project_manager === 'boolean', 'Source assignment status is missing')
      nativeRelationship = r.is_active && user.is_active === true
+     if (nativeRelationship) {
+      const membership = ref(r, 'project') + ':' + ref(r, 'user')
+      need(!activeMemberships.has(membership), 'Multiple active assignment IDs refer to the same project membership')
+      activeMemberships.add(membership)
+     }
      if (!nativeRelationship) receipt(kind, id, 'Inactive assignment or archived person retained as evidence; no active project membership created')
     }
     if (['expenses', 'estimates', 'invoices', 'invoice_payments'].includes(kind)) {
      const invoice = row.invoiceId ? invoices.get(row.invoiceId) : undefined
      const clientId = kind === 'invoice_payments' ? invoice && ref(invoice, 'client') : ref(r, 'client')
-     const financialCurrency = r.currency ?? invoice?.currency ?? clients.get(clientId ?? '')?.currency
-     need(clientId && clients.has(clientId) && typeof financialCurrency === 'string', 'Source financial client, invoice or currency is missing')
+     need(clientId && clients.has(clientId), 'Source financial client or invoice is missing')
+     let financialCurrency: string
+     if (kind === 'expenses') {
+      const project = projects.get(ref(r, 'project'))
+      need(project && ref(project, 'client') === clientId, 'Source expense project and client must match')
+      financialCurrency = billingCurrency(project)
+     } else {
+      financialCurrency = currencyCode(invoice ? invoice.currency : r.currency)
+     }
+     need(r.currency == null || r.currency === financialCurrency, 'Source currency conflicts with its parent')
      const amount = minor(kind === 'expenses' ? r.total_cost : r.amount)
      const due = kind === 'invoices' ? minor(r.due_amount) : 0
-     const paid = kind === 'invoices' ? minor(r.paid_amount) : 0
-     need(kind !== 'invoices' || amount === due + paid, 'Harvest invoice amount, paid and due do not reconcile')
+     const paid = kind === 'invoices' ? amount - due : 0
+     if (kind === 'invoices' && r.paid_amount != null) need(paid === minor(r.paid_amount), 'Harvest invoice amount, paid and due do not reconcile')
      const bucket = financial[[kind, clientId, r[dateField[kind]].slice(0, 7), financialCurrency].join('/')] ??= { count: 0, amountMinor: 0, dueMinor: 0, paidMinor: 0 }
      bucket.count++; bucket.amountMinor += amount; bucket.dueMinor += due; bucket.paidMinor += paid
      need(Object.values(bucket).every(Number.isSafeInteger), 'Harvest financial total exceeds exact integer range')
@@ -302,7 +329,7 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
   const ids = new Map(data('invoice_payments').filter(p => p.invoiceId === row.sourceId).map(p => [p.sourceId, p.raw]))
   try {
    const paid = [...ids.values()].reduce((sum, r) => sum + minor(r.amount), 0)
-   if (paid !== minor(row.raw.paid_amount)) findings.push({ kind: 'invoices', sourceId: row.sourceId, reason: 'Source payments do not reconcile to invoice paid amount' })
+   if (paid !== minor(row.raw.amount) - minor(row.raw.due_amount)) findings.push({ kind: 'invoices', sourceId: row.sourceId, reason: 'Source payments do not reconcile to invoice paid amount' })
   } catch (error) {
    if (!(error instanceof Fault)) throw error
    findings.push({ kind: 'invoices', sourceId: row.sourceId, reason: error.message })
@@ -313,6 +340,6 @@ export function harvestApi(input: HarvestInput, expectedCurrency: string) {
   const bytes = Buffer.from(canonicalJson(value))
   bundle.artifacts.push({ name, size: bytes.length, sha256: sha256(bytes), original: { status: 'available', base64: bytes.toString('base64') } })
  }
- return { bundle, namespace, currency, currencyPolicy: 'agency-currency', findings, omissions, timeControls, financial, entityCounts: counts,
+ return { bundle, namespace, currency, currencyPolicy: 'source-project-currency', findings, omissions, timeControls, financial, entityCounts: counts,
   mapping: { version: 'gauge-harvest-1', map: (record: SourceRecord) => mappings.get(record.kind + ':' + record.sourceId)! } }
 }

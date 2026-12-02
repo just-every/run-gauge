@@ -129,7 +129,7 @@
   "per_page": 125,
   "page": 2,
   "total_pages": 3,
-  "total_entries": 361,
+  "total_entries": 360,
   "next_page": 3,
   "previous_page": 1,
   "links": {"first":"https://api.harvestapp.com/v2/time_entries?page=1&per_page=125","next":"https://api.harvestapp.com/v2/time_entries?page=3&per_page=125","previous":"https://api.harvestapp.com/v2/time_entries?page=1&per_page=125","last":"https://api.harvestapp.com/v2/time_entries?page=3&per_page=125"}

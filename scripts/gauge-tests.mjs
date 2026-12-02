@@ -7,6 +7,7 @@ import { basename } from 'node:path'
 const suites = [
  ["node", "tests/gauge-mail-off.mjs"],
  ["node", "tests/gauge-harvest-move-in.mjs"],
+ ["node", "--test", "tests/gauge-harvest-review.mjs"],
  ["node", "tests/gauge-late-fees.mjs"],
  ["node", "tests/gauge-saved-reports.mjs"],
  ["node", "tests/gauge-vendor-commitments.mjs"],
@@ -125,6 +126,7 @@ const groups = [
   "gauge-currency.mjs",
   "gauge-harvest-history.mjs",
   "gauge-harvest-move-in.mjs",
+  "gauge-harvest-review.mjs",
   "gauge-rate-cards.mjs",
   "gauge-pipeline.mjs"
  ],

@@ -1,7 +1,7 @@
 # Synthetic Harvest API v2 capture
 
 München & Co. is one of six fictional clients of a 24-person agency. Every
-address uses example.com. Each numbered JSON file is a synthetic response body
+address uses example.com or example.test. The source owner matches the local test owner. Each numbered JSON file is a synthetic response body
 in the documented Harvest API v2 shape, including the pagination envelope. The
 manifest is an independent import control, outside the Harvest response.
 

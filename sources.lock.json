@@ -446,7 +446,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "920dd9a8ff599a517c1bb7b7251c1572cfa14f0a3217c60327926b2d9c285eff",
+      "sha256": "e95563c61b8bfcd14ef9d8519ba183d015743856c124928eab5eb0980b310b91",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "53b6da9907132a71380ddaa2f75fc6ccc1d7c1def4d104d8cb5e3bda3d2ebba8",
+      "sha256": "4d7c985d0068091d5dc7fbdd311dfefc17f60a24046d731869dd0f5c17183c91",
       "executable": false
     },
     "DEMO.md": {
@@ -534,7 +534,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "01ce0defb968f63a3a856c9a50b54ee83035a6a19b5e7e145bdf7b40b0a8ce74",
+      "sha256": "07a1c301b6ec4a5e366b73f673528dabe32a15cfc4894cf8b2cf5e3288371962",
       "executable": false
     },
     "docs/engagements.md": {
@@ -966,7 +966,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "6e72ffc8749618c5e667a255ea240a280572764233ffc3b786080efc421d4ea3",
+      "sha256": "524c1e48a93035e0fa480a6ed95d11376d3ff408383edd5ac06e3a6e4c8e5e02",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1394,7 +1394,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "ae2305d4b8e145d74849a3a1ed967faea6093bfbda681c879b71250875d3d823",
+      "sha256": "936e8d7965b863e86c2c062cfab41e5bde06e7b1e2380ef686f4247476035afd",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -1838,7 +1838,7 @@
       "executable": false
     },
     "src/gauge/harvest-api.ts": {
-      "sha256": "f5401ba04465e1f8d67edb6015ea6a3f0f596b9d4de66e0f8ca3a329cb8cc8ad",
+      "sha256": "36a50c70fcfc7cd985706929c6d6b89eec3ec99cc403c3bb3ba8b94f65dbdb84",
       "executable": false
     },
     "src/gauge/harvest-coverage.ts": {
@@ -1866,7 +1866,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "763c88e4f9646da660a797f01115b4affc5129abc05447d10ce0fd1cf1b6c5a4",
+      "sha256": "3c027706b104c19d8d61ee244a8465e4de3d9a5959706f8759ad320cdef2cad4",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2390,7 +2390,7 @@
       "executable": false
     },
     "src/gauge/time.ts": {
-      "sha256": "aa1927277ddeec7225818898aa9f408cf5138b2b54d03432ebedbf043382195d",
+      "sha256": "6916d4fffe074faf01857b3bc89c497e3e31d69233f12c8a6524398a4dec1dab",
       "executable": false
     },
     "src/gauge/timesheets.ts": {
@@ -2522,7 +2522,7 @@
       "executable": false
     },
     "src/gauge/ui-harvest-history.ts": {
-      "sha256": "4a8b806462005c3b22e1b355e3f3e07030eb1739e9a6416d88bf8ef6a9134fda",
+      "sha256": "62dd8fc5f7f7460ee7eda37a1e2c9333a803c775278a3a957b4311b509da6dfe",
       "executable": false
     },
     "src/gauge/ui-invoice-delivery.ts": {
@@ -2570,7 +2570,7 @@
       "executable": false
     },
     "src/gauge/ui-operations.ts": {
-      "sha256": "b05a80c6542a1fc533eab568d4db32e92dcd3bd405ca6e1f6d79df4fbd3fd27a",
+      "sha256": "9b538b4a794c06475f3da60f02f59b5be5797228782cfeb31f30a2815379e72c",
       "executable": false
     },
     "src/gauge/ui-performance.ts": {
@@ -4582,7 +4582,7 @@
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/invoices.1.json": {
-      "sha256": "717778e27d373777c6b61e573bcedcd6a7740c6aa44292a68715fe8aeb12de06",
+      "sha256": "e0ce2b726a2aacc5722a0b4a3590f0bc095a9d172ef98580896f65e7433a12dc",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/invoices/800/payments.1.json": {
@@ -4590,15 +4590,15 @@
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/manifest.json": {
-      "sha256": "f045ef448213a2a0ffa1f5aaad2766bfad2155f1d0c804516000fb33678220b9",
+      "sha256": "b6aa4b545acae3e58ba2b3ab1869849d6a77717d336e2ecb7d3a6c3f0cb1a69e",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/projects.1.json": {
-      "sha256": "f3fe6563452b1b0ec0625b302028a59eed697c11b8ba176dbb23c87b73940e2c",
+      "sha256": "e8adc4aa29e93891888f6de4bca749e052cfe70abbb339c8af86645ce42ff9b5",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/README.md": {
-      "sha256": "10e5568b6e111016d0e422718b439b078b40d942a613b52f463de6013194476f",
+      "sha256": "83d6f84a81209083da60c481e1453aefe764a8da6c2bf4f34f72224c71766746",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/task_assignments.1.json": {
@@ -4610,15 +4610,15 @@
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/time_entries.1.json": {
-      "sha256": "9873fae441be8b2da5a9a7be8df3712c7ff6aebd9000ee48231f7603baa7a883",
+      "sha256": "579bef037d2fbdfc8d9d0da627034ad79783e412f0d6290607057404aad9c41c",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/time_entries.2.json": {
-      "sha256": "0e0538d8cf92db718565ee0ca63d8027e442d8a719c8541f235b1cb1db81018a",
+      "sha256": "06e90d74d3ab539b4be3c547e96aec30a40564e6474230ef258d08af1d47f443",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/time_entries.3.json": {
-      "sha256": "e08ed7128ac9665950c07e20a4c82e14703d437c0572ec0f2f6e2be8fa1f86a7",
+      "sha256": "f63f05b28ef7310c4e08d56abcdbc1edd27bbc38fd53e08bb48ed57d41648166",
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/user_assignments.1.json": {
@@ -4626,7 +4626,7 @@
       "executable": false
     },
     "tests/fixtures/harvest-api-v2/users.1.json": {
-      "sha256": "c7525fa50b488ae63671f4cebcbcd903bd9e231b47aa535e401a7ddd4f36a167",
+      "sha256": "1072927df320170896030f4752bf93cff05ffd869d7ae8992e5709d1e2fe9594",
       "executable": false
     },
     "tests/fixtures/harvest-finance.mjs": {
@@ -4834,7 +4834,11 @@
       "executable": false
     },
     "tests/gauge-harvest-move-in.mjs": {
-      "sha256": "106f690f4ac3a3de4adec05aa355eb181a357e18a6c93b911ec3fb1c06a52c4c",
+      "sha256": "704009d63020139e45dc9d9aa232bc54081765838a37086f942c3eec038d76eb",
+      "executable": false
+    },
+    "tests/gauge-harvest-review.mjs": {
+      "sha256": "cfff4aefa83c039319bab8efc949bf4fcdb3ffaa0c98c48adb027c2347fddd7d",
       "executable": false
     },
     "tests/gauge-invoice-corrections.mjs": {

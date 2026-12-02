@@ -26,11 +26,15 @@ validates the supplied page sequence and never follows a link.
 The manifest declares `format: "harvest-api-v2"`, the stable Harvest account
 `namespace`, `administrator: true`, `coverage: "all-records"`, agency
 `currency` and IANA `timezone`, and inclusive `historyRange: {from,to}`.
-Provide independently checked input row `counts` by endpoint, including each
-invoice payments endpoint. For multipage captures, `pageRequests` lists exact
+Provide independently checked counts of distinct source IDs in `counts` for each
+endpoint, including each invoice’s payments. The receipt also counts physical
+rows, so an overlapping page is visible and cannot cover a missing ID. For multipage captures, `pageRequests` lists exact
 follow-up request URLs per endpoint. `timeControls` keys are
 `clientId/YYYY-MM/currency` and contain the raw, rounded, billed, unbilled,
-cost and bill totals described below. `financialControls` keys are
+cost and bill totals described below. The key’s currency is the project billing
+currency. Labor costs use the agency currency. Expenses use the project
+currency. Invoice paid totals reconcile the sum of distinct payments to the
+invoice amount less its outstanding balance. `financialControls` keys are
 `endpoint/clientId/YYYY-MM/currency` (use `invoice_payments` for payments)
 and each contains `count`, `amountMinor`, `dueMinor`, and `paidMinor`.
 Dates and amounts come from the source reports. `projectLeads` supplies the
@@ -63,8 +67,14 @@ cannot rebill. A running timer stays in custody and is listed by ID. Source task
 and project archive flags block new time while history stays readable.
 Retainers, deleted records absent from the capture, receipt bytes and the
 targets of external links are outside this door's evidence. The original files
-remain downloadable with `harvest-receipt.json` to authorized finance operators. Credentials and
-credential-bearing download links must be excluded from the capture.
+remain downloadable with `harvest-receipt.json` to authorized finance operators.
+Exclude share credentials such as the invoice or estimate `client_key` and
+credential-bearing download links before uploading. Gauge preserves the exact
+submitted bytes.
+
+This door accepts one complete account capture of up to 1,000 physical rows,
+128 page files, 2 MiB per file, and 8 MiB per command request. A larger account
+cannot currently be moved in stages through this door.
 
 ## Harvest report files
 

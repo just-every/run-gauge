@@ -136,6 +136,20 @@ seed's personas (`admin@dev.localhost` and so on). `rer dev --as PERSONA` starts
 another persona or `signed-out`; legacy `rer dev --login` uses the same
 automatic sign-in. No email is sent.
 
+To rehearse a client invitation or a fresh native sign-in locally, select
+`MAIL_PROVIDER=development`, stop dev, add `RER_GAUGE_LOCAL_INBOX=1` to the
+private `.dev.vars` file and restart dev. The mailbox captures auth mail inside
+local D1. From a local script, read the checkout key with
+`readDevKey(root)` from `src/modules/operator-auth/dev/sign-in-as.mjs`, then
+GET `/__dev/mail` with that value in the `x-rer-dev-key` request header. Use
+the intended recipient's newest invitation or sign-in message in their own
+session. To sign in as the owner with native authority, POST the owner's
+email to `/auth/magic-link` with the app origin in `Origin`. Submit the
+received link's token in the body of a same-origin POST to `/auth/confirm`.
+Keep credentials and message bodies out of logs and evidence. The opt-in
+dev inbox has a 30-minute read window. Archive restore starts with an empty
+inbox. Remove the setting and restart dev to close the mailbox.
+
 Dev and preview are managed servers. In a terminal the first invocation stays
 active while serving; without one, `rer dev` returns once the app is ready and
 leaves it running (see the launch section above). Use `rer dev --stop` or

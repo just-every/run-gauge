@@ -1242,7 +1242,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "664ae5ee84a1d43a5c1b2ad1a8fe63b1e89300d5033d6eeb8e25feb11bb3d366",
+      "sha256": "676df7857ccb423f29da08bc6a4483848e4f771b650931f6e0cfbaa59310d7f8",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -2746,7 +2746,7 @@
       "executable": false
     },
     "src/mail.server.mjs": {
-      "sha256": "37582acd15d4d9b73e97c0c69e72e0cbbd791cbc0ce62cdcdc28e38473b1f86b",
+      "sha256": "ed6716dc3875e923c4f489175c09ff7e53a87d6b933f379fbc3be0a53444747d",
       "executable": false
     },
     "src/modules/ai/client.mjs": {
@@ -4434,7 +4434,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "79540e700d89d02af4df1297bd844c0e58f0a4758a647eda87d873a8b7109168",
+      "sha256": "897fec7bf4b5c1303b7c07334167d9e97349db2fb4c504ef71f1f3d0c718c726",
       "executable": false
     },
     "src/server.ts": {

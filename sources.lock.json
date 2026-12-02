@@ -4811,7 +4811,7 @@
       "executable": false
     },
     "tests/gauge-portability.mjs": {
-      "sha256": "427fc3fb2dab3294fd29352db6c2fcd2bd3ce4e3c73c1014724745912a733cdb",
+      "sha256": "4ab658be40912bdb09ea827f979b3ecc3df05aab6f84bf16986761336e66827c",
       "executable": false
     },
     "tests/gauge-portfolio.mjs": {

@@ -31,13 +31,14 @@ export async function portability(source,{verifyRestored}={}){
   const rows=(items,table)=>items.filter(item=>item.table===table).map(item=>item.row)
   const [claim]=rows(archived,'oa_bootstrap'),operators=rows(archived,'oa_operators')
   assert(operators.some(o=>o.id===claim.claim_id&&o.role==='owner'&&o.status==='active'))
-  const held=operators.filter(o=>o.id!==claim.claim_id&&!o.email.toLowerCase().endsWith('@dev.localhost'))
-  assert(held.length>0,'The archive contains accounts that need fresh invitations')
-  const heldIds=new Set(held.map(o=>o.id))
+  const held=new Map(operators.filter(o=>o.id!==claim.claim_id&&!o.email.toLowerCase().endsWith('@dev.localhost'))
+   // The native status-change trigger fences links issued before the hold.
+   .map(o=>[o.id,{...o,status:'inactive',version:o.version+Number(o.status!=='inactive')}]))
+  assert(held.size>0,'The archive contains accounts that need fresh invitations')
   const cancellations=new Map(rows(archived,'oa_invitation_cancellations').map(row=>[row.operator_id,row]))
-  for(const {id,version} of held)cancellations.set(id,{operator_id:id,operator_version:version})
+  for(const {id,version} of held.values())cancellations.set(id,{operator_id:id,operator_version:version})
   const restoredRow=(table,row)=>table==='oa_auth_settings'?{...row,idp_sign_in:0,first_setup:0,generation:row.generation+1}
-   :table==='oa_operators'&&heldIds.has(row.id)?{...row,status:'inactive'}:row
+   :table==='oa_operators'?held.get(row.id)??row:row
   for(const table of manifest.tables){const actual=await restored.env.DB.prepare(`SELECT COUNT(*) n FROM "${table.name}"`).first();assert.equal(actual.n,table.name==='oa_invitation_cancellations'?cancellations.size:table.count,table.name)}
   assert.equal((await restored.env.DB.prepare('SELECT COUNT(*) n FROM g_api_keys').first()).n,0,'a restored installation holds no utilization key')
   assert.equal((await restored.env.DB.prepare('SELECT COUNT(*) n FROM g_app_keys').first()).n,0,'a restored installation holds no app credential')

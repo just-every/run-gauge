@@ -722,7 +722,7 @@ export async function clientPortalJourney(h,browser,{lead,worker,manager,staff,f
  assert(!records[0].tables.some(t=>t.name==='g_client_portal_authority'),'Project recipient authority never travels in business archives')
  assert(records.filter(r=>r.kind==='part').flatMap(r=>r.items).some(r=>r.table==='g_audit'&&String(r.row.data).includes('Sponsor project access')),'Business consent history remains portable without execution authority')
  await service.exports.abort(archiveId)
- const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,resolve}=await import('node:path'),{execFileSync}=await import('node:child_process'),{getPlatformProxy}=await import('wrangler'),{harness}=await import('./gauge-harness.mjs')
+ const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,resolve}=await import('node:path'),{execFileSync}=await import('node:child_process'),{getPlatformProxy}=await import('wrangler'),{harness,reinviteRestored}=await import('./gauge-harness.mjs')
  const destination=await mkdtemp(join(tmpdir(),'gauge-client-restore-'));let proxy,restored
  try{
   execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--persist-to',destination,'--config','wrangler.jsonc'],{stdio:'pipe',maxBuffer:8*1024*1024,env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}})
@@ -746,10 +746,7 @@ export async function clientPortalJourney(h,browser,{lead,worker,manager,staff,f
   assert.deepEqual((await proxy.env.DB.prepare('SELECT id,request_id,submission_id,name,digest,hex(bytes) AS body FROM g_intake_files ORDER BY id').all()).results,intakeFiles.results,'Every input file and digest survives without recipient authority')
   await proxy.dispose();proxy=undefined
   restored=await harness({persistenceDirectory:destination,beforeLogin:async({request})=>assert.equal((await request(path,alice.cookie)).status,401,'Pre-restore client session is invalid')})
-  assert.equal((await restored.post('/auth/magic-link',{email:invite.contact})).status,202)
-  const link=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0]),confirmation=await restored.post('/auth/confirm',{token:link.searchParams.get('token')})
-  assert.equal(confirmation.status,303)
-  const freshCookie=confirmation.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  const freshCookie=await reinviteRestored(restored,invite.contact)
   for(const door of [path,`/app/client-projects/${project.id}`])assert.equal((await restored.request(door,freshCookie)).status,403,'Fresh matching email restores no project authority')
   const fresh=await restored.cmd('client:invite-project',invite)
   const restoredRead=async()=>{const response=await restored.request(path,freshCookie);assert.equal(response.status,200);return response.json()}

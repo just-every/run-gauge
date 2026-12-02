@@ -78,6 +78,17 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  }catch(error){await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true});throw error}
 }
 
+export async function reinviteRestored(h,email) {
+ const operator=await h.db.prepare('SELECT id,display_name,role,status FROM oa_operators WHERE email=?').bind(email).first()
+ assert.equal(operator.status,'inactive')
+ const mails=h.mails.length
+ assert.equal((await h.post('/auth/magic-link',{email})).status,202)
+ assert.equal(h.mails.length,mails,'A restored account cannot get a sign-in link before a fresh invitation')
+ const invited=await h.invite(operator.display_name,operator.role,email)
+ assert.equal(invited.id,operator.id,'Accepting a fresh invitation retains the restored operator identity')
+ return invited.cookie
+}
+
 // Record an explicit, attributed client acceptance through the production HTTP door.
 export async function recordMilestoneAcceptance(h,id,cookie=h.owner) {
  const row=(await h.state()).data.milestones.find(r=>r.id===id)

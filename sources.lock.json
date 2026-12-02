@@ -4699,7 +4699,7 @@
       "executable": false
     },
     "tests/gauge-base-portability.mjs": {
-      "sha256": "51788a7b5fab176d35b1abe69074e50cba7d46621952f8926b22857210e22328",
+      "sha256": "c4a316ff6a7b92742121ddb8b62ca0ca96e73dbf099f550a4712ad81440b462c",
       "executable": false
     },
     "tests/gauge-cash-assumptions.mjs": {
@@ -4767,7 +4767,7 @@
       "executable": false
     },
     "tests/gauge-harness.mjs": {
-      "sha256": "6c3fa2f1a86e57bcc0b81000eaec5bb5196c84a3fa19633cceeeb2148e8bf051",
+      "sha256": "b2a84153b7622635358ddb4e33b98aac70a4ecdd77433f83c86cb9545ed9ae64",
       "executable": false
     },
     "tests/gauge-harvest-history.mjs": {
@@ -4803,7 +4803,7 @@
       "executable": false
     },
     "tests/gauge-milestone-delivery.mjs": {
-      "sha256": "a7ce090e952de992e2242ad2638e7907a3d7f7b4e5d7f081cfd50d5678cdca98",
+      "sha256": "034b01ac8cfe27fb431532e3f2b13af671014ce4ad5477c035910afee1128851",
       "executable": false
     },
     "tests/gauge-pipeline.mjs": {
@@ -4811,7 +4811,7 @@
       "executable": false
     },
     "tests/gauge-portability.mjs": {
-      "sha256": "4a2c46871054f62ca1bbf15cb4d86ef4636bc7bc8f82ae1b69125a5ae0c85269",
+      "sha256": "427fc3fb2dab3294fd29352db6c2fcd2bd3ce4e3c73c1014724745912a733cdb",
       "executable": false
     },
     "tests/gauge-portfolio.mjs": {

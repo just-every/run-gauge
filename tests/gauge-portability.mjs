@@ -26,7 +26,19 @@ export async function portability(source,{verifyRestored}={}){
   for(const part of expected.filter(r=>r.kind==='part'))await service.imports.uploadPart(id,part.index,part)
   await assert.rejects(()=>service.imports.finalize(id,{contentHash:'0'.repeat(64),archiveHash:expected.at(-1).archiveHash}));assert.equal((await restored.env.DB.prepare('SELECT COUNT(*) n FROM g_time').first()).n,0)
   await service.imports.finalize(id,{contentHash:expected.at(-1).contentHash,archiveHash:expected.at(-1).archiveHash})
-  for(const table of manifest.tables){const actual=await restored.env.DB.prepare(`SELECT COUNT(*) n FROM "${table.name}"`).first();assert.equal(actual.n,table.count,table.name)}
+  const values=records=>records.filter(r=>r.kind==='part').flatMap(r=>r.items)
+  const archived=values(expected)
+  const rows=(items,table)=>items.filter(item=>item.table===table).map(item=>item.row)
+  const [claim]=rows(archived,'oa_bootstrap'),operators=rows(archived,'oa_operators')
+  assert(operators.some(o=>o.id===claim.claim_id&&o.role==='owner'&&o.status==='active'))
+  const held=operators.filter(o=>o.id!==claim.claim_id&&!o.email.toLowerCase().endsWith('@dev.localhost'))
+  assert(held.length>0,'The archive contains accounts that need fresh invitations')
+  const heldIds=new Set(held.map(o=>o.id))
+  const cancellations=new Map(rows(archived,'oa_invitation_cancellations').map(row=>[row.operator_id,row]))
+  for(const {id,version} of held)cancellations.set(id,{operator_id:id,operator_version:version})
+  const restoredRow=(table,row)=>table==='oa_auth_settings'?{...row,idp_sign_in:0,first_setup:0,generation:row.generation+1}
+   :table==='oa_operators'&&heldIds.has(row.id)?{...row,status:'inactive'}:row
+  for(const table of manifest.tables){const actual=await restored.env.DB.prepare(`SELECT COUNT(*) n FROM "${table.name}"`).first();assert.equal(actual.n,table.name==='oa_invitation_cancellations'?cancellations.size:table.count,table.name)}
   assert.equal((await restored.env.DB.prepare('SELECT COUNT(*) n FROM g_api_keys').first()).n,0,'a restored installation holds no utilization key')
   assert.equal((await restored.env.DB.prepare('SELECT COUNT(*) n FROM g_app_keys').first()).n,0,'a restored installation holds no app credential')
   // COST-001's receipt, chosen by its bytes: later journeys add other receipts and row order is not part of restore.
@@ -34,10 +46,13 @@ export async function portability(source,{verifyRestored}={}){
   const expense=await restored.env.DB.prepare('SELECT data FROM g_expenses WHERE id=?').bind(file.expense_id).first();assert.equal(JSON.parse(expense.data).status,'approved');assert(JSON.parse(expense.data).attachmentIds.includes(file.id),'restored approved expense retains its receipt link')
   const packets=(await restored.env.DB.prepare("SELECT data FROM g_packets WHERE status='approved'").all()).results;assert(packets.some(p=>JSON.parse(p.data).artifact.includes("'=SUM(1,2)")))
   const exportId=await service.exports.create();while((await service.exports.advance(exportId,{maxParts:16})).phase==='building'){}const after=[];for await(const r of readArchive(await service.exports.download(exportId)))after.push(r)
-  const values=records=>records.filter(r=>r.kind==='part').flatMap(r=>r.items)
-  // Restore turns provider sign-in off and advances the auth generation, so no pre-restore session survives; every other value round-trips.
-  const restoredAuth=item=>item.table==='oa_auth_settings'?{...item,row:{...item.row,idp_sign_in:0,first_setup:0,generation:item.row.generation+1}}:item
-  assert.deepEqual(values(after),values(expected).map(restoredAuth));await service.exports.abort(exportId)
+  // The restored owner can sign in. Every other native account keeps its identity
+  // and requires a fresh invitation. Business records must still round-trip exactly.
+  const orderCancellations=list=>[...list].sort((a,b)=>a.operator_id.localeCompare(b.operator_id))
+  assert.deepEqual(orderCancellations(rows(values(after),'oa_invitation_cancellations')),orderCancellations(cancellations.values()))
+  const ordinary=items=>items.filter(item=>item.table!=='oa_invitation_cancellations')
+  assert.deepEqual(ordinary(values(after)),ordinary(archived).map(item=>({...item,row:restoredRow(item.table,item.row)})))
+  await service.exports.abort(exportId)
   await restored.dispose();restored=undefined
   if(verifyRestored)await verifyRestored(destination)
  }finally{await restored?.dispose();await rm(destination,{recursive:true,force:true})}

@@ -7,7 +7,7 @@ import { harvestFinancePackage } from './fixtures/harvest-finance.mjs'
 import assert from 'node:assert/strict'
 import {createHash,createHmac} from 'node:crypto'
 import { mkdir,readFile } from 'node:fs/promises'
-import { recordMilestoneAcceptance, harness } from './gauge-harness.mjs'
+import { recordMilestoneAcceptance, harness, reinviteRestored } from './gauge-harness.mjs'
 
 // Extends the existing public financial/import journey rather than duplicating it.
 // The caller closes the source before passing this verifier to portability().
@@ -361,10 +361,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    await restored.cmd('vendorBill:approve',{...portableVendor.approved,reason:'Restored bill cannot match twice'},restored.owner,409)
    assert.notEqual(restored.vars.SESSION_SECRET,h.vars.SESSION_SECRET,'restore uses fresh private settings')
    assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM g_milestone_review_authority').first()).n,0,'Client delivery review authority never travels')
-   assert.equal((await restored.post('/auth/magic-link',{email:'synthetic-gauge-7305@example.test'})).status,202)
-   const reviewConfirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
-   const reviewConfirmed=await restored.post('/auth/confirm',{token:reviewConfirmation.searchParams.get('token')});assert.equal(reviewConfirmed.status,303)
-   const restoredRecipientCookie=reviewConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   const restoredRecipientCookie=await reinviteRestored(restored,'synthetic-gauge-7305@example.test')
    assert.equal((await restored.request(portableReviewPath,restoredRecipientCookie,{headers:{'x-gauge-review-token':portableRelease.token}})).status,403,'Fresh matching email cannot revive restored review authority')
    const restoredReview=(await restored.state()).data.milestones.find(r=>r.id===reviewMilestone.id)
    assert.equal(restoredReview.value.delivery.decisions[0].confirmedByClient,true,'Direct decision history remains direct evidence after restore')
@@ -388,10 +385,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const restoredAdoption=await restored.post('/api/gauge/command',{action:'change:adopt',key:crypto.randomUUID(),id:restoredChange.id,revision:restoredChange.revision,reason:'Restored signature never restores execution authority'},restored.owner)
    assert([403,409].includes(restoredAdoption.status),'Restored signed evidence cannot authorize adoption')
    assert.deepEqual(restoredChange.value.clientDecision,before.data.projectScenarios.find(r=>r.id===portableChange.id).value.clientDecision,'Direct change evidence retains exact recipient, reason and fingerprint')
-   assert.equal((await restored.post('/auth/magic-link',{email:'synthetic-gauge-92504@example.test'})).status,202)
-   const changeConfirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
-   const changeConfirmed=await restored.post('/auth/confirm',{token:changeConfirmation.searchParams.get('token')});assert.equal(changeConfirmed.status,303)
-   const freshChangeCookie=changeConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   const freshChangeCookie=await reinviteRestored(restored,'synthetic-gauge-92504@example.test')
    assert.equal((await(await restored.request('/auth/session',freshChangeCookie)).json()).operator.email,'synthetic-gauge-92504@example.test')
    assert.equal((await restored.request(portableChangePath,freshChangeCookie,{headers:{'x-gauge-review-token':portableChangeRelease.token}})).status,403,'Fresh matching email and old key cannot revive restored change authority')
    assert.equal(restoredChange.value.reviewStatus,'approved');assert.equal(restoredChange.value.status,'prepared')
@@ -437,10 +431,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    assert.equal(continuedRow.value.number,3);assert.equal(continuedRow.value.previousId,portableChange.id)
    await restored.cmd('change:prepare',{...scopeInput,previousId:previousPortableChange.id,fingerprint:restoredScopePreview.fingerprint,name:'Superseded restored change',reason:'Older versions cannot be revised'},restored.owner,409)
    assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM g_invoice_access_authority').first()).n,0,'Invoice recipient authority never travels in an archive')
-   assert.equal((await restored.post('/auth/magic-link',{email:'synthetic-gauge-5303@example.test'})).status,202)
-   const invoiceConfirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
-   const invoiceConfirmed=await restored.post('/auth/confirm',{token:invoiceConfirmation.searchParams.get('token')});assert.equal(invoiceConfirmed.status,303)
-   const freshInvoiceCookie=invoiceConfirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   const freshInvoiceCookie=await reinviteRestored(restored,'synthetic-gauge-5303@example.test')
    assert.equal((await restored.request('/app/client-invoices/'+portableInvoiceAccess.id,freshInvoiceCookie)).status,403,'Even a fresh matching email cannot revive restored invoice authority')
    assert.deepEqual(restoredEstimates.data.invoiceAccess,before.data.invoiceAccess);assert.deepEqual(restoredEstimates.data.invoiceViews,before.data.invoiceViews)
    assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM g_commercial_proposal_authority').first()).n,0,'Client proposal access does not travel in business archives')
@@ -450,10 +441,7 @@ export async function prepareCurrentPortability(h,{importJob}) {
    const restoredAccess=await(await restored.request('/app/access',restored.owner)).text();assert(restoredAccess.includes('disconnected'));for(const credential of ['synthetic-gauge-3001','synthetic-gauge-3002','synthetic-gauge-3003','synthetic-gauge-3007','synthetic-gauge-3008',portableReceiptSignature,'https://hooks.zapier.com/hooks/catch/synthetic-gauge-3005/synthetic-gauge-3006/'])assert(!restoredAccess.includes(credential))
    const restoredProviderJob=restoredEstimates.data.providerJobs.find(j=>j.value.connectionId===portableProvider.id);assert(restoredProviderJob)
    await restored.cmd('providerJob:queue-webhook',{...portableHookInput,previewId:portableHookPreview.previewId,confirm:'release-exact-event'},restored.owner,409);const providerTraffic=restored.providerRequests.length;await restored.cmd('providerJob:apply-followup',portableFollowupInput,restored.owner,409);await restored.cmd('providerSync:advance',portableSync,restored.owner,409);await restored.cmd('providerJob:dispatch',portableCrankJob,restored.owner,409);await restored.cmd('providerJob:dispatch',portableZapierJob,restored.owner,409);await restored.cmd('providerJob:dispatch',restoredProviderJob,restored.owner,409);assert.equal(restored.providerRequests.length,providerTraffic,'Restored job history never replays a provider write')
-   const auth=await restored.post('/auth/magic-link',{email:'portable-client@example.test'});assert.equal(auth.status,202)
-   const confirmation=new URL(restored.mails.at(-1).text.match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])
-   const confirmed=await restored.post('/auth/confirm',{token:confirmation.searchParams.get('token')});assert.equal(confirmed.status,303)
-   const freshClient=confirmed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+   const freshClient=await reinviteRestored(restored,'portable-client@example.test')
    assert.equal((await restored.request('/app/client-proposals/'+portableProposal.id,freshClient)).status,403,'Fresh client sign-in alone cannot restore an old release')
    assert.equal((await restored.request('/app/client-proposals/'+signedProposal.id+'/evidence/signed',freshClient)).status,403,'Signed artifacts keep the same disconnected recipient authority after restore')
    const restoredEvidence=restoredEstimates.data.commercialEvents.find(r=>r.value.proposalId===signedProposal.id&&r.value.status==='verified');assert.equal(restoredEvidence.value.artifacts.signed.base64,signatureOriginal.toString('base64'))

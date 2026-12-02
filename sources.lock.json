@@ -1242,7 +1242,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "676df7857ccb423f29da08bc6a4483848e4f771b650931f6e0cfbaa59310d7f8",
+      "sha256": "8dfeed31920ce1fa4fe4f1b3de9e6689e6624e6fbfba0ea3a2dd591f4c7ceb8e",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1394,7 +1394,7 @@
       "executable": false
     },
     "scripts/gauge-tests.mjs": {
-      "sha256": "0aaed3bd3091f6d51b47861f9489fae8b382debfa87d1e711624eaf27cb506f1",
+      "sha256": "e9e70d87b09837de31f098348638e1bc07f8927d168ab35f9b595d6f38c9df47",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -2739,6 +2739,10 @@
     },
     "src/identity.ts": {
       "sha256": "ef6f4aff06a234713128b555baf0fb2ffab9312d831ca6e50e03ee28b1e1fdf8",
+      "executable": false
+    },
+    "src/local-auth-inbox.ts": {
+      "sha256": "a270270b1bae59bcbe1784d057e3df8f80f9b2631da96562c1ff17c56a76e472",
       "executable": false
     },
     "src/mail.server.d.mts": {
@@ -4434,7 +4438,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "897fec7bf4b5c1303b7c07334167d9e97349db2fb4c504ef71f1f3d0c718c726",
+      "sha256": "5e04d25d673a3f0e9a977159631c276c172294880b2b3446b49fd82a67a1964f",
       "executable": false
     },
     "src/server.ts": {
@@ -4785,6 +4789,10 @@
       "sha256": "df6acc75d9593df5c16fd3fc86be4bb1a58698257b09e80ad66ee284183271b5",
       "executable": false
     },
+    "tests/gauge-local-inbox.mjs": {
+      "sha256": "90818a5b8f1b0004f62d82309804f165d0d3e4f46bc3249ad184dc06e3ae595b",
+      "executable": false
+    },
     "tests/gauge-mail-off.mjs": {
       "sha256": "27aed199ebf0fae466113d9a9f2dbf7119718f92a0b188d708bee77daf8cdc7a",
       "executable": false
@@ -4966,7 +4974,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "59737cc93a855277a7c8aabb754c1bcc2e56c0f9b12369e8e16ab999f018be36",
+      "sha256": "33dcbded3a1f329d18c54a71b01b4f1dc5db5b46a9d4ce0d624ff9b6b22c3c39",
       "executable": false
     },
     "tsconfig.json": {

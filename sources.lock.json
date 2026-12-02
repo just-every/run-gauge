@@ -2570,7 +2570,7 @@
       "executable": false
     },
     "src/gauge/ui-operations.ts": {
-      "sha256": "10ab5dea95be92911739b7dd89136ddbf9c5c20190f80c176c0494820e884ae6",
+      "sha256": "b05a80c6542a1fc533eab568d4db32e92dcd3bd405ca6e1f6d79df4fbd3fd27a",
       "executable": false
     },
     "src/gauge/ui-performance.ts": {

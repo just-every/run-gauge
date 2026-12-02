@@ -45,6 +45,7 @@ import { timeCommand } from './time'
 import { expenseCommand } from './expenses'
 import { billingCommand } from './billing'
 import { importCommand } from './imports'
+import { activateHarvestPeople } from './harvest-access'
 import { proposalCommand } from './proposals'
 import { opportunityCommand } from './pipeline'
 import { resourceCommand } from './resources'
@@ -86,6 +87,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  // An agent grant prepares and withdraws proposals; every other effect needs a person.
  need(a.role!=='agent'||['proposal:prepare','proposal:withdraw'].includes(action),'Agents prepare proposals; a person approves them',403)
  // GOVERN-005: earlier commands' audit rows join the chain before this one writes.
+ if(action==='harvest-access:activate')need(a.role==='owner','Only the Gauge owner can authorize imported staff access',403)
  await seal(env,action.startsWith('import:'))
  if(action.startsWith('stripe:'))return stripeCommand(env,a,action,input)
  if(action.startsWith('provider:'))return providerRequest(env,a,action,input)
@@ -129,6 +131,7 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(action==='opportunity:convert')tx.customWrite={scope:'engagements',values:input.customFields}
  const alertInputs=await observeBudgetAlerts(env,tx,action)
  let result:Value|null=action.startsWith('privacy:')?await privacyCommand(env,a,tx,action,input):followupProof?await applyProviderFollowup(env,a,tx,input,followupProof):await retainerCommand(env,a,tx,action,input)
+ if(!result&&action==='harvest-access:activate')result=await activateHarvestPeople(env,a,tx,input)
  if(!result)result=await vendorCommand(env,a,tx,action,input)
  if(!result)result=await analystCapture(env,a,tx,action,input)
  if(!result)result=await learningCommand(env,a,tx,action,input)
@@ -190,7 +193,8 @@ export async function command(env:Bindings,a:Actor,action:string,input:Value,dra
  if(!result)result=await proposalCommand(env,a,tx,action,input)
  need(result,'Unknown action')
  await recordBudgetAlerts(tx,alertInputs,action,result)
- const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true};
+ const acknowledgement={id:result.id??null,revision:result.revision??null,saved:true,
+  ...(action==='harvest-access:activate'?{activated:result.activated,alreadyActive:result.alreadyActive}:{})};
  tx.sql('INSERT INTO g_receipts(key,actor,digest,result) VALUES(?,?,?,?)',key,a.session.operator.id,digest,JSON.stringify(acknowledgement))
  try {await tx.commit()}catch(error){const retry=await env.DB.prepare('SELECT actor,digest,result FROM g_receipts WHERE key=?').bind(key).first<{actor:string;digest:string;result:string}>();if(retry?.actor===a.session.operator.id&&retry.digest===digest){await fence(env,a);return JSON.parse(retry.result)}
   // Distinct received-bill drafts can race the table observation. The failed D1

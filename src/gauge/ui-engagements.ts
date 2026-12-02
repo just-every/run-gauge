@@ -55,19 +55,19 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
   const econ = report.economics.find(r => r.engagementId === id)
   const economics = econ ? `<section class="g-card g-card--strong"><h2>Engagement economics</h2><div class="g-econ-detail">${economicsCard(report, a, econ, false)}<p class="g-big"><span>Remaining effort</span><strong class="g-num">${hours(econ.remainingSeconds)}</strong></p></div></section>` : ''
   const forms = (finance(a) ? engagementForm() : '') + (manager ? (x.type==='internal'?taskForm(id):terms(id) + taskForm(id) + milestoneForm(id)) : '')
-  return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1></div>`
+  return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1>${x.source?.active === false ? chip("Archived in Harvest") : ""}</div>`
    + `<div class="g-detail-top">${facts}${scope}</div>${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${economics}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
  }
  let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div>'
  body += table('Engagements', d.engagements, [
-  { label: 'Engagement', line: 1, cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value) },
+  { label: 'Engagement', line: 1, cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value)+(r.value.source?.active === false ? chip('Archived in Harvest') : '') },
   { label: 'Client', line: 1, cell: r => e(r.value.type==='internal'?`Internal · ${r.value.internalCategory}`:nameOf(d.clients, r.value.clientId)) },
   { label: 'Responsible lead', line: 2, cell: r => `<span class="g-brief">Lead&nbsp;</span>${e(nameOf(d.people, r.value.leadId))}` },
   { label: 'Approved of estimate', line: 3, cell: reading },
  ])
  if (finance(a)) {
   const p = v('people')
-  body += `<div class="g-pair"><div>${clientsTable(d)}${clientSearchSection(d, options.clientSearch)}</div>${table('People', d.people, [{ label: 'Name', cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value) }, { label: 'Work timezone', cell: r => e(r.value.timezone) }, { label: 'Contractor', cell: r => yesNo(r.value.contractor) }])}</div>`
+  body += `<div class="g-pair"><div>${clientsTable(d)}${clientSearchSection(d, options.clientSearch)}</div>${table('People', d.people, [{ label: 'Name', cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value)+(r.value.source?.active === false ? chip('Archived in Harvest') : '') }, { label: 'Work timezone', cell: r => e(r.value.timezone) }, { label: 'Contractor', cell: r => yesNo(r.value.contractor) }])}</div>`
   body += `<h2 class="g-subhead">Add or change</h2><div class="g-forms">${engagementForm()}${clientForm(edit('clients'),fieldInputs(report,'clients',v('clients')), a.currency)}${clientMergeForm(d, edit('clients'))}${form('save:people', 'Person', i('name', 'Name', p.name) + i('timezone', 'Work timezone', p.timezone ?? report.agency.timezone) + resourceProfileFields(p)+fieldInputs(report,'people',p), edit('people'))}${terms()}${taskForm()}${milestoneForm()}</div>`
  } else if (manager) body += `<h2 class="g-subhead">Add or change</h2><div class="g-forms">${terms()}${taskForm()}${milestoneForm()}</div>`
  return body+estimateSection(a,report,options) + tasksSection(a,report,options) + templatesSection(a,report) + pipelineSection(a, report, options.opportunity)

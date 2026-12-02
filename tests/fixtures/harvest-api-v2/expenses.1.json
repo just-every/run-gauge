@@ -1,0 +1,14 @@
+{
+  "expenses": [
+    {"id":950,"client":{"id":200,"name":"München & Co.","currency":"USD"},"project":{"id":400,"name":"Signalétique « Nord »","code":"ST-00"},"user":{"id":100,"name":"Anaïs O’Connor"},"expense_category":{"id":83,"name":"Materials","unit_price":null,"unit_name":null},"receipt":{"url":"https://files.example.com/old/receipt-original.pdf","file_name":"receipt-original.pdf"},"invoice":null,"notes":"Courier, materials and color proofs","total_cost":42.35,"units":1,"billable":true,"is_closed":true,"approval_status":"approved","is_locked":true,"is_billed":false,"locked_reason":"Approved","spent_date":"2026-10-16","created_at":"2026-01-02T12:00:00Z","updated_at":"2026-01-02T12:00:00Z"},
+    {"id":951,"client":{"id":201,"name":"Aster Studio","currency":"USD"},"project":{"id":401,"name":"Studio engagement 01","code":"ST-01"},"user":{"id":101,"name":"王 嘉怡"},"expense_category":{"id":83,"name":"Materials","unit_price":null,"unit_name":null},"receipt":null,"invoice":null,"notes":"Courier, materials and color proofs","total_cost":43.35,"units":1,"billable":true,"is_closed":true,"approval_status":"approved","is_locked":true,"is_billed":false,"locked_reason":"Approved","spent_date":"2026-10-16","created_at":"2026-01-02T12:00:00Z","updated_at":"2026-01-02T12:00:00Z"},
+    {"id":952,"client":{"id":202,"name":"Édition Soleil","currency":"USD"},"project":{"id":402,"name":"Studio engagement 02","code":"ST-02"},"user":{"id":102,"name":"María Núñez"},"expense_category":{"id":83,"name":"Materials","unit_price":null,"unit_name":null},"receipt":null,"invoice":null,"notes":"Courier, materials and color proofs","total_cost":44.35,"units":1,"billable":true,"is_closed":true,"approval_status":"approved","is_locked":true,"is_billed":false,"locked_reason":"Approved","spent_date":"2026-10-16","created_at":"2026-01-02T12:00:00Z","updated_at":"2026-01-02T12:00:00Z"}
+  ],
+  "per_page": 200,
+  "page": 1,
+  "total_pages": 1,
+  "total_entries": 3,
+  "next_page": null,
+  "previous_page": null,
+  "links": {"first":"https://api.harvestapp.com/v2/expenses?page=1&per_page=200","next":null,"previous":null,"last":"https://api.harvestapp.com/v2/expenses?page=1&per_page=200"}
+}

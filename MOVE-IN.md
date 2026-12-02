@@ -5,6 +5,69 @@ No customer export has been exercised. A consenting agency must reconcile an
 actual billing period before switching tools. The fixture package under
 `./tests/fixtures/harvest` exists only for tests.
 
+## Harvest API v2 response files
+
+Use this door when you can export the documented API v2 response bodies. It is
+offline and runs through the same finance-authorized preview, bounded apply,
+retained originals, rollback and undo. The committed example is synthetic.
+Harvest also offers report downloads, covered in the next section.
+[Harvest API v2 reference](https://help.getharvest.com/api-v2/)
+
+Send a JSON `package` containing `{manifest, files}` to the normal command
+endpoint. In `files`, each `ENDPOINT.1.json`, `ENDPOINT.2.json` and so on
+is the original UTF-8 response body as a JSON string. Capture all pages for
+`clients`, `users`, `contacts`, `projects`, `tasks`, `user_assignments`,
+`task_assignments`, `time_entries`, `expenses`, `estimates`, and `invoices`.
+Also include `invoices/ID/payments.1.json` and subsequent pages for each
+invoice, even when empty. Follow Harvest's next links during capture. Gauge
+validates the supplied page sequence and never follows a link.
+[Harvest pagination](https://help.getharvest.com/api-v2/introduction/overview/pagination/)
+
+The manifest declares `format: "harvest-api-v2"`, the stable Harvest account
+`namespace`, `administrator: true`, `coverage: "all-records"`, agency
+`currency` and IANA `timezone`, and inclusive `historyRange: {from,to}`.
+Provide independently checked input row `counts` by endpoint, including each
+invoice payments endpoint. For multipage captures, `pageRequests` lists exact
+follow-up request URLs per endpoint. `timeControls` keys are
+`clientId/YYYY-MM/currency` and contain the raw, rounded, billed, unbilled,
+cost and bill totals described below. `financialControls` keys are
+`endpoint/clientId/YYYY-MM/currency` (use `invoice_payments` for payments)
+and each contains `count`, `amountMinor`, `dueMinor`, and `paidMinor`.
+Dates and amounts come from the source reports. `projectLeads` supplies the
+owner-reviewed person ID for projects without exactly one active Harvest
+manager. `timezones` can map a Harvest timezone label to its reviewed IANA
+identifier. See the [fixture manifest](tests/fixtures/harvest-api-v2/manifest.json).
+
+1. Send `import:preview` with the package. Review `entityCounts`,
+   `findings` and `omissions`. The counts distinguish operational records,
+   original evidence, and input rows that could not become operational records.
+2. Send `import:create` with the same package, its reviewed `fingerprint`,
+   and a stable request `key`. Persist the key for retry. Call `import:resume`
+   with the returned job ID until `state` is `completed`. Resume does not
+   require the files. An identical create with the same key returns the same job.
+3. If the owner has verified which source members already had active sign-in,
+   the owner can send `harvest-access:activate` for up to 20 of those people
+   at a time. Each `people` element contains the current Gauge person `id`
+   and `revision`, the original `email`, and a reviewed `staff` or `lead`
+   role. Include a request `key` and the owner's review `reason`. It activates
+   new member identities and their Gauge roles without sending a message or
+   creating an invitation. A conflicting existing operator or archived person
+   is refused. Harvest's user list does not prove invitation acceptance.
+   Users still authenticate through the installation's normal sign-in method.
+   Import itself creates no operators and client contacts grant no portal access.
+
+Harvest approval, locks, invoices, expenses, payments, estimate state and
+current rate metadata remain source evidence. Imported stopped time arrives in
+draft with raw work duration and historical quantities intact. Billed time
+cannot rebill. A running timer stays in custody and is listed by ID. Source task
+and project archive flags block new time while history stays readable.
+Retainers, deleted records absent from the capture, receipt bytes and the
+targets of external links are outside this door's evidence. The original files
+remain downloadable with `harvest-receipt.json` to authorized finance operators. Credentials and
+credential-bearing download links must be excluded from the capture.
+
+## Harvest report files
+
 Harvest's [export guide](https://support.getharvest.com/hc/en-us/articles/31625325401229-Exporting-data), read 11 October 2026, describes an all-company-time CSV and separate client, project and people exports. Available report columns depend on the report and customization. Gauge therefore requires explicit column/identity mappings; the fixture headers are an adapter shape, not a claim that every Harvest export has those headers. Obtain stable source entry IDs where possible; if absent, supply a reviewed stable source-ID column and retain its derivation with your manifest. Never use a row number as a durable time-entry identity across changed exports.
 
 Forecast's [schedule export guide](https://help.getharvest.com/forecast/schedule/analyze/exporting-data/) describes Project or Team exports, weekly/monthly periods in rows or columns. All four layouts are accepted with explicit mappings below. Team totals span projects and are separate controls, never additional project demand. Aggregate periods retain their original total, period and working-day count as downloadable JSON source snapshots on Imports; they create no daily facts until dates are reviewed. Placeholders retain their name and tentative demand without creating a real person, availability or access.

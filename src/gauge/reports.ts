@@ -64,7 +64,7 @@ export function redact(a: Actor, k: Kind, value: Value): Value {
  if(k==='expenses'){delete v.financeReviewNote;delete v.markupBasisPoints;delete v.clientRecoveryMinor;delete v.fx;delete v.unitRate;if(v.personId!==a.personId){delete v.policyException;delete v.attachmentIds}}
  if(k==='retainers')v.terms=Object.fromEntries(Object.entries(value.terms).filter(([key])=>!['feeMinor','feeBasis'].includes(key)))
  if(a.role==='staff'&&k==='time'){delete v.retainerRootId;delete v.retainerAllocation}
- delete v.economics; delete v.rateOverride; if (v.source) { v.source = { ...v.source }; delete v.source.costMinor; delete v.source.billMinor }
+ delete v.economics; delete v.rateOverride; if (v.source) { v.source = { ...v.source }; delete v.source.costMinor; delete v.source.billMinor; delete v.source.emailHash }
  if (k === 'leave' && v.personId !== a.personId) v.note = 'Private leave'
  return v
 }

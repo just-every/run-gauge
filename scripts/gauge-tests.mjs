@@ -6,6 +6,7 @@ import { basename } from 'node:path'
 // required jobs; local invocation without a shard retains the full suite.
 const suites = [
  ["node", "tests/gauge-mail-off.mjs"],
+ ["node", "tests/gauge-harvest-move-in.mjs"],
  ["node", "tests/gauge-late-fees.mjs"],
  ["node", "tests/gauge-saved-reports.mjs"],
  ["node", "tests/gauge-vendor-commitments.mjs"],
@@ -123,6 +124,7 @@ const groups = [
   "gauge.mjs",
   "gauge-currency.mjs",
   "gauge-harvest-history.mjs",
+  "gauge-harvest-move-in.mjs",
   "gauge-rate-cards.mjs",
   "gauge-pipeline.mjs"
  ],

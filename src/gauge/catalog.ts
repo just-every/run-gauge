@@ -148,6 +148,7 @@ export async function catalog(env: Bindings, a: Actor, tx: Transaction, action: 
   need(!latest?.value.schedule.nodes.some((n:Value)=>n.staffingIds.includes(previous.id)),'This booking belongs to the approved delivery baseline; preview schedule changes first',409)
  }
  if (v.currency !== undefined) need(input.currency === undefined || input.currency === '' || input.currency === v.currency, 'Currency differs from record; no implicit FX')
+ if (previous?.value.source?.namespace?.startsWith('harvest:')) v.source = previous.value.source
  return tx.record(k,v,previous)
 }
 export async function approveTerms(env: Bindings,a: Actor,tx: Transaction, k: 'budgets'|'milestones', input: Value) {

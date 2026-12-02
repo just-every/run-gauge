@@ -1,0 +1,132 @@
+{
+  "format": "harvest-api-v2",
+  "namespace": "900027",
+  "administrator": true,
+  "coverage": "all-records",
+  "currency": "USD",
+  "timezone": "America/New_York",
+  "historyRange": {
+    "from": "2026-01-01",
+    "to": "2026-11-30"
+  },
+  "counts": {
+    "clients": 6,
+    "users": 24,
+    "contacts": 8,
+    "projects": 12,
+    "tasks": 5,
+    "user_assignments": 48,
+    "task_assignments": 36,
+    "time_entries": 361,
+    "expenses": 3,
+    "estimates": 1,
+    "invoices": 1,
+    "invoices/800/payments": 1
+  },
+  "pageRequests": {
+    "time_entries": [
+      "https://api.harvestapp.com/v2/time_entries?page=2&per_page=125",
+      "https://api.harvestapp.com/v2/time_entries?page=3&per_page=125"
+    ]
+  },
+  "timeControls": {
+    "200/2026-10/USD": {
+      "count": 60,
+      "rawSeconds": 114696,
+      "billableSeconds": 79200,
+      "billingSeconds": 115200,
+      "billedSeconds": 7596,
+      "unbilledSeconds": 107100,
+      "costMinor": 191160,
+      "billMinor": 264000
+    },
+    "201/2026-10/USD": {
+      "count": 60,
+      "rawSeconds": 167796,
+      "billableSeconds": 114300,
+      "billingSeconds": 168300,
+      "billedSeconds": 0,
+      "unbilledSeconds": 167796,
+      "costMinor": 279660,
+      "billMinor": 381000
+    },
+    "202/2026-10/USD": {
+      "count": 60,
+      "rawSeconds": 108000,
+      "billableSeconds": 72000,
+      "billingSeconds": 108000,
+      "billedSeconds": 0,
+      "unbilledSeconds": 108000,
+      "costMinor": 180000,
+      "billMinor": 240000
+    },
+    "203/2026-10/USD": {
+      "count": 60,
+      "rawSeconds": 162000,
+      "billableSeconds": 108000,
+      "billingSeconds": 162000,
+      "billedSeconds": 0,
+      "unbilledSeconds": 162000,
+      "costMinor": 270000,
+      "billMinor": 360000
+    },
+    "204/2026-10/USD": {
+      "count": 60,
+      "rawSeconds": 108000,
+      "billableSeconds": 72000,
+      "billingSeconds": 108000,
+      "billedSeconds": 0,
+      "unbilledSeconds": 108000,
+      "costMinor": 180000,
+      "billMinor": 240000
+    },
+    "205/2026-10/USD": {
+      "count": 60,
+      "rawSeconds": 158400,
+      "billableSeconds": 104400,
+      "billingSeconds": 158400,
+      "billedSeconds": 0,
+      "unbilledSeconds": 158400,
+      "costMinor": 264000,
+      "billMinor": 348000
+    }
+  },
+  "financialControls": {
+    "expenses/200/2026-10/USD": {
+      "count": 1,
+      "amountMinor": 4235,
+      "dueMinor": 0,
+      "paidMinor": 0
+    },
+    "expenses/201/2026-10/USD": {
+      "count": 1,
+      "amountMinor": 4335,
+      "dueMinor": 0,
+      "paidMinor": 0
+    },
+    "expenses/202/2026-10/USD": {
+      "count": 1,
+      "amountMinor": 4435,
+      "dueMinor": 0,
+      "paidMinor": 0
+    },
+    "estimates/200/2026-10/USD": {
+      "count": 1,
+      "amountMinor": 95000,
+      "dueMinor": 0,
+      "paidMinor": 0
+    },
+    "invoices/200/2026-10/USD": {
+      "count": 1,
+      "amountMinor": 27000,
+      "dueMinor": 17000,
+      "paidMinor": 10000
+    },
+    "invoice_payments/200/2026-11/USD": {
+      "count": 1,
+      "amountMinor": 10000,
+      "dueMinor": 0,
+      "paidMinor": 0
+    }
+  }
+}

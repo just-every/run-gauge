@@ -74,6 +74,7 @@ export async function claimIdentities(env: Bindings, tx: Transaction, value: Val
 export async function activeClient(env: Bindings, id: string): Promise<Row> {
  const client = await get(env, 'clients', text(id, 'Client'))
  need(!client.value.merge, 'This client was merged into another client; choose the surviving client', 409)
+ need(client.value.source?.active !== false, 'Archived Harvest client is historical; select an active client', 409)
  return client
 }
 

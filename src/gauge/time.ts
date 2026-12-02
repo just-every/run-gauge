@@ -30,6 +30,9 @@ export async function timeCommand(env: Bindings,a: Actor,tx: Transaction,action:
   const e = await access(env,a,text(input.engagementId,'Engagement')); tx.observe('engagements',e)
   need(e.value.type !== 'internal' || !billable,'Internal time cannot be billable')
   const task = await get(env,'tasks',text(input.taskId,'Task')); need(task.value.engagementId === e.id,'Task belongs to another engagement'); tx.observe('tasks',task); need(task.value.billable!==false||!billable,'This task is nonbillable')
+  if (!old || old.value.taskId !== task.id || action === 'timer:start') {
+   need(e.value.source?.active !== false && task.value.source?.active !== false && person.value.source?.active !== false, 'Archived Harvest work is historical; select an active person, engagement and task', 409)
+  }
   const dateOnly=old?.value.source?.clockInstants==='not-supplied'; const start = dateOnly ? null : action === 'timer:start' ? Date.now() : instant(input.start), end = dateOnly ? null : action === 'timer:start' ? null : instant(input.end)
   need(end === null || end > start!,'End must follow start'); need(end === null || end <= Date.now()+60000,'Time cannot end in the future')
   const timezone = zone(input.timezone)

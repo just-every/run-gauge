@@ -463,6 +463,10 @@
       "sha256": "a0e27aeeac42d6102f4ff2bce40d8fb011c07e5cb28eff3c9d77e68df29e5dd6",
       "executable": false
     },
+    ".publish-check/config.json": {
+      "sha256": "766d4eb4b0ea8c2742a1700fdac6a760faa4a8bb303091a3a637d460d6fc570c",
+      "executable": false
+    },
     "ACCEPTANCE.md": {
       "sha256": "f1cfe950658d37929541d2990703be13377862a2ae5dc93a97b3b8fa9c85e6d2",
       "executable": false

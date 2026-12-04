@@ -1,0 +1,32 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "gauge",
+  "specialist": "Agency operations",
+  "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "tools": [
+    {
+      "name": "gauge.workspace.get",
+      "scope": "workspace:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["SETUP-001"]
+    },
+    {
+      "name": "gauge.engagements.summary",
+      "scope": "engagements:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ENGAGEMENT-001"]
+    }
+  ],
+  "resources": [],
+  "witness": { "tool": "gauge.engagements.summary", "args": {} },
+  "notTools": [
+    { "clauses": ["REVIEW-001", "BILLING-001", "BILLING-002"], "reason": "screen" },
+    { "clauses": ["MOVE-001"], "reason": "import-door" }
+  ],
+  "journey": [
+    { "id": "workspace", "tool": "gauge.workspace.get", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "engagements", "tool": "gauge.engagements.summary", "args": {}, "expect": [{ "class": "standard" }] }
+  ]
+}

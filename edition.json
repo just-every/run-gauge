@@ -95,7 +95,10 @@
           "migrations/core/0089_gauge_app_key_scope.sql",
           "migrations/core/0090_gauge_webhook_previews.sql",
           "migrations/core/0091_gauge_app_draft_reads.sql",
-          "migrations/core/0092_gauge_company_page.sql"
+          "migrations/core/0092_gauge_company_page.sql",
+          "migrations/core/0093_gauge_agent_door.sql",
+          "agent-surface.json",
+          "scripts/agent-docs.mjs"
         ]
       }
     },

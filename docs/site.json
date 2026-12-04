@@ -23,7 +23,7 @@
         { "slug": "engagements", "title": "Engagements and terms", "file": "engagements.md", "summary": "Clients, people, engagements, terms and change orders, tasks and milestones." },
         { "slug": "rates", "title": "Effective-dated rates", "file": "rates.md", "summary": "Cost and bill rates that take effect on a date; approved work keeps its rate." },
         { "slug": "access", "title": "People and access", "file": "access.md", "summary": "Invite your team and give each person the role they need." },
-        { "slug": "agents", "title": "Agents prepare, you approve", "file": "agents.md", "summary": "Let an agent you already run draft time, staffing, packets and change orders." }
+        { "slug": "agents", "title": "Agents and approvals", "file": "agents.md", "summary": "Connect a Business agent for workspace reads and prepare proposals through scoped Gauge access." }
       ]
     },
     {

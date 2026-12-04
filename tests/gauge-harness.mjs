@@ -10,10 +10,10 @@ import {clockDatabase} from './gauge-test-clock.mjs'
 const {Miniflare,convertV4MiniflareOptions,Log,LogLevel}=createRequire(await realpath('node_modules/wrangler/package.json'))('miniflare')
 // The emitted Worker with production mail; outbound capture stands in for the mail provider and never reaches it.
 // GAUGE_TEST_NOW sweeps Worker clocks; a journey's explicit now owns its dated fixtures.
-export async function harness({currency='AUD',timezone='Australia/Brisbane',finishSetup=true,persistenceDirectory,buildDirectory='dist',beforeLogin,databaseBinding=true,mailFrom='Gauge <auth@example.test>',mailOff=false,now=process.env.GAUGE_TEST_NOW}={}){
+export async function harness({currency='AUD',timezone='Australia/Brisbane',finishSetup=true,extraBindings,persistenceDirectory,buildDirectory='dist',beforeLogin,databaseBinding=true,mailFrom='Gauge <auth@example.test>',mailOff=false,now=process.env.GAUGE_TEST_NOW}={}){
  const socket=createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r))
  const directory=persistenceDirectory??await mkdtemp(join(tmpdir(),'gauge-flow-')),origin=`https://127.0.0.1:${port}`,secret=()=>randomBytes(32).toString('hex'),mails=[],providerRequests=[],providerEdge={handler:null}
- const vars={AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret(),SETUP_TOKEN:secret(),...(mailOff?{MAIL_PROVIDER:'none'}:{MAIL_PROVIDER:'resend',MAIL_FROM:mailFrom,MAIL_API_KEY:'synthetic-gauge-900001'})}
+ const vars={...await extraBindings?.(origin),AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret(),SETUP_TOKEN:secret(),...(mailOff?{MAIL_PROVIDER:'none'}:{MAIL_PROVIDER:'resend',MAIL_FROM:mailFrom,MAIL_API_KEY:'synthetic-gauge-900001'})}
  const server=resolve(buildDirectory,'server'),configPath=join(server,'wrangler.json')
  const config=JSON.parse(await readFile(configPath,'utf8'))
  if(!persistenceDirectory){

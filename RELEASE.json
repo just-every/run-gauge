@@ -1,8 +1,11 @@
 {
-  "version": "0.1.3",
-  "previousVersion": "0.1.2",
-  "publicReleaseNotes": "The signed-in rail, browser titles, client delivery page and proposal document use the installation name from src/branding.json. Pins @runeditrun/rer 0.2.159.",
-  "migrations": [],
+  "version": "0.1.4",
+  "previousVersion": "0.1.3",
+  "publicReleaseNotes": "Pins @runeditrun/rer 0.2.190. Company setup publishes the agency name, introduction and services and opens the workspace with the saved currency and time zone. The Business agent door adds read-only workspace and engagement tools. Updated instructions cover setup, adaptation and upgrades.",
+  "migrations": [
+    "0092_gauge_company_page.sql",
+    "0093_gauge_agent_door.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and preserve src/branding.json when updating to the tagged source. Rebuild with the pinned RER toolchain. This patch has no database migrations."
+  "agentUpdateInstructions": "Back up the installation and preserve src/branding.json and any configured src/first-run.json when updating to the tagged source. Apply both additive migrations through RER. Existing installations can update without company answers. After an archive restore, pair the Business again and grant fresh agent consent."
 }

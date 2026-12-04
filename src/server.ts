@@ -11,6 +11,7 @@ import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { runRetainerSchedules } from './gauge/retainer-schedule'
 import { gaugeResponse } from './gauge/http'
+import { agentResponse } from './gauge/agent-door/index.ts'
 import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import firstRun from './first-run.json'
 import { applyCompanyPage, companyHome } from './gauge/company-page'
@@ -32,6 +33,8 @@ const worker = {
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const agent = await agentResponse(request, env)
+    if (agent) return agent
     const auth = await authResponse(request, env)
     if (auth) return auth
     const gauge = await gaugeResponse(request, env)

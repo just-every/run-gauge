@@ -526,7 +526,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "ead22bc155ad5bb16668fa9a8a768c5c6a89f19d936fbb029c9ce412ee0105cf",
+      "sha256": "6d11cf1647ed520d4cedb8146ab3ac392ff3ceb5b684a6b23613ebb0dacc3ec7",
       "executable": false
     },
     "docs/backup-and-restore.md": {
@@ -1262,7 +1262,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "25bf4db803366b8fa133a3da2f03bcab58cc236e554b8a9859a7317d2b23d80f",
+      "sha256": "67f8f1a2f65435bfa87f6dc05b85397105ecb7c01f29e63b78f3a41ea8566ad7",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {

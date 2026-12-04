@@ -5,6 +5,7 @@ import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
 import { AuthError, createOperatorAuth, createAuthHandler, createSignInHandler, devGate, devNotFound, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { operatorMail } from './mail.server.mjs'
 import branding from './branding.json'
 
@@ -23,6 +24,7 @@ export interface Bindings {
  RER_BUSINESS_TRUST?: string
  RER_DEPLOY_SOURCE?: string
  RER_DEPLOY_FINGERPRINT?: string
+ RER_DEPLOY_VERSION?: string
  RER_VERSION?: { id: string }
  IDENTITY_PROVIDER?: string
  AUTH_ORIGIN: string
@@ -64,8 +66,16 @@ async function html(body: string) {
  return new Response(`<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(branding.name)}</title>${fontHead}${frame.head}</head><body><main>${frame.brand}${body}</main></body></html>`, { headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; ${frame.policy}` } })
 }
 
+const ownerMailProof = createOwnerMailProofHandler((env: Bindings) => ({
+ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+}))
+
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
- const env = runtimeBindings(original), url = new URL(request.url)
+ const env = runtimeBindings(original)
+ const proof = await ownerMailProof(request, env)
+ if (proof) return proof
+
+ const url = new URL(request.url)
  if (url.pathname.startsWith('/.well-known/rer-') || url.pathname.startsWith('/auth/dependencies/')) {
   const linked = await createDependencies({ db: env.DB, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, origin: env.AUTH_ORIGIN, name: branding.name, provider: env.IDENTITY_PROVIDER, local: env.AUTH_LOCAL === 'true', auth: operatorAuth(env), claimOwner: token => createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:()=>request.headers.get('CF-Connecting-IP')??''})(new Request(env.AUTH_ORIGIN+'/auth/owner-claim',{method:'POST',headers:{Host:new URL(env.AUTH_ORIGIN).host,Origin:env.AUTH_ORIGIN,'Content-Type':'application/json'},body:JSON.stringify({token})})) }).handle(request)
   if (linked) return linked

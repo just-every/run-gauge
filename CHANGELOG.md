@@ -2,9 +2,10 @@
 
 ## 0.1.4 (2026-12-04)
 
-- Pin `@runeditrun/rer` 0.2.190 for setup, development, verification and upgrades.
+- Pin `@runeditrun/rer` 0.2.191 for setup, development, verification and upgrades.
 - Set up an agency from company answers and open a branded workspace with the saved currency and time zone, plus a public introduction and services page.
 - Connect an approved Business agent to the read-only workspace and engagement tools. The native Gauge owner sponsors access, and Business consent and policy govern calls.
+- Check owner-mail acceptance through the deployed Worker with `rer smoke`. An explicit mail-off configuration reports a skip.
 - Follow the inherited agent instructions to adapt Gauge, verify changes and take later releases over company-specific work.
 
 ## 0.1.3 (2026-12-01)

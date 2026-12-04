@@ -61,7 +61,7 @@ test('opt-in local mail keeps native confirmation inside the checkout', async t 
  const headers = { 'x-rer-dev-key': devKey }
  try {
   await Promise.all(['src', 'public', 'migrations', 'scripts', 'vite.config.ts', 'tsconfig.json',
-   'wrangler.jsonc', 'package.json', 'deploy-site.json'].map(path => cp(path, join(root, path), { recursive: true })))
+   'wrangler.jsonc', 'package.json', 'deploy-site.json', 'agent-surface.json'].map(path => cp(path, join(root, path), { recursive: true })))
   await mkdir(join(root, 'node_modules'))
   await Promise.all((await readdir('node_modules')).filter(name => !name.startsWith('.vite') && name !== '.mf')
    .map(name => symlink(resolve('node_modules', name), join(root, 'node_modules', name))))

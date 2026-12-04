@@ -5142,7 +5142,7 @@
       "executable": false
     },
     "tests/gauge-local-inbox.mjs": {
-      "sha256": "90818a5b8f1b0004f62d82309804f165d0d3e4f46bc3249ad184dc06e3ae595b",
+      "sha256": "81e35cc3c80b561e2b06509a113aced8ff1e073269ae790c30e18b6215a242c9",
       "executable": false
     },
     "tests/gauge-mail-off.mjs": {

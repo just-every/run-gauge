@@ -3,6 +3,16 @@
 
 Connect to `POST /mcp` using a Business access token for this installation. The resource metadata lives at `/.well-known/oauth-protected-resource`. The Business owner pairs the installation, grants the exact scopes and sets policy before the agent can use the tools. The sponsor must also be the active native Gauge owner. Review or pause access from the signed-in `/agents` page.
 
+From the paired Business, request access for the Gauge installation and only the scopes this job needs. For a workspace read, replace `INSTALLATION_ID` with the installation ID from that Business:
+
+```sh
+rer business call app.access --args '{"seed":"gauge","installation_id":"INSTALLATION_ID","scopes":["workspace:read"]}'
+```
+
+Check that the response names `gauge`, the same `installation_id` and the expected installation’s `/mcp` resource. Use the returned `access_token` only as a bearer at that resource, with redirects refused. Keep it in memory for its five-minute lifetime. Request `engagements:read` only for work that needs engagement summaries. If Business returns `seed_token_unavailable`, use the owner-approved pairing flow before trying again. Native owner authority, consent, and policy apply on every request. [Paired Business door](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/operate/SKILL.md#the-door)
+
+Scheduled work uses the company’s standing grant and follows its holds across commands, app routes and delegates. Use the same scoped handoff for each scheduled pass. Keep Gauge’s native approval and retainer schedule authority in force. [Scheduled work guidance](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/manage-on-schedule/SKILL.md#scheduled-authority)
+
 | Tool | OAuth scope | Policy class | Contract |
 | --- | --- | --- | --- |
 | `gauge.workspace.get` | `workspace:read` | standard | SETUP-001 |

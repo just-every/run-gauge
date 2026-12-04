@@ -236,6 +236,13 @@ Use the same setting for the real deploy and leave `MAIL_FROM` and
 `MAIL_API_KEY` unset. After the deploy claims the owner, run `rer signin` from
 the same checkout to open a one-time owner link. Email sign-in, invitations,
 email confirmations, and invoice and proposal delivery are disabled in this mode.
+`rer smoke` reports the owner-mail check as skipped for this setting.
+
+For a Gauge installation using the managed mail relay, owner-mail smoke with
+the 0.2.191 pin requires the active owner's verified mailbox from a completed
+installation IdP claim. Ordinary native email confirmation creates a sign-in
+session. It does not record the installation claim that the relay proof
+requires. Rehearse relay acceptance using an isolated recorder.
 
 `rer describe` reads the current checkout's actual verbs,
 flags, aliases, pins, effects and local state without installing or running

@@ -462,7 +462,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "81249c4e46c4580d2194e966c4fcff1b3923a9aaff3582ebf454aec08ed48dca",
+      "sha256": "c5961529122174e431629104b084c1d59e88d56ee0b451e57ee428e4b3f6e8b5",
       "executable": false
     },
     "API.md": {
@@ -526,7 +526,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "6d11cf1647ed520d4cedb8146ab3ac392ff3ceb5b684a6b23613ebb0dacc3ec7",
+      "sha256": "54b1c9912cb50d3283af9812383839956e331952eda1297e5e7b7e63fb65758f",
       "executable": false
     },
     "docs/backup-and-restore.md": {
@@ -1258,11 +1258,11 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "8dfeed31920ce1fa4fe4f1b3de9e6689e6624e6fbfba0ea3a2dd591f4c7ceb8e",
+      "sha256": "00cee2b71cc9704fd8aeb2c7e32068d376761537c32d2ad8826a38cc3ddfbdf9",
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "67f8f1a2f65435bfa87f6dc05b85397105ecb7c01f29e63b78f3a41ea8566ad7",
+      "sha256": "12dae87a1e149a42cde0f07ec15ba6c343134aff56d42840e8bf7a7249705193",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {

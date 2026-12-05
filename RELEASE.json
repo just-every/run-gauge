@@ -1,7 +1,7 @@
 {
   "version": "0.1.4",
   "previousVersion": "0.1.3",
-  "publicReleaseNotes": "Ordinary installations include a signed-in project kickoff checklist. Company setup can publish the agency introduction, services and contact links and set workspace currency and timezone. Pins @runeditrun/rer 0.2.199.",
+  "publicReleaseNotes": "Ordinary installations include a signed-in project kickoff checklist. Company setup can publish the agency introduction, services and contact links and set workspace currency and timezone. Pins @runeditrun/rer 0.2.200.",
   "migrations": [
     "0092_gauge_company_page.sql"
   ],

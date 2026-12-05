@@ -4,7 +4,7 @@
 
 - Ordinary installations start with a signed-in project kickoff checklist under Engagements → Delivery templates.
 - Explicit company setup can publish the agency introduction, services and contact links and set the workspace currency and timezone.
-- Pins @runeditrun/rer 0.2.199.
+- Pins @runeditrun/rer 0.2.200.
 
 ## 0.1.3 (2026-12-01)
 

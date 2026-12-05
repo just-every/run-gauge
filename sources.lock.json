@@ -4679,7 +4679,7 @@
       "executable": false
     },
     "tests/fresh-clone.mjs": {
-      "sha256": "a846bfad71794891e3fe30c3fdaf20686bb50cdcf1888bd431d5d2973e9aad13",
+      "sha256": "fbdcf86328115961596da999d0d1764b95bf2e6dcd35b4f92be0a7fb95f85c7a",
       "executable": false
     },
     "tests/gauge-agency.mjs": {

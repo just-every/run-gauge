@@ -61,10 +61,27 @@ after(async () => {
  if (buildDirectory) await rm(buildDirectory, { recursive: true, force: true })
 })
 
+test('ordinary setup gives the owner a project kickoff template without creating an engagement', async () => {
+ const ordinary = await harness({ mailOff: true })
+ try {
+  const { data } = await ordinary.state()
+  assert.deepEqual(data.engagements, [])
+  assert.deepEqual(data.deliveryTemplates.map(row => row.value.name), ['Project kickoff checklist'])
+  const page = await ordinary.request('/app/engagements', ordinary.owner)
+  assert.equal(page.status, 200)
+  assert.match(await page.text(), /Project kickoff checklist · version 1/)
+  assert.doesNotMatch(await (await ordinary.request('/')).text(), /Project kickoff checklist/)
+  assert.equal(ordinary.providerRequests.length, 0)
+ } finally {
+  await ordinary.dispose()
+ }
+})
+
 test('company setup opens the agency workspace and writes its settings once', async () => {
  const state = await source.state()
  assert.deepEqual(state.agency, { currency: 'CAD', timezone: 'America/Toronto' })
  assert.equal(state.data.engagements.length, 0)
+ assert.deepEqual(state.data.deliveryTemplates, [])
  assert.equal((await source.request('/app', source.owner)).status, 200)
  assert.equal((await source.request('/setup', source.owner)).headers.get('location'), '/app')
  assert.equal((await source.request('/api/gauge/state')).status, 401)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 (2026-12-05)
+
+- Ordinary installations start with a signed-in project kickoff checklist under Engagements → Delivery templates.
+- Explicit company setup can publish the agency introduction, services and contact links and set the workspace currency and timezone.
+- Pins @runeditrun/rer 0.2.199.
+
 ## 0.1.3 (2026-12-01)
 
 - The signed-in rail, browser titles, client delivery page and proposal document use the installation name from src/branding.json, not Gauge. Long names step down and wrap at whole words.

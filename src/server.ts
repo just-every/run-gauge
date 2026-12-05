@@ -49,6 +49,8 @@ const worker = {
 } satisfies ExportedHandler<Bindings>
 
 const configured = firstRun as typeof firstRun & { content?: FirstRunContent }
-export default withDemo(withFirstRun<Bindings, typeof worker>(worker, {
-  content: configured.content, apply: applyCompanyPage,
-}), { seed: seedDemo })
+const installed = configured.content
+  ? withFirstRun<Bindings, typeof worker>(worker, { content: configured.content, apply: applyCompanyPage })
+  : withFirstRun<Bindings, typeof worker>(worker, { starter: firstRun.starter })
+
+export default withDemo(installed, { seed: seedDemo })

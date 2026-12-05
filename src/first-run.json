@@ -3,5 +3,27 @@
   "takes": {
     "about": { "label": "public agency introduction" },
     "offers": { "label": "public agency services" }
+  },
+  "starter": {
+    "rows": [
+      {
+        "table": "g_deliveryTemplates",
+        "values": {
+          "id": "bb6b4a76-1c6e-4be4-b87d-0f4a38fdc295",
+          "revision": "3fa247d8-e8b3-4d7b-b547-9044af27962c",
+          "data": "{\"rootId\":\"bb6b4a76-1c6e-4be4-b87d-0f4a38fdc295\",\"number\":1,\"previousId\":null,\"name\":\"Project kickoff checklist\",\"purpose\":\"project\",\"currency\":\"USD\",\"items\":[{\"key\":\"scope\",\"kind\":\"task\",\"name\":\"Confirm scope and success criteria\",\"offsetDays\":0,\"durationDays\":1,\"predecessors\":[],\"owner\":\"lead\",\"effortSeconds\":0,\"amountMinor\":null},{\"key\":\"kickoff\",\"kind\":\"task\",\"name\":\"Agree kickoff and next steps\",\"offsetDays\":1,\"durationDays\":1,\"predecessors\":[\"scope\"],\"owner\":\"lead\",\"effortSeconds\":0,\"amountMinor\":null}],\"reason\":\"Included with Gauge\",\"savedBy\":\"installer\",\"savedAt\":1796472000000,\"intakeForms\":[]}"
+        }
+      }
+    ],
+    "whenEmpty": [
+      "oa_first_run",
+      "g_company_page",
+      "g_agency",
+      "g_audit",
+      "g_people",
+      "g_clients",
+      "g_engagements",
+      "rer_erasure_operations"
+    ]
   }
 }

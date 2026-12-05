@@ -1,5 +1,6 @@
 import { initializeProviderKey } from './provider-custody'
 import { firstRunResponse, needsFirstRun } from '../base/setup'
+import { admitted } from '../base/setup-state'
 import type { FrameTheme } from '../base/theme-frame'
 import { operatorAuth, type Bindings } from '../auth.server'
 import { actor, Transaction } from './store'
@@ -12,16 +13,16 @@ import { companyPage } from './company-page'
 // Gauge extends the native first-run form without changing Base's copied files.
 export async function agencySetupResponse(request: Request, env: Bindings, auth: ReturnType<typeof operatorAuth>, options: { theme?: FrameTheme } = {}): Promise<Response | null> {
  const url = new URL(request.url)
+ const validHost = Boolean(env.AUTH_ORIGIN) && admitted(request, env.AUTH_ORIGIN)
  const opened = () => new Response(null, { status: 303, headers: { 'cache-control': 'no-store', location: '/app' } })
  if (url.pathname !== '/setup') {
-  const response = await firstRunResponse(request, env, auth, options)
-  // This installation already has its workspace preferences from setup answers.
-  if (response?.status === 303 && response.headers.get('location') === '/setup' && await companyPage(env)) return null
-  return response
+  // Company answers complete Gauge setup. Base drains a rejected POST when it returns a redirect.
+  if (validHost && await companyPage(env)) return null
+  return firstRunResponse(request, env, auth, options)
  }
  const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin' }
  try {
-  need(url.origin === env.AUTH_ORIGIN && (!request.headers.has('host') || request.headers.get('host')?.toLowerCase() === url.host.toLowerCase()), 'Invalid host', 403)
+  need(validHost, 'Invalid host', 403)
   if (request.method === 'POST') {
    need(request.headers.get('origin') === env.AUTH_ORIGIN && request.headers.get('sec-fetch-site') !== 'cross-site', 'Invalid origin', 403)
    const session = await auth.getSession(request)

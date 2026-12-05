@@ -90,6 +90,22 @@ test('company setup opens the agency workspace and writes its settings once', as
  assert.match(await publicPage.text(), /<h1>Fieldwork Studio<\/h1>[\s\S]*Website design/)
  const audit = await source.db.prepare("SELECT action FROM g_audit WHERE action='company:first-run'").all()
  assert.deepEqual(audit.results, [{ action: 'company:first-run' }])
+
+ const form = new FormData()
+ form.set('action', 'save:clients')
+ form.set('key', crypto.randomUUID())
+ form.set('name', 'Northbank Design')
+ form.set('billingCurrency', 'CAD')
+ const submit = url => source.request(url, source.owner, {
+  method: 'POST', headers: { origin: source.origin }, body: form,
+ })
+ const refused = await submit('https://wrong.example.test/app/action')
+ assert.equal(refused.status, 403)
+ assert.deepEqual(await refused.json(), { error: 'invalid_host' })
+ const saved = await submit('/app/action')
+ assert.equal(saved.status, 303, await saved.text())
+ assert.equal(saved.headers.get('location'), '/app/engagements?saved=1')
+ assert.deepEqual((await source.state()).data.clients.map(row => row.value.name), ['Northbank Design'])
 })
 
 test('the public telephone link preserves the extension without changing the number', async () => {

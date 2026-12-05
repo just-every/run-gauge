@@ -487,7 +487,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "82508906305539c7e4de0b319fee9c9588c0a93257f3675dbcb634835c8e380e",
+      "sha256": "3e4fdd4b57ff8c6db2a35db258c66591aac26592b6d6d9ab11f0f2abdaf77db2",
       "executable": false
     },
     "CLAUDE.md": {
@@ -987,7 +987,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "ed5b4584578f5fbc87f133e482653fb4640895374d7e7852bce2878a62aebc06",
+      "sha256": "eeefc75c221ca40ef24cbfc0b493fc58b19ff9f5463e66a7e95a58a21ac8dac5",
       "executable": false
     },
     "packaging.json": {
@@ -1235,7 +1235,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "7679f5ffc5734f75b35b59d4af95da6d7893bb2e667180657208def140462d8b",
+      "sha256": "a3798f510c2a1f5cd426155a856b03321742069aa7394d587743d57378ae1699",
       "executable": false
     },
     "rer-project.json": {
@@ -1443,7 +1443,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "d8c644357b30f799e939771c87f0c2488239dc1e6afcbabbd72e81aa65a42fd1",
+      "sha256": "e1682584b00e48d302abae40e613da370a0ee02290d6e71eff29c13668a509de",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -2343,7 +2343,7 @@
       "executable": false
     },
     "src/gauge/setup.ts": {
-      "sha256": "6eba6f2b2d30e232d42aa14f4d61d604058f725cd9d3b9f6e139df9436f4f080",
+      "sha256": "cbbe1bd192fa98f41a0e8d05a60f976f4caf4452419f4b39f24a531c08721d36",
       "executable": false
     },
     "src/gauge/source-custom-fields.ts": {
@@ -4735,7 +4735,7 @@
       "executable": false
     },
     "tests/gauge-company-first-run.mjs": {
-      "sha256": "86fc1065efef90249b05924e4f365c35c0703ae9c9e59a1f065a5e5443c545ca",
+      "sha256": "a44faa45425b95574837ef036cf7d1083ec50145d7a63cd81a9ecd0a2d990bb8",
       "executable": false
     },
     "tests/gauge-currency.mjs": {
@@ -4779,7 +4779,7 @@
       "executable": false
     },
     "tests/gauge-harness.mjs": {
-      "sha256": "47e1a35ef7f114900eeba7fd332536eace3f31e685c0e147a911e4073706df31",
+      "sha256": "08caeda31b393ee8b86aaa8a73f9a46258c6f33851b629f687e35123e6ae6f2f",
       "executable": false
     },
     "tests/gauge-harvest-history.mjs": {

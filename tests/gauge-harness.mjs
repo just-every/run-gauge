@@ -60,7 +60,7 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  }),unsafeTriggerHandlers:true,resourcePersistencePath:join(directory,'v3')})
  // Miniflare's fetch does not encode Node's FormData; send it as the browser would.
  const encoded=async options=>{if(!(options.body instanceof FormData))return options;const form=new Request(origin,{method:'POST',body:options.body});return {...options,body:await form.arrayBuffer(),headers:{...options.headers,'content-type':form.headers.get('content-type')}}}
- const request=async(path,cookie='',options={})=>{const sent=await encoded(options);return mf.dispatchFetch(origin+path,{redirect:'manual',...sent,headers:{...(cookie?{cookie}:{}),...sent.headers}})}
+ const request=async(path,cookie='',options={})=>{const sent=await encoded(options);return mf.dispatchFetch(new URL(path,origin).href,{redirect:'manual',...sent,headers:{...(cookie?{cookie}:{}),...sent.headers}})}
  const post=(path,input,cookie='')=>request(path,cookie,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(input)})
  let closed;const close=()=>closed??=mf.dispose()
  try{await mf.ready

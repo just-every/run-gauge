@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 (2026-12-06)
+
+- Owners can save their first client from Engagements after setting up Gauge with company answers.
+
 ## 0.1.4 (2026-12-05)
 
 - Ordinary installations start with a signed-in project kickoff checklist under Engagements → Delivery templates.

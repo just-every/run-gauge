@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 (2026-12-12)
+
+Business can now check that the active owner matches the installation before opening Gauge.
+
+Keep your existing settings and data. Rebuild with rer 0.2.238. No database migration is required.
+
 ## 0.1.5 (2026-12-06)
 
 - Owners can save their first client from Engagements after setting up Gauge with company answers.

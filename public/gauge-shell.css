@@ -13,6 +13,7 @@
 /* A long installation name (an outside company's) steps down so whole words fit the rail. */
 @media (min-width: 1181px) { .g-app .g-brand--long { font-size: 18px; line-height: 1.1; letter-spacing: -0.01em; } }
 .g-app .g-brand [data-rer-name]::after { display: block; width: fit-content; margin-top: 7px; padding: 1px 6px; border: 1px solid var(--g-navy-line); border-radius: 4px; color: #DDE6EA; font-family: var(--rer-font-body); font-size: 11px; font-weight: 600; letter-spacing: .08em; line-height: 16px; text-transform: uppercase; font-variation-settings: normal; }
+.g-rail > [data-rer-demo-exit] { color: var(--g-turquoise); }
 .g-menu > summary { display: none; }
 .g-menu::details-content { content-visibility: visible; }
 .g-menu ul { list-style: none; margin: 30px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -63,6 +64,8 @@
   .g-app .g-brand span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
   .g-app .g-brand [data-rer-name]::after { display: inline-block; margin: 0 0 0 10px; vertical-align: 4px; }
   .g-brand img { width: 24px; height: 24px; }
+  /* The menu has no box for Base to measure. Let the demo link take its own space in the wrapping row. */
+  .g-rail > [data-rer-demo-exit]:not(:popover-open) { position: static !important; }
   .g-menu { display: contents; }
   .g-menu:not([open])::details-content { content-visibility: hidden; }
   .g-menu > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--g-navy-line); border-radius: 8px; color: #fff; font-size: 14px; cursor: pointer; list-style: none; }

@@ -4,7 +4,7 @@
 
 Business can now check that the active owner matches the installation before opening Gauge.
 
-Keep your existing settings and data. Rebuild with rer 0.2.238. No database migration is required.
+Keep your existing settings and data. Rebuild with rer 0.2.241. No database migration is required.
 
 ## 0.1.5 (2026-12-06)
 

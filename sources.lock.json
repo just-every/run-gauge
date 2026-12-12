@@ -455,7 +455,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "91d98b6c1d76ccfa3d4eed4fc1d7e01d2defa3abacd72134765a03bc002106d1",
+      "sha256": "8aa1159a0331617b1f2c6fd2348cf3a3baf0f15a377f3401804a326b85d7dfa0",
       "executable": false
     },
     "API.md": {
@@ -483,11 +483,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "d4ab3ddef2b9333e3147ce5918e1582652ee453e11801202ec60dd0b0231d634",
+      "sha256": "2b6a0899d8a5a743c84e82c22fa5593cbddc55149abbac733fe4d09e980afa93",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a946f52e38cd0b7e4d0bfe8b5faf66801a4ac5e91c854c2ebe295f4beb7d3094",
+      "sha256": "c249a67341f54005deb88ab6930ae96d706be782840bf163f1497f104f2553d0",
       "executable": false
     },
     "CLAUDE.md": {
@@ -987,7 +987,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1fa16677931d07cc396f860477e7b4fe49aa84249ca3e606279c1c0ad2e427ec",
+      "sha256": "4d1d6ac1aca1f56aa81e55c99e4e900190a4919e0f3b2b259afa558979ccab31",
       "executable": false
     },
     "packaging.json": {
@@ -995,7 +995,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "11bf10bcf3f99923342281dee25d8209946d5492be291891ae8011c015c86ef7",
+      "sha256": "6ffba445c7f57154bce6d51cd78d6dc9f4e56a01d09d91d799c757d3a9d827a4",
       "executable": false
     },
     "PROVENANCE.md": {
@@ -1235,7 +1235,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "3fa88aec8d3211e9c796641cd82352d1952f0410fc32f8a5250bfc33aec955af",
+      "sha256": "8666e6f440ad8eb4fba2c1530f1bc08d373065703c9a4fd7dd60a89fd7135c29",
       "executable": false
     },
     "rer-project.json": {
@@ -4943,7 +4943,7 @@
       "executable": false
     },
     "tests/gauge-local-inbox.mjs": {
-      "sha256": "90818a5b8f1b0004f62d82309804f165d0d3e4f46bc3249ad184dc06e3ae595b",
+      "sha256": "14a71f70d27900b4c8acc76b2b2bc25cd4877dacc41fb3e9764b89cc26a48f8b",
       "executable": false
     },
     "tests/gauge-mail-off.mjs": {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.8 (2026-12-27)
+
+The delivery schedule compares a proposed finish with the approved plan and the original baseline, in working and calendar days. Work is listed by date with links to what it waits for, and repeated names are numbered. Each saved baseline shows its own working days, holidays and dates. A preview opens at the top of the project and changes nothing until you approve it.
+
+Unchanged in the dates column means the start and end dates only. If the holidays or working days changed, the same two dates can hold a different number of working days, so read the duration as well. When two calendars differ, Gauge gives the gap in calendar days only.
+
+Keep rer 0.2.242 and existing installation settings. No new migrations.
+
+To go back, serve v0.1.7 again on the same data and settings. Baselines, approvals, tasks and bookings stay exact. The finish comparison, the links between dependent work and the calendars in the history go away until you update again.
+
 ## 0.1.7 (2026-12-27)
 
 Keep exact time intervals through corrections and distinguish weekly recorded, approved and billable effort, the agreement balance and the task forecast.

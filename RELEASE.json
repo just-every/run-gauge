@@ -1,10 +1,10 @@
 {
-  "version": "0.1.7",
-  "previousVersion": "0.1.6",
-  "publicReleaseNotes": "Keep exact time intervals through corrections and distinguish weekly recorded, approved and billable effort, the agreement balance and the task forecast.",
+  "version": "0.1.8",
+  "previousVersion": "0.1.7",
+  "publicReleaseNotes": "The delivery schedule compares a proposed finish with the approved plan and the original baseline, in working and calendar days. Work is listed by date with links to what it waits for, and repeated names are numbered. Each saved baseline shows its own working days, holidays and dates. A preview opens at the top of the project and changes nothing until you approve it. Unchanged in the dates column means the start and end dates only. If the holidays or working days changed, the same two dates can hold a different number of working days, so read the duration as well. When two calendars differ, Gauge gives the gap in calendar days only.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up v0.1.6 and retain local settings and changes. Keep rer 0.2.242 and the existing migration ledger. Correct a returned repeated-hour interval, reopen the week, and compare the exact seconds and source revisions with the prior week. To go back, serve v0.1.6 again on the same data and settings. Time entries, approvals and history stay exact. The new weekly comparison and balance disappear until you return. While on v0.1.6, do not edit an entry whose start or end falls in the repeated autumn hour, because its form can shorten the interval.",
+  "agentUpdateInstructions": "Back up v0.1.7 and retain local settings and changes. Keep rer 0.2.242 and the existing migration ledger. On a test project with a saved baseline, preview a delay across a holiday, compare the finish with both baselines, then choose Back to saved schedule and check that nothing changed. To go back, serve v0.1.7 again on the same data and settings. Baselines, approvals, tasks and bookings stay exact. The finish comparison, the links between dependent work and the calendars in the history go away until you update again.",
   "date": "2026-12-27",
   "contractChanges": {},
   "extensionPointChanges": []

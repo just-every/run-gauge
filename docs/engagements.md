@@ -14,13 +14,17 @@ An **Engagement** has a name, a client, a **Responsible lead**, **Assigned peopl
 
 On **Engagements**, open the project by name and choose **Delivery schedule** beside its title. Start with the approved baseline number, reason and finish. Check the project's working days and holidays here. A Saturday can be a working day on one project and a day off on another.
 
+The highest baseline number on this project governs, even if it finishes earlier. **Baseline history** lists plans by number and marks the one in use **Current**. If numbers match, Gauge orders those records by ID and uses the last one. Follow a linked baseline number to its exact saved plan, then expand **Inspect baseline** to see the dates and dependencies.
+
 ### Try a delay without changing the plan
 
 1. Choose **Preview a delay**, match the item by name and **start** date, then enter the number of working days it will slip. Numbers beside repeated names distinguish the items. Choose **Preview delay**. Count forward from the start in the latest approved baseline, even if there was an earlier delay.
 2. Read the proposed finish against both the approved plan and the original baseline. A change from Thursday to Monday in a Monday–Friday week with no holidays is two working days and four calendar days. The gap excludes Thursday. A task **lasting** Thursday through Monday counts Thursday too, so it takes three working days. When the two calendars differ, Gauge shows the gap in calendar days only.
-3. Find the affected work in **Dependency dates**. Follow **Waits for** to each predecessor. The last to finish sets the first possible working day after them all. A later minimum start can absorb some or all of the delay. Independent work can stay put. Critical work has zero slack. Other rows show how many working days that item can slip without extending this finish. Two items on one path may share that slack.
+3. Find the affected work in **Dependency dates**. Follow **Waits for** to each predecessor. The last to finish sets the first possible working day after them all. A later minimum start can absorb some or all of the delay. Slack counts the working days an item can slip without extending the project finish. Two items on one path may share that slack. Critical work has zero slack. That includes independent work finishing on the last day, which can extend the project while a milestone stays put.
 4. Check current task progress and any promises still outstanding. The schedule shows planned dates, even for work already in progress or marked done. Choose **Date effects** to compare proposed dates with current records. A phase can move without appearing there. A preview leaves every commitment unchanged.
-5. Use **Back to saved schedule** to try a different delay. Previews do not accumulate. If the baseline number changes between attempts, the same delay can give a different result. Reopen the project and expand **Baseline history** to check each saved plan's reason, calendar, dependencies and effective dates. For a handover, note the baseline number, delayed item and delay so the next shift can repeat the preview.
+5. Use **Back to saved schedule** to try a different delay. Previews do not accumulate. For a handover, note the project, current baseline number and reason, the item's saved start and how many **additional** working days to try. Check those details again after reopening.
+
+For example, a one-day proof moves from Thursday to Friday in the revised plan. Handover waits for the proof. With a Monday–Friday week and Monday declared a holiday, the saved handover moves from Friday to Tuesday. One more working day of delay would move the proof to Tuesday and handover to Wednesday. Reopening still shows Tuesday's saved handover.
 
 ### Preview a first plan
 

@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index'
 import { type Kind, type Value, type Row, need, text } from './model'
 import { type Actor, type Transaction, access, all, fence } from './store'
-import { normalizeSchedule, reschedule } from './delivery-engine'
+import { deliveryBaselines, normalizeSchedule, reschedule } from './delivery-engine'
 import { capacity } from './reports'
 
 const shift=(day:string,days:number)=>new Date(Date.parse(day)+days*86400000).toISOString().slice(0,10)
@@ -10,7 +10,16 @@ export async function deliveryPreview(env:Bindings,a:Actor,input:Value,tx?:Trans
  const engagement=await access(env,a,text(input.engagementId,'Engagement'),true)
  const observed=await Promise.all((['deliveryPlans','tasks','milestones','people','calendars','leave','staffing'] as Kind[]).map(async kind=>({kind,rows:await all(env,kind)})))
  const rows=(kind:Kind)=>observed.find(o=>o.kind===kind)!.rows
- const previous=rows('deliveryPlans').filter(r=>r.value.engagementId===engagement.id).at(-1)
+ const preview=planDelivery(engagement,input,rows),normalized=preview.input
+ const fingerprint=sha256(canonicalJson({input:normalized,engagement,observed,operator:a.session.operator.id,role:a.role}))
+ if(tx){tx.observe('engagements',engagement);for(const {kind,rows:records} of observed){for(const row of records)tx.observe(kind,row);tx.guard(`(SELECT COUNT(*) FROM g_${kind})=?`,records.length)}}
+ await fence(env,a)
+ return {...preview,fingerprint}
+}
+
+/** Calculate the preview from the same snapshots used to select its baseline. */
+export function planDelivery(engagement:Row,input:Value,rows:(kind:Kind)=>Row[]) {
+ const {latest:previous}=deliveryBaselines(rows('deliveryPlans'),engagement.id)
  need((input.previousId??null)===(previous?.id??null),'Baseline changed; reload before planning',409)
  const operation=input.operation??'baseline'
  need(['baseline','delay'].includes(operation),'Choose baseline or delay')
@@ -58,10 +67,7 @@ export async function deliveryPreview(env:Bindings,a:Actor,input:Value,tx?:Trans
  const cap=readCapacity(staffing),beforeCapacity=readCapacity(rows('staffing'))
  const publicCapacity=cap.map(p=>({personId:p.personId,name:p.name,missingCalendarDays:p.missingCalendarDays,conflicts:p.conflicts.map(c=>({date:c.date,seconds:c.seconds})),days:p.days.map(d=>({date:d.date,availableSeconds:d.availableSeconds,committedSeconds:d.committedSeconds,tentativeSeconds:d.tentativeSeconds,remainingSeconds:d.remainingSeconds,holiday:d.holiday,beforeCommittedSeconds:beforeCapacity.find(b=>b.personId===p.personId)!.days.find(b=>b.date===d.date)!.committedSeconds,committedDeltaSeconds:d.committedSeconds-beforeCapacity.find(b=>b.personId===p.personId)!.days.find(b=>b.date===d.date)!.committedSeconds}))}))
  const normalized:Value={engagementId:engagement.id,previousId:previous?.id??null,operation,...(operation==='delay'?{revision:previous!.revision,nodeId:input.nodeId,delayBusinessDays:input.delayBusinessDays}:{plan:schedule})}
- const fingerprint=sha256(canonicalJson({input:normalized,engagement,observed,operator:a.session.operator.id,role:a.role}))
- if(tx){tx.observe('engagements',engagement);for(const {kind,rows:records} of observed){for(const row of records)tx.observe(kind,row);tx.guard(`(SELECT COUNT(*) FROM g_${kind})=?`,records.length)}}
- await fence(env,a)
- return {input:normalized,engagementId:engagement.id,previousId:previous?.id??null,number:(previous?.value.number??0)+1,schedule,changes,capacity:publicCapacity,fingerprint}
+ return {input:normalized,engagementId:engagement.id,previousId:previous?.id??null,number:(previous?.value.number??0)+1,schedule,changes,capacity:publicCapacity}
 }
 export async function deliveryCommand(env:Bindings,a:Actor,tx:Transaction,action:string,input:Value):Promise<Row|null> {
  if(action!=='delivery:approve')return null

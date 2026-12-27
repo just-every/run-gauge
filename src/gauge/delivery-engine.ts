@@ -1,4 +1,5 @@
-import { integer, need, text } from './model'
+import { Buffer } from 'node:buffer'
+import { integer, need, text, type Row } from './model'
 
 export interface Calendar { weekdays: number[]; holidays: string[] }
 export interface Node {
@@ -14,6 +15,13 @@ export interface Node {
 export interface Plan { calendar: Calendar; nodes: Node[] }
 export interface ScheduledNode extends Node { end: string; critical: boolean; slackDays: number }
 export interface Schedule { calendar: Calendar; nodes: ScheduledNode[]; finish: string }
+
+/** Match SQLite's numeric baseline order and binary UTF-8 ID tie-break in reordered reports. */
+export function deliveryBaselines(rows: readonly Row[], engagementId: string) {
+  const plans = rows.filter(row => row.value.engagementId === engagementId)
+    .sort((a, b) => a.value.number - b.value.number || Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)))
+  return { plans, latest: plans.at(-1) }
+}
 
 const DAY = 86_400_000
 const horizonMessage = 'Schedule exceeds the three-year date horizon'

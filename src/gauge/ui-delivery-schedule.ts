@@ -4,13 +4,14 @@ import type { Row, Value } from './model'
 import type { Report } from './ui-describe'
 import { escape as e, input as i, area, form, check, weekdayChecks, table } from './ui-forms'
 import { nameOf, hours, weekdays } from './ui-format'
-import type { Calendar, Plan, Schedule, ScheduledNode } from './delivery-engine'
+import { deliveryBaselines, type Calendar, type Plan, type Schedule, type ScheduledNode } from './delivery-engine'
 
 const hidden=(name:string,value:unknown)=>`<input type="hidden" name="${e(name)}" value="${e(value)}">`
 const multiple=(name:string,label:string,rows:{id:string,name:string}[],selected:string[]=[],multi=true)=>`<label class="g-field"><span>${e(label)}</span><select name="${e(name)}" aria-label="${e(label)}" ${multi?'multiple':'required'}>${rows.map(r=>`<option value="${e(r.id)}" ${selected.includes(r.id)?'selected':''}>${e(r.name)}</option>`).join('')}</select></label>`
 
 const date = (value: string) => `<time datetime="${e(value)}">${e(value)}</time>`
 const dates = (node: ScheduledNode) => `${date(node.start)} → ${date(node.end)}`
+const baselineLink = (plan: Row, label: string) => `<a href="#delivery-baseline-${encodeURIComponent(plan.id)}">${label} ${e(plan.value.number)}</a>`
 const days = (n: number, unit = 'business') => `${n} ${unit} ${n === 1 ? 'day' : 'days'}`
 const workweek = (calendar: Calendar) => `<strong>Working days</strong> ${e(weekdays(calendar.weekdays.join(',')))} · <strong>Holidays</strong> ${calendar.holidays.map(date).join(', ') || 'none declared'}`
 
@@ -36,7 +37,7 @@ function difference(before: string, after: string, calendar: Calendar, prior: Ca
 function finishSummary(schedule: Schedule, preview: boolean, previous?: Row, original?: Row) {
  const comparison = (plan: Row, label: string) => {
   const saved: Schedule = plan.value.schedule
-  return `<div><dt>${label} ${e(plan.value.number)}</dt><dd>${date(saved.finish)}</dd><dd>${difference(saved.finish, schedule.finish, schedule.calendar, saved.calendar)}</dd></div>`
+  return `<div><dt>${baselineLink(plan, label)}</dt><dd>${date(saved.finish)}</dd><dd>${difference(saved.finish, schedule.finish, schedule.calendar, saved.calendar)}</dd></div>`
  }
  return `<dl class="g-delivery-finish"><div><dt>${preview ? 'Proposed' : 'Approved'} finish</dt><dd><strong>${date(schedule.finish)}</strong></dd></div>`
   + (previous && previous !== original ? comparison(previous, preview ? 'From approved baseline' : 'From previous baseline') : '')
@@ -113,11 +114,13 @@ function scheduleView(schedule: Schedule, context: { taskStates?: Map<string, st
  return `<div class="g-block g-delivery-dates">${timeline(nodes,schedule.finish)}${dependencyTable}</div>`
 }
 
-function baselineHistory(plans: Row[]) {
+function baselineHistory(plans: Row[], latest: Row | undefined) {
  if (!plans.length) return ''
  const entries = plans.map((p,i) => {
   const schedule = scheduleView(p.value.schedule, {prefix: `delivery-history-${i}-`})
-  return `<li><p>Baseline ${e(p.value.number)} · finish ${date(p.value.schedule.finish)} · ${e(p.value.reason)}</p>`
+  const current = p === latest
+  return `<li id="delivery-baseline-${e(p.id)}" tabindex="-1"${current ? ' aria-current="true"' : ''}>`
+   + `<p>${current ? '<strong>Current</strong> · ' : ''}Baseline ${e(p.value.number)} · finish ${date(p.value.schedule.finish)} · ${e(p.value.reason)}</p>`
    + `<details><summary>Inspect baseline ${e(p.value.number)}</summary><p>${workweek(p.value.schedule.calendar)}</p>${schedule}</details>`
    + `<a href="/api/gauge/history/deliveryPlans/${e(p.id)}">Record history</a></li>`
  }).join('')
@@ -128,10 +131,17 @@ export function deliveryScheduleSection(a:Actor,report:Report,engagementId:strin
  if(!finance(a)&&a.role!=='lead')return ''
  const engagement=report.data.engagements.find(r=>r.id===engagementId)
  if(!engagement||(!finance(a)&&engagement.value.leadId!==a.personId))return ''
- const plans=report.data.deliveryPlans.filter(r=>r.value.engagementId===engagementId),latest=plans.at(-1),preview=options.deliveryPreview
+ const { plans, latest } = deliveryBaselines(report.data.deliveryPlans, engagementId)
+ const preview = options.deliveryPreview
  const schedule: Schedule | undefined = preview?.schedule ?? latest?.value.schedule
- const previous = plans.find(p => p.id === (preview ? preview.previousId : latest?.value.previousId))
- const original = plans.find(p => p.value.number === 1 && (preview?.number ?? latest?.value.number) > 1)
+ const byId = new Map(plans.map(p => [p.id, p]))
+ const previous = byId.get(preview ? preview.previousId : latest?.value.previousId)
+ // Compare with this revision's own original, even when baseline numbers repeat.
+ let original = previous
+ while (original && original.value.number !== 1) {
+  const parent = byId.get(original.value.previousId)
+  original = parent && parent.value.number < original.value.number ? parent : undefined
+ }
  const tasks = report.data.tasks.filter(r => r.value.engagementId === engagementId)
  const taskStates = new Map(tasks.map(r => [r.id, r.value.status]))
  const back = `/app/engagements?edit=${encodeURIComponent(engagementId)}#delivery-schedule`
@@ -141,7 +151,7 @@ export function deliveryScheduleSection(a:Actor,report:Report,engagementId:strin
  if (plans.length) body += '<a href="#delivery-history">Baseline history</a>'
  body += '</div>'
  if (schedule) {
-  body += preview ? '<h3>Preview only · Proposed baseline</h3>' : `<h3>Approved baseline ${e(latest!.value.number)} · ${e(latest!.value.reason)}</h3>`
+  body += preview ? '<h3>Preview only · Proposed baseline</h3>' : `<h3>${baselineLink(latest!, 'Approved baseline')} · ${e(latest!.value.reason)}</h3>`
   if (preview) {
    const { input } = preview
    if (input.operation === 'delay') {
@@ -177,7 +187,7 @@ export function deliveryScheduleSection(a:Actor,report:Report,engagementId:strin
    {label:'Committed before → after',line:3,cell:r=>`<span class="g-brief">Committed&nbsp;</span>${hours(r.value.beforeCommittedSeconds)} → ${hours(r.value.committedSeconds)}`},
    {label:'Tentative (separate)',line:3,cell:r=>`<span class="g-brief">Tentative&nbsp;</span>${hours(r.value.tentativeSeconds)}`},
   ],undefined,'No dated capacity changes.')}</details>`
-  body+=baselineHistory(plans)
+  body+=baselineHistory(plans, latest)
   body+=`<p><a href="${back}">Return without saving and try again</a>. Check unfinished work, availability and any promised dates separately.</p>`
   body+=form('delivery:approve','Approve reviewed baseline',hidden('deliveryInput',JSON.stringify(preview.input))+hidden('fingerprint',preview.fingerprint)+area('reason','Baseline approval reason')+check('acceptEffects','I have reviewed changed client dates, unknown capacity and staffing conflicts'),undefined,'Approve baseline')
   return body+'</section>'
@@ -198,6 +208,6 @@ export function deliveryScheduleSection(a:Actor,report:Report,engagementId:strin
  body += `<p>Choose working days and enter holidays as YYYY-MM-DD, separated by commas. ${latest ? 'Items from the saved plan use their effective start dates here. ' : ''}Set the earliest start and duration for each included item. Milestones take one working day.</p>`
  body += '<p>Under <strong>Finish after</strong>, select everything that must finish before this item starts. Include those items too. Hold Ctrl or Command to select several. Name the optional phase if you include it.</p>'
  body += `${form('delivery:preview','Plan dependency dates',hidden('engagementId',engagementId)+hidden('previousId',latest?.id??'')+hidden('operation','baseline')+weekdayChecks(latest?.value.schedule.calendar.weekdays.join(',')??'1,2,3,4,5')+i('deliveryHolidays','Project holidays (comma-separated dates)',latest?.value.schedule.calendar.holidays.join(', ')??'','text',false)+fields,undefined,'Preview baseline')}</details>`
- body += baselineHistory(plans)
+ body += baselineHistory(plans, latest)
  return body+'</section>'
 }

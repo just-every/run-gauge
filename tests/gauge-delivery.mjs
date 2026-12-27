@@ -107,6 +107,28 @@ try {
  assert.equal(data.data.staffing.find(r=>r.id===booking.id).value.from,'2026-11-27')
  const history=await(await request(`/api/gauge/history/milestones/${milestone.id}`,manager.cookie)).json();assert(history.history.some(r=>r.action==='delivery:reschedule'&&r.value.due==='2026-11-25'))
  await page.goto(url);await capture('delivery-approved-baseline')
+ // Reopen the same two snapshots in both physical orders. Only the local
+ // SQLite row positions change, never the plan IDs, revisions or contents.
+ const finishes=()=>page.locator('#delivery-schedule .g-delivery-finish time').evaluateAll(times=>times.map(t=>t.dateTime))
+ const previewNextDay=async()=>{
+  await page.goto(url)
+  assert.deepEqual(await finishes(),['2026-11-30','2026-11-25'])
+  assert.equal(await delayForm().locator('[name=previousId]').inputValue(),second.id)
+  assert.equal(await delayForm().locator('[name=revision]').inputValue(),second.revision)
+  const replacement=planForm.filter({has:page.locator('[name=operation][value=baseline]')})
+  assert.equal(await replacement.locator('[name=previousId]').inputValue(),second.id)
+  await delayForm().locator('[name=nodeId]').selectOption(task.id)
+  await delayForm().locator('[name=delayBusinessDays]').fill('1')
+  await delayForm().locator('button').click()
+  assert.deepEqual(await finishes(),['2026-12-01','2026-11-30','2026-11-25'])
+  await page.locator('#delivery-schedule .g-delivery-finish a').first().click()
+  assert.equal(await page.locator(':target[aria-current=true] > p time').getAttribute('datetime'),'2026-11-30')
+  assert.deepEqual((await state()).data.deliveryPlans,[original,second])
+ }
+ const reverseRows=()=>h.db.prepare('UPDATE g_deliveryPlans SET rowid = -rowid WHERE id IN (?, ?)').bind(first.id,second.id).run()
+ await previewNextDay()
+ await reverseRows()
+ try { await previewNextDay() } finally { await reverseRows() }
  const again={...input,previousId:second.id,revision:second.revision}
  for(const cookie of [staff.cookie,outsider.cookie])await cmd('delivery:preview',again,cookie,403)
  assert(!(await(await request('/api/gauge/state',outsider.cookie)).json()).data.deliveryPlans.some(r=>r.id===second.id))

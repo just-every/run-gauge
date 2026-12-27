@@ -272,6 +272,15 @@
 .g-delivery-finish dt, .g-delivery-finish dd + dd { font-size: 13px; color: var(--g-slate); }
 .g-delivery-finish dt { font-weight: var(--g-weight-strong); }
 .g-delivery-finish strong { font-size: 20px; }
+/* Keep the linked snapshot visible independently of keyboard focus and the current plan. */
+#delivery-schedule > .g-versions > li:target {
+  scroll-margin-block-start: 8px;
+  margin-inline: -8px;
+  padding-inline: 4px 8px;
+  border-inline-start: 4px solid var(--g-turquoise-deep);
+  background: color-mix(in srgb, var(--g-turquoise-wash) 40%, var(--rer-surface));
+}
+#delivery-schedule > .g-versions > li:first-child:target { margin-top: -6px; padding-top: 6px; }
 #delivery-schedule .g-versions details[open] { flex: 1 0 100%; min-width: 0; }
 #delivery-schedule .g-versions summary { cursor: pointer; }
 .g-delivery-dates td div + div { margin-top: 6px; }

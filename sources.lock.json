@@ -539,7 +539,7 @@
       "executable": false
     },
     "docs/engagements.md": {
-      "sha256": "1fd06656bb4f99b53f0b331b6f247f32ea24f7b64d04e12b5da68e0afa15ab8d",
+      "sha256": "883945aea06129e8b285b3120351868d058821ed04049cbd30a527d579ce0f3f",
       "executable": false
     },
     "docs/expenses.md": {
@@ -2479,7 +2479,7 @@
       "executable": false
     },
     "src/gauge/ui-delivery-schedule.ts": {
-      "sha256": "243c239435fc813a0c0702e5b620d1eb4a016d31aaf68b7cb775b955f24ccc43",
+      "sha256": "184cd82b42b2113b801783d23321e0295517d5fc88a8fd046268327df961ed7e",
       "executable": false
     },
     "src/gauge/ui-delivery-templates.ts": {

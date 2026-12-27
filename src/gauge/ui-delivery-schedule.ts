@@ -37,11 +37,34 @@ function difference(before: string, after: string, calendar: Calendar, prior: Ca
 function finishSummary(schedule: Schedule, preview: boolean, previous?: Row, original?: Row) {
  const comparison = (plan: Row, label: string) => {
   const saved: Schedule = plan.value.schedule
-  return `<div><dt>${baselineLink(plan, label)}</dt><dd>${date(saved.finish)}</dd><dd>${difference(saved.finish, schedule.finish, schedule.calendar, saved.calendar)}</dd></div>`
+  const current = preview && plan === previous ? `<dd>Current · ${e(plan.value.reason)}</dd>` : ''
+  return `<div><dt>${baselineLink(plan, label)}</dt><dd>${date(saved.finish)}</dd><dd>${difference(saved.finish, schedule.finish, schedule.calendar, saved.calendar)}</dd>${current}</div>`
  }
  return `<dl class="g-delivery-finish"><div><dt>${preview ? 'Proposed' : 'Approved'} finish</dt><dd><strong>${date(schedule.finish)}</strong></dd></div>`
   + (previous && previous !== original ? comparison(previous, preview ? 'From approved baseline' : 'From previous baseline') : '')
   + (original ? comparison(original, 'From original baseline') : '') + '</dl>'
+}
+
+function outdatedPreview(preview: Value, previous: Row | undefined, latest: Row | undefined, reopen: string) {
+ let why = 'A different baseline is current.'
+ if (!previous) {
+  why = preview.previousId === null ? 'There was no saved baseline when you ran this preview.'
+   : 'The baseline used for this preview is missing from this project’s history.'
+ } else if (previous.value.number === latest?.value.number) {
+  why = 'A different plan with the same baseline number is current.'
+ }
+ const retry = latest && preview.input.operation === 'delay'
+  ? 'check the item’s saved start and preview the delay again'
+  : 'check the dates and run a new preview'
+ const saved = (plan: Row, label: string) => {
+  const finish = date(plan.value.schedule.finish)
+  return `<div><dt>${baselineLink(plan, label)} · finish</dt><dd>${plan === latest ? `<strong>${finish}</strong>` : finish}</dd><dd>${e(plan.value.reason)}</dd></div>`
+ }
+ return `<p class="g-alert" role="alert"><strong>This preview is out of date.</strong> ${why} ${reopen}, ${retry} before using these dates.</p>`
+  + '<dl class="g-delivery-finish">'
+  + (latest ? saved(latest, 'Current baseline') : '')
+  + (previous ? saved(previous, 'Preview used baseline') : '')
+  + `<div><dt>Out-of-date proposed finish</dt><dd>${date(preview.schedule.finish)}</dd></div></dl>`
 }
 
 // Only the display name changes for repeated work. Keep the same reference
@@ -114,13 +137,14 @@ function scheduleView(schedule: Schedule, context: { taskStates?: Map<string, st
  return `<div class="g-block g-delivery-dates">${timeline(nodes,schedule.finish)}${dependencyTable}</div>`
 }
 
-function baselineHistory(plans: Row[], latest: Row | undefined) {
+function baselineHistory(plans: Row[], latest: Row | undefined, previewSource?: Row) {
  if (!plans.length) return ''
  const entries = plans.map((p,i) => {
   const schedule = scheduleView(p.value.schedule, {prefix: `delivery-history-${i}-`})
   const current = p === latest
+  const marker = current ? '<strong>Current</strong> · ' : p === previewSource ? '<strong>Used for this preview</strong> · ' : ''
   return `<li id="delivery-baseline-${e(p.id)}" tabindex="-1"${current ? ' aria-current="true"' : ''}>`
-   + `<p>${current ? '<strong>Current</strong> · ' : ''}Baseline ${e(p.value.number)} · finish ${date(p.value.schedule.finish)} · ${e(p.value.reason)}</p>`
+   + `<p>${marker}Baseline ${e(p.value.number)} · finish ${date(p.value.schedule.finish)} · ${e(p.value.reason)}</p>`
    + `<details><summary>Inspect baseline ${e(p.value.number)}</summary><p>${workweek(p.value.schedule.calendar)}</p>${schedule}</details>`
    + `<a href="/api/gauge/history/deliveryPlans/${e(p.id)}">Record history</a></li>`
  }).join('')
@@ -133,6 +157,9 @@ export function deliveryScheduleSection(a:Actor,report:Report,engagementId:strin
  if(!engagement||(!finance(a)&&engagement.value.leadId!==a.personId))return ''
  const { plans, latest } = deliveryBaselines(report.data.deliveryPlans, engagementId)
  const preview = options.deliveryPreview
+ // The report can advance after the preview was calculated. Even matching
+ // numbers and finish dates can belong to different saved plans.
+ const outdated = !!preview && preview.previousId !== (latest?.id ?? null)
  const schedule: Schedule | undefined = preview?.schedule ?? latest?.value.schedule
  const byId = new Map(plans.map(p => [p.id, p]))
  const previous = byId.get(preview ? preview.previousId : latest?.value.previousId)
@@ -145,50 +172,59 @@ export function deliveryScheduleSection(a:Actor,report:Report,engagementId:strin
  const tasks = report.data.tasks.filter(r => r.value.engagementId === engagementId)
  const taskStates = new Map(tasks.map(r => [r.id, r.value.status]))
  const back = `/app/engagements?edit=${encodeURIComponent(engagementId)}#delivery-schedule`
+ const reopen = `<a href="${back}">Reopen the ${latest ? 'saved schedule' : 'project'}</a>`
  let body = `<section id="delivery-schedule" class="g-card" tabindex="-1"><div class="g-card-head"><h2${preview ? ' tabindex="-1" autofocus' : ''}>Delivery schedule</h2>`
  if (preview) body += `<a href="#delivery-effects">Date effects</a><a href="${back}">Back to ${latest ? 'saved schedule' : 'project'}</a>`
  else if (latest) body += '<a href="#delivery-delay">Preview a delay</a>'
  if (plans.length) body += '<a href="#delivery-history">Baseline history</a>'
  body += '</div>'
  if (schedule) {
-  body += preview ? '<h3>Preview only · Proposed baseline</h3>' : `<h3>${baselineLink(latest!, 'Approved baseline')} · ${e(latest!.value.reason)}</h3>`
+  body += preview ? '<h3>Preview only · Proposed baseline</h3>' : `<h3>${baselineLink(latest!, 'Current approved baseline')} · ${e(latest!.value.reason)}</h3>`
   if (preview) {
    const { input } = preview
+   if (outdated) body += outdatedPreview(preview, previous, latest, reopen)
    if (input.operation === 'delay') {
     const delayed = schedule.nodes.find(n => n.id === input.nodeId.trim())!
     const before = previous?.value.schedule.nodes.find((n: ScheduledNode) => n.id === delayed.id)
     const status = delayed.kind === 'task' && delayed.sourceId && taskStates.get(delayed.sourceId)
     const from = previous && before ? ` after its ${date(before.start)} start in baseline ${e(previous.value.number)}` : ' later'
-    body += `<p><strong>${e(workLabel(delayed, schedule.nodes))}</strong> would start on ${date(delayed.start)}, ${days(Number(input.delayBusinessDays))}${from}. Other work keeps its saved start unless a predecessor pushes it later.</p>`
+    const work = `<strong>${e(workLabel(delayed, schedule.nodes))}</strong>`
+    const delay = days(Number(input.delayBusinessDays))
+    body += outdated
+     ? `<p>You previewed a delay of ${delay} for ${work}${before ? ` from its start on ${date(before.start)}` : ''}.</p>`
+     : `<p>${work} would start on ${date(delayed.start)}, ${delay}${from}. Other work keeps its saved start unless a predecessor pushes it later.</p>`
     if (status === 'done' || status === 'in-progress') body += `<p><strong>Check the actual start.</strong> This task is marked ${status === 'done' ? 'done' : 'in progress'}.</p>`
    }
    body += '<p>Reopening discards this preview. Saved dates and commitments stay unchanged.</p>'
   }
-  body += finishSummary(schedule, !!preview, previous, original)
+  body += outdated ? '<h3>Calendar and dates from the old preview</h3>' : finishSummary(schedule, !!preview, previous, original)
   body += `<p>${workweek(schedule.calendar)}</p>`
   body += '<p class="g-note">Count the first and last working days. Each item waits for its earliest start and the next working day after all predecessors finish. A gap can absorb a delay.</p>'
   body += '<p class="g-note">Bars span calendar dates. Dark bars mark critical work. Slack counts working days an item can slip without delaying the finish. Task status shows current progress. A planned end alone does not confirm completion.</p>'
-  body += scheduleView(schedule, {taskStates, previous, request: preview?.input.operation === 'baseline' ? options.deliveryRequest : undefined})
+  body += scheduleView(schedule, {taskStates, previous: outdated ? undefined : previous, request: preview?.input.operation === 'baseline' ? options.deliveryRequest : undefined})
  } else {
   body += '<p>No saved baseline yet. Plan a new baseline to try dates for this project. You can preview it without saving anything.</p>'
  }
  if(preview){
-  body+='<p id="delivery-effects">Compare the proposed dates below with the current records. Phases exist only on the schedule. Linked bookings keep their duration and move by the same calendar-day offset.</p>'
+  body += outdated
+   ? `<p id="delivery-effects" class="g-alert">These dates and staffing effects come from the old preview. ${reopen} and preview again before relying on them.</p>`
+   : '<p id="delivery-effects">Compare the proposed dates with the records at preview time. Phases exist only on the schedule. Linked bookings keep their duration and move by the same calendar-day offset.</p>'
   body+=table('Date and commitment effects',preview.changes.map((c:Value)=>({id:`delivery-effect-${c.id}`,revision:'',value:c})),[
    {label:'Record',line:1,cell:r=>e(r.value.before.name??nameOf(report.data.people,r.value.before.personId))},
    {label:'Kind',line:1,cell:r=>e(r.value.kind)},
    {label:'Before',line:2,cell:r=>'<span class="g-brief">Before&nbsp;</span>'+e(r.value.before.due??`${r.value.before.from??'unscheduled'} → ${r.value.before.to??'unscheduled'}`)},
    {label:'After',line:3,cell:r=>'<span class="g-brief">After&nbsp;</span>'+e(r.value.after.due??`${r.value.after.from} → ${r.value.after.to}`)},
   ],undefined,'No source dates change.')
-  body+=`<h3>Staffing capacity after this change</h3>${preview.capacity.map((p:Value)=>`<p>${e(p.name)}: ${p.missingCalendarDays?`${p.missingCalendarDays} ${p.missingCalendarDays===1?'date has':'dates have'} unknown availability. `:''}${p.conflicts.length?p.conflicts.map((c:Value)=>`${e(c.date)}: ${hours(c.seconds)} over capacity`).join('; '):'No known committed conflicts.'}</p>`).join('')||'<p>No linked bookings.</p>'}`
+  body += outdated ? '<h3>Staffing capacity in the old preview</h3>' : '<h3>Staffing capacity after this change</h3>'
+  body+=preview.capacity.map((p:Value)=>`<p>${e(p.name)}: ${p.missingCalendarDays?`${p.missingCalendarDays} ${p.missingCalendarDays===1?'date has':'dates have'} unknown availability. `:''}${p.conflicts.length?p.conflicts.map((c:Value)=>`${e(c.date)}: ${hours(c.seconds)} over capacity`).join('; '):'No known committed conflicts.'}</p>`).join('')||'<p>No linked bookings.</p>'
   for(const person of preview.capacity)body+=`<details><summary>Daily capacity: ${e(person.name)}</summary>${table('Capacity effects',person.days.filter((d:Value)=>d.committedDeltaSeconds||d.tentativeSeconds||d.availableSeconds===null||d.remainingSeconds<0).map((d:Value)=>({id:`delivery-capacity-${person.personId}-${d.date}`,revision:'',value:d})),[
    {label:'Date',line:1,cell:r=>e(r.value.date)},
    {label:'Available',line:2,cell:r=>`<span class="g-brief">Available&nbsp;</span>${r.value.availableSeconds===null?'Unknown':hours(r.value.availableSeconds)}`},
    {label:'Committed before → after',line:3,cell:r=>`<span class="g-brief">Committed&nbsp;</span>${hours(r.value.beforeCommittedSeconds)} → ${hours(r.value.committedSeconds)}`},
    {label:'Tentative (separate)',line:3,cell:r=>`<span class="g-brief">Tentative&nbsp;</span>${hours(r.value.tentativeSeconds)}`},
   ],undefined,'No dated capacity changes.')}</details>`
-  body+=baselineHistory(plans, latest)
-  body+=`<p><a href="${back}">Return without saving and try again</a>. Check unfinished work, availability and any promised dates separately.</p>`
+  body+=baselineHistory(plans, latest, previous)
+  body+=`<p>${outdated ? '<strong>This preview is out of date.</strong> ' : ''}<a href="${back}">Return without saving and try again</a>. Check unfinished work, availability and any promised dates separately.</p>`
   body+=form('delivery:approve','Approve reviewed baseline',hidden('deliveryInput',JSON.stringify(preview.input))+hidden('fingerprint',preview.fingerprint)+area('reason','Baseline approval reason')+check('acceptEffects','I have reviewed changed client dates, unknown capacity and staffing conflicts'),undefined,'Approve baseline')
   return body+'</section>'
  }

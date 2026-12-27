@@ -58,10 +58,12 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
    <strong class="g-num"><a href="${e(engagementPath(report,id,'remainingSeconds'))}">${elapsed(econ.remainingSeconds)}</a></strong>
    <p class="g-note">The team’s forecast across tasks and subtasks. Recording time leaves it unchanged.</p></div></div></section>` : ''
   const forms = (finance(a) ? engagementForm() : '') + (manager ? (x.type==='internal'?taskForm(id):terms(id) + taskForm(id) + milestoneForm(id)) : '')
-  return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1></div>`
-   + `<div class="g-detail-top">${facts}${scope}</div>${economics}${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
+  const schedule = deliveryScheduleSection(a, report, id, {...options, today})
+  return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1>${schedule && !options.deliveryPreview ? '<a class="g-btn g-btn--secondary" href="#delivery-schedule">Delivery schedule</a>' : ''}</div>`
+   + (options.deliveryPreview ? schedule : '')
+   + `<div class="g-detail-top">${facts}${scope}</div>${economics}${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${options.deliveryPreview ? '' : schedule}${retainerSection(a,report,id,{...options,today})}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
  }
- let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div>'
+ let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div><p class="g-note">Open an engagement by name to see its tasks and any available delivery schedule.</p>'
  body += table('Engagements', d.engagements, [
   { label: 'Engagement', line: 1, cell: r => open('engagements', r, r.value.name)+acceptanceSummary(r.value) },
   { label: 'Client', line: 1, cell: r => e(r.value.type==='internal'?`Internal · ${r.value.internalCategory}`:nameOf(d.clients, r.value.clientId)) },

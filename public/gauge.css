@@ -263,6 +263,25 @@
 /* Delivery schedules retain their date scale; the table supplies a phone reading. */
 .g-delivery-timeline { max-width: 100%; overflow-x: auto; }
 .g-delivery-timeline svg { display: block; }
+.g-delivery-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 22px; }
+.g-delivery-node select[name^="predecessors:"] option { white-space: normal; overflow-wrap: anywhere; }
+#delivery-schedule { overflow-wrap: anywhere; }
+#delivery-schedule time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.g-delivery-finish { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.g-delivery-finish > div { padding: 10px 14px; background: var(--g-fill); border-radius: var(--g-radius-input); }
+.g-delivery-finish dt, .g-delivery-finish dd + dd { font-size: 13px; color: var(--g-slate); }
+.g-delivery-finish dt { font-weight: var(--g-weight-strong); }
+.g-delivery-finish strong { font-size: 20px; }
+#delivery-schedule .g-versions details[open] { flex: 1 0 100%; min-width: 0; }
+#delivery-schedule .g-versions summary { cursor: pointer; }
+.g-delivery-dates td div + div { margin-top: 6px; }
+@media (min-width: 761px) and (max-width: 1023px) {
+  .g-delivery-dates table { table-layout: fixed; }
+  .g-app .g-delivery-dates :is(th, td) { white-space: normal; }
+}
+@media (max-width: 760px) {
+  .g-delivery-dates .g-delivery-timeline { order: 1; }
+}
 #delivery-schedule .g-form { display: grid; align-items: start; }
 #delivery-schedule .g-delivery-node { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px 12px; }
 #delivery-schedule .g-delivery-node > .g-check { grid-column: 1 / -1; }

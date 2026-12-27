@@ -131,7 +131,8 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='field:import-preview')return new Response(await appPage(env,a,'imports',{customPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='period:preview')return new Response(await appPage(env,a,'review',{closePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='retainer:preview')return new Response(await appPage(env,a,'engagements',{edit:result.engagementId,retainerPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
-   if(action==='delivery:preview')return new Response(await appPage(env,a,'engagements',{edit:result.engagementId,deliveryPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
+   // The normalized preview retains effective dates. Show requested starts only on this response.
+   if(action==='delivery:preview')return new Response(await appPage(env,a,'engagements',{edit:result.engagementId,deliveryPreview:result,deliveryRequest:input.plan}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='staffing:preview')return new Response(await appPage(env,a,'capacity',{edit:input.id,from:result.parts[0].from,schedulePreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(action==='import:rocketlane:cutover-preview')return new Response(await appPage(env,a,'imports',{rocketlaneCutover:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
    if(/^import:[a-z]+:(preview|report)$/.test(action))return new Response(await appPage(env,a,'imports',{[action.endsWith(':preview')?'moveInPreview':'moveInReport']:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})

@@ -33,7 +33,7 @@ Company setup creates no client, engagement, staff account, grant or billable ac
 
 ## Daily use
 
-- **Engagements:** clients, people, engagements with lead, members and scope, terms and change orders, tasks and fixed-fee milestones.
+- On **Engagements**, find clients, people, projects with a lead, members and scope, terms and change orders, tasks and fixed-fee milestones. [Check delivery dates, preview a delay and compare baselines](docs/engagements.md#check-a-delivery-date).
 - **Time** and **Expenses:** record, submit, return, approve and correct with history; receipts stay private.
 - **Capacity:** dated calendars, leave, tentative and committed staffing, next-month remaining time.
 - **Rates**, **Billing**, **Imports** (finance): effective-dated rates, billing packets approved and downloaded once, Harvest move-in.

@@ -10,6 +10,24 @@ New engagements use the agency currency saved during setup. Existing engagements
 
 An **Engagement** has a name, a client, a **Responsible lead**, **Assigned people**, the **Agreed scope** and a work timezone. The list on **Engagements** shows each one with its approved hours on the estimate. Open an engagement to see its facts, scope, terms, tasks, milestones and economics on one page.
 
+## Check a delivery date
+
+On **Engagements**, open the project by name and choose **Delivery schedule** beside its title. Start with the approved baseline number, reason and finish. Check the project's working days and holidays here. A Saturday can be a working day on one project and a day off on another.
+
+### Try a delay without changing the plan
+
+1. Choose **Preview a delay**, match the item by name and **start** date, then enter the number of working days it will slip. Numbers beside repeated names distinguish the items. Choose **Preview delay**. Count forward from the start in the latest approved baseline, even if there was an earlier delay.
+2. Read the proposed finish against both the approved plan and the original baseline. A change from Thursday to Monday in a Monday–Friday week with no holidays is two working days and four calendar days. The gap excludes Thursday. A task **lasting** Thursday through Monday counts Thursday too, so it takes three working days. When the two calendars differ, Gauge shows the gap in calendar days only.
+3. Find the affected work in **Dependency dates**. Follow **Waits for** to each predecessor. The last to finish sets the first possible working day after them all. A later minimum start can absorb some or all of the delay. Independent work can stay put. Critical work has zero slack. Other rows show how many working days that item can slip without extending this finish. Two items on one path may share that slack.
+4. Check current task progress and any promises still outstanding. The schedule shows planned dates, even for work already in progress or marked done. Choose **Date effects** to compare proposed dates with current records. A phase can move without appearing there. A preview leaves every commitment unchanged.
+5. Use **Back to saved schedule** to try a different delay. Previews do not accumulate. If the baseline number changes between attempts, the same delay can give a different result. Reopen the project and expand **Baseline history** to check each saved plan's reason, calendar, dependencies and effective dates. For a handover, note the baseline number, delayed item and delay so the next shift can repeat the preview.
+
+### Preview a first plan
+
+Choose **Plan a new baseline**. Pick the working weekdays and enter any holidays as comma-separated YYYY-MM-DD dates. Include the items to schedule. For each one, enter its earliest possible start and working-day duration. Under **Finish after**, select all the work that must finish before this item can start. Include those predecessors too. A milestone takes one working day. If the preview refuses a dependency, check for an excluded predecessor or a chain that leads back to itself.
+
+Choose **Preview baseline** to see the requested earliest starts alongside the effective dates. A non-working start rolls forward. A predecessor can push it further. Saved plans keep effective dates only, and those become the starting values when planning again. Use **Back to project** to discard this first preview.
+
 ## How much effort remains?
 
 **Left on estimate** subtracts approved actual time on all dates from the effort in the latest approved terms. A 40-hour estimate with two hours approved leaves 38 hours, even if part of the work was nonbillable. Excess appears as **over estimate**. If no approved estimate is visible, check the terms before quoting a balance.

@@ -14,7 +14,7 @@ Gauge is MIT licensed and runs on your own computer. Every record stays in your 
 
 | Part | What it holds |
 | --- | --- |
-| Engagements | Clients, people, engagements with a responsible lead, assigned people and agreed scope, terms and change orders, tasks and fixed-fee milestones |
+| [Engagements](/docs/engagements) | Clients, people, engagements with a responsible lead, assigned people and agreed scope, terms and change orders, tasks, fixed-fee milestones and delivery schedules with delay previews |
 | Time | Manual entries and a persistent timer; submit, return, approve and audited corrections |
 | Expenses | Project expenses with private receipts and a reimbursable flag |
 | Staffing | Working calendars, contractor availability, leave, tentative or committed allocations, and the agent's staffing alternatives |

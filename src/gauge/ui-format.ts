@@ -8,6 +8,17 @@ import { escape as e } from './ui-forms'
 const number = (value: number, digits = 2) => value.toLocaleString('en-US', { maximumFractionDigits: digits })
 // A no-break space keeps a number with its unit and a date in one piece when a line wraps.
 export const hours = (seconds: number | null | undefined) => seconds == null ? 'Unknown' : `${seconds < 0 ? '−' : ''}${number(Math.abs(seconds) / 3600)}\u00a0h`
+/** Actual duration for reconciling entries. A one-second correction must stay visible. */
+export function elapsed(seconds: number | null | undefined) {
+ if (seconds == null) return 'Unknown'
+ const n = Math.abs(seconds), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, s = n % 60
+ const parts = [h || !n ? `${number(h)}\u00a0h` : '', m ? `${m}\u00a0min` : '', s ? `${s}\u00a0s` : '']
+ return (seconds < 0 ? '−' : '') + parts.filter(Boolean).join(' ')
+}
+// One hundredth of an hour is 36 seconds. Keep decimal plans only when exact.
+export const plannedHours = (seconds: number | null | undefined) =>
+ seconds != null && seconds % 36 ? elapsed(seconds) : hours(seconds)
+
 export function money(minor: number | null | undefined, currency = 'USD') {
  if (minor == null) return 'Unknown'
  const cents = BigInt(Math.abs(minor)), fraction = String(cents % 100n).padStart(2, '0')

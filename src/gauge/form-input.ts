@@ -15,24 +15,33 @@ const cents = (raw: string) => {
 }
 
 /** The UTC offset ("+10:00") a timezone has at one instant. */
-function offsetMinutes(ms: number, timeZone: string) {
+export function offsetMinutes(ms: number, timeZone: string) {
  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(ms).map(p => [p.type, p.value]))
  return Math.round((Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - ms) / 60000)
 }
 
 /** "2026-10-06T09:00" in Australia/Brisbane → "2026-10-06T09:00:00+10:00". */
-export function zonedInstant(local: string, timeZone: string) {
- need(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local), 'Choose a date and time')
- const wall = Date.parse(`${local}:00Z`), first = wall - offsetMinutes(wall, timeZone) * 60000, offset = offsetMinutes(first, timeZone)
+export function zonedInstant(local: string, timeZone: string, originalOffset?: number) {
+ need(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?$/.test(local), 'Choose a date and time')
+ const clock = local.length === 16 ? local + ':00' : local
+ const wall = Date.parse(clock + 'Z')
+ need(Number.isFinite(wall) && new Date(wall).toISOString().startsWith(clock), 'Choose a valid date and time')
+ // An autumn clock change repeats an hour. Keep the saved side of the change
+ // when editing, but only if that offset still applies to the chosen time.
+ const valid = (offset: number) => offsetMinutes(wall - offset * 60000, timeZone) === offset
+ const offset = originalOffset !== undefined && Number.isInteger(originalOffset) && Math.abs(originalOffset) <= 840 && valid(originalOffset)
+  ? originalOffset : offsetMinutes(wall - offsetMinutes(wall, timeZone) * 60000, timeZone)
+ need(valid(offset), 'That clock time does not exist in the work timezone. Check the daylight saving change.')
  const sign = offset < 0 ? '-' : '+', abs = Math.abs(offset)
- return `${local}:00${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
+ return `${clock}${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
 }
 
 /** An instant as a datetime-local value in its work timezone. */
-export function localValue(ms: number | string | null | undefined, timeZone: string) {
+export function localValue(ms: number | string | null | undefined, timeZone: string, exact = false) {
  if (ms == null || ms === '') return ''
- const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]))
- return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+ const instant = new Date(ms).getTime()
+ const local = new Date(instant + offsetMinutes(instant, timeZone) * 60000).toISOString()
+ return local.slice(0, !exact || instant % 60000 === 0 ? 16 : instant % 1000 === 0 ? 19 : 23)
 }
 
 function readCustomForm(form:FormData,input:Value,prefix:string,destination:string){
@@ -85,7 +94,12 @@ export function formInput(form: FormData): Value {
   if (key.endsWith('Dollars')) input[`${base}Minor`] = raw.trim() === '' ? '' : cents(raw)
   else if (key.endsWith('Hours')) input[`${base}Seconds`] = raw.trim() === '' ? '' : Math.round(decimal(raw, 'Hours') * 3600)
   else if (key.endsWith('Minutes')) input[`${base}Seconds`] = Math.round(decimal(raw, 'Minutes') * 60)
-  else if (key.endsWith('Local')) { if (raw === '') continue; input[base] = zonedInstant(raw, zone(input.timezone)) }
+  else if (key.endsWith('Local')) {
+   if (raw === '') continue
+   const offset = `${base}Offset`
+   input[base] = zonedInstant(raw, zone(input.timezone), input[offset] == null ? undefined : Number(input[offset]))
+   delete input[offset]
+  }
   else continue
   delete input[key]
  }

@@ -154,7 +154,9 @@
 .g-proposal-actions > .g-bare > .g-form > .g-actions { order: 0; }
 .g-proposal-actions > .g-reveal { order: 1; }
 .g-lines { padding-left: 18px; color: var(--g-slate); font-size: 14px; }
-.g-econ-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.g-econ-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(435px, 100%), 1fr)); gap: 14px; }
+.g-app .g-effort :is(th, td) { white-space: normal; padding-inline: 5px; }
+.g-effort caption { padding-top: 6px; }
 .g-econ { gap: 8px; padding: 16px 18px; }
 .g-aside { color: var(--g-slate); font-size: 13px; }
 .g-reading-line { font-size: 14px; text-align: left; }
@@ -201,6 +203,8 @@
   .g-table--fit .g-row-actions .g-btn--quiet { width: auto; justify-content: flex-start; text-align: left; }
 }
 @media (max-width: 1199px) { .g-review, .g-detail-top, .g-pair, .g-pair--wide { grid-template-columns: minmax(0, 1fr); } }
+/* Keep the hidden action headings inside the scrollable table on tablets. */
+@media (min-width: 761px) and (max-width: 1023px) { .g-table { position: relative; } }
 @media (max-width: 760px) {
   .g-card { padding: 14px; gap: 10px; }
   .g-period { width: 100%; }
@@ -219,6 +223,7 @@
   /* Tables stack into labelled rows. */
   .g-table { overflow: visible; }
   .g-app .g-table :is(table, tbody, tr, td) { display: block; }
+  .g-effort caption { display: block; }
   .g-app .g-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .g-app .g-table tr { padding: 10px 0; border-bottom: 1px solid var(--g-hair); }
   .g-app .g-table tbody tr:last-child { border-bottom: 0; }

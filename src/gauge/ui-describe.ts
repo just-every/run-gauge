@@ -2,12 +2,19 @@
 // to its source record, so no page shows a raw id, field name or JSON.
 import type { reports } from './reports'
 import type { Row } from './model'
-import { hours, money, day, period, nameOf } from './ui-format'
+import { elapsed, hours, money, day, period, nameOf } from './ui-format'
 
 export type Report = Awaited<ReturnType<typeof reports>>
 type Data = Report['data']
 export const proposalLabels: Record<string, string> = { time: 'Time draft', staffing: 'Staffing alternatives', billing: 'Billing packet', 'change-order': 'Change order' }
 const find = (rows: Row[], id: string) => rows.find(r => r.id === id)
+
+/** Keep the chosen Review dates when following a figure into an engagement. */
+export function engagementPath(report: Report, id: string, field?: string) {
+ const query = new URLSearchParams({edit: id, from: report.from, to: report.to})
+ if (field) query.set('calculation', `economics:${id}:${field}`)
+ return `/app/engagements?${query}${field ? '#report-evidence' : ''}`
+}
 
 /** "Mia Chen · Workshop · 6.5 h · 6 Oct 2026" for one source line "time:ID" (or expenses, milestones, budgets, proposals). */
 export function describeSource(d: Data, source: string): { text: string; href: string } {
@@ -19,7 +26,7 @@ export function describeSource(d: Data, source: string): { text: string; href: s
  if (kind === 'opportunities') { const r = find(d.opportunities, id); return { text: r ? `${r.value.name} · ${r.value.stage}` : 'Opportunity', href: `/app/engagements?opportunity=${id}#pipeline-title` } }
  if (kind === 'resourceRequests') {const r=find(d.resourceRequests,id);return {text:r?`${r.value.role} · ${r.value.status}`:'Resource request',href:`/app/capacity?resourceRequest=${id}#resource-requests`}}
  if (kind === 'proposals') { const p = find(d.proposals, id); return { text: p ? `${proposalLabels[p.value.kind]} · ${nameOf(d.engagements, p.value.engagementId)}` : 'Agent proposal', href: `/app/review#${id}` } }
- if (kind === 'time') { const t = find(d.time, id); return { text: t ? [nameOf(d.people, t.value.personId), nameOf(d.engagements, t.value.engagementId), nameOf(d.tasks, t.value.taskId), hours(t.value.durationSeconds), day(t.value.workDate)].join(' · ') : 'Time entry', href: `/app/time?edit=${id}` } }
+ if (kind === 'time') { const t = find(d.time, id); return { text: t ? [nameOf(d.people, t.value.personId), nameOf(d.engagements, t.value.engagementId), nameOf(d.tasks, t.value.taskId), t.value.durationSeconds == null ? 'Timer running' : elapsed(t.value.durationSeconds), day(t.value.workDate), t.value.status, t.value.billable ? 'billable' : 'not billable'].join(' · ') : 'Time entry', href: `/app/time?edit=${id}` } }
  if (kind === 'expenses') { const x = find(d.expenses, id); return { text: x ? [x.value.description, nameOf(d.engagements, x.value.engagementId), ...(x.value.amountMinor === undefined ? [] : [money(x.value.amountMinor, x.value.currency)])].join(' · ') : 'Expense', href: `/app/expenses?edit=${id}` } }
  if (kind === 'milestones') { const m = find(d.milestones, id); return { text: m ? [m.value.name, nameOf(d.engagements, m.value.engagementId), ...(m.value.amountMinor === undefined ? [] : [money(m.value.amountMinor, m.value.currency ?? find(d.engagements, m.value.engagementId)?.value.currency)])].join(' · ') : 'Milestone', href: m ? `/app/engagements?edit=${m.value.engagementId}#${id}` : '/app/engagements' } }
  if (kind === 'fixedCharges') { const r = find(d.fixedCharges,id); return {text:r ? `${r.value.name} · ${nameOf(d.engagements,r.value.engagementId)} · ${money(r.value.amountMinor,r.value.currency)}` : 'Fixed charge',href:`/app/billing#fixed-${id}`} }

@@ -4,6 +4,7 @@ import type { Bindings } from '../auth.server'
 import { type Row, type Kind, type Value, need, date, sum, kinds } from './model'
 import { activeDelegation, reviewQueue } from './time-review'
 import { workDate } from './model'
+import { compareEffort, effortTotals } from './effort'
 import { pipeline } from './pipeline'
 import { buildLineage } from './report-lineage'
 import { reportFingerprint } from './report-export'
@@ -149,12 +150,20 @@ export function capacity(data: Pick<Awaited<ReturnType<typeof visible>>,'people'
   return {personId:person.id,name:person.value.name,contractor:!!person.value.contractor,availableSeconds:missingCalendarDays?null:available,knownAvailableSeconds:available,committedSeconds:committed,tentativeSeconds:tentative,remainingSeconds:missingCalendarDays?null:available-committed,knownRemainingSeconds:available-knownCommitted,missingCalendarDays,days,conflicts}
  })
 }
-export function economics(data: Awaited<ReturnType<typeof visible>>,a: Actor) {
+export function economics(data: Awaited<ReturnType<typeof visible>>,a: Actor,from: string,to: string) {
  return data.engagements.map(e=>{
-  const time=data.time.filter(r=>r.value.engagementId===e.id && r.value.status==='approved'),expenses=data.expenses.filter(r=>r.value.engagementId===e.id && r.value.status==='approved')
+  const entries = data.time.filter(r => r.value.engagementId === e.id), internal = e.value.type === 'internal'
+  const time=entries.filter(r=>r.value.status==='approved'),expenses=data.expenses.filter(r=>r.value.engagementId===e.id && r.value.status==='approved')
   const terms=data.budgets.filter(r=>r.value.engagementId===e.id && r.value.status==='approved').sort((x,y)=>y.value.approvedAt-x.value.approvedAt)[0]
   need(!terms || terms.value.currency===e.value.currency, 'Report terms currency differs from engagement; no implicit FX')
-  const base={engagementId:e.id,name:e.value.name,currency:e.value.currency,budgetId:terms?.id ?? null,budgetMinor:terms?.value.amountMinor ?? null,approvedSeconds:sum(time.map(r=>r.value.durationSeconds)),remainingSeconds:sum(data.tasks.filter(r=>r.value.engagementId===e.id).map(r=>r.value.remainingSeconds))}
+  const totals = effortTotals(entries, internal)
+  const estimateSeconds: number | null = terms?.value.effortSeconds ?? null
+  const base = {
+   engagementId:e.id, name:e.value.name, currency:e.value.currency, budgetId:terms?.id ?? null, budgetMinor:terms?.value.amountMinor ?? null,
+   ...totals, estimateSeconds, estimateBalanceSeconds: estimateSeconds === null ? null : estimateSeconds - totals.approvedSeconds,
+   remainingSeconds:sum(data.tasks.filter(r=>r.value.engagementId===e.id).map(r=>r.value.remainingSeconds)),
+   comparison: compareEffort(entries, internal, from, to),
+  }
   if(!finance(a)){const view:Record<string,unknown>={...base,privateCosts:'Restricted to finance'};if(a.role==='agent')delete view.budgetMinor;return view as typeof base & {privateCosts:string}}
   need(time.every(r=>!r.value.economics || r.value.economics.currency===e.value.currency) && expenses.every(r=>r.value.currency===e.value.currency), 'Report source currencies differ from engagement; no implicit FX')
   // Declared costs keep their own currency (RATE-002): each currency is its own bucket and a total across currencies is refused without SETUP-003 rates.
@@ -168,7 +177,7 @@ export function economics(data: Awaited<ReturnType<typeof visible>>,a: Actor) {
 }
 export async function reports(env: Bindings,a: Actor,from: string,to: string,favoritePersonId?:string,forecastAsOf?:string|null,portfolioOptions:Value={}) {
  const asOf=new Date().toISOString(),forecastDay=forecastAsOf?date(forecastAsOf):workDate(Date.now(),a.timezone)
- const data=await visible(env,a,favoritePersonId),cap=a.role==='resource-manager'?capacity({people:data.people,calendars:await all(env,'calendars'),leave:await all(env,'leave'),staffing:await all(env,'staffing')},from,to).map(c=>({...c,conflicts:c.conflicts.map(x=>({...x,sources:[]})),days:c.days.map(d=>({...d,calendarId:null,leaveSources:[],committedSources:[],tentativeSources:[]}))})):capacity(data,from,to),econ=economics(data,a),exceptions:any[]=[]
+ const data=await visible(env,a,favoritePersonId),cap=a.role==='resource-manager'?capacity({people:data.people,calendars:await all(env,'calendars'),leave:await all(env,'leave'),staffing:await all(env,'staffing')},from,to).map(c=>({...c,conflicts:c.conflicts.map(x=>({...x,sources:[]})),days:c.days.map(d=>({...d,calendarId:null,leaveSources:[],committedSources:[],tentativeSources:[]}))})):capacity(data,from,to),econ=economics(data,a,from,to),exceptions:any[]=[]
  for(const c of cap){ for(const conflict of c.conflicts)exceptions.push({type:'capacity conflict',personId:c.personId,...conflict});if(c.missingCalendarDays)exceptions.push({type:'availability missing',personId:c.personId,days:c.missingCalendarDays,demand:c.days.filter(d=>d.calendarId===null&&(d.committedSeconds>0||d.tentativeSeconds>0))}) }
  for(const e of econ) { if('costMinor' in e && e.budgetMinor!==null && e.knownCostMinor>e.budgetMinor)exceptions.push({type:'overspend',source:`engagements:${e.engagementId}`,amountMinor:e.knownCostMinor-e.budgetMinor,currency:e.currency,incomplete:e.missingCostSources.length>0||e.otherCostCurrencies.length>0}); }
  // Recorded time is a per-person total over every entry, not just those this viewer may open, so every viewer reads the same number; no record is exposed.

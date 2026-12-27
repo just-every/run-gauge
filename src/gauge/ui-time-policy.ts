@@ -2,7 +2,7 @@ import { type Actor, finance } from './store'
 import { reviewSettings } from './time-review'
 import type { Report } from './ui-describe'
 import { escape as e, input as i, duration, area, choices as c, select as s, check, form, decision } from './ui-forms'
-import { nameOf } from './ui-format'
+import { chip, elapsed, nameOf, period } from './ui-format'
 
 export function timePolicySection(a:Actor,report:Report) {
  const d=report.data,policy=d.timePolicies[0],v=reviewSettings(policy)
@@ -15,10 +15,30 @@ export function timePolicySection(a:Actor,report:Report) {
  if(d.timeDelegations.length)body+=`<section class="g-card"><h2>Dated review delegations</h2><p>Inclusive dates cover both the review day and the work date. Only time review is delegated.</p><ul>${d.timeDelegations.map(r=>`<li>${e(nameOf(d.engagements,r.value.engagementId))} · ${e(nameOf(d.people,r.value.delegateId))} · ${e(r.value.from)} through ${e(r.value.to)} · ${r.value.revokedAt?'revoked':e(r.value.reason)}${a.role==='lead'&&r.value.leadId===a.personId&&!r.value.revokedAt?decision('time:revoke-delegate','Revoke delegation',r,true):''}</li>`).join('')}</ul></section>`
  return body
 }
-export function timeReviewSection(report:Report) {
- if(!report.timeReview.length)return ''
- return `<section class="g-card" id="time-review-queue"><h2>Timesheet policy and reviewer queue</h2><ul class="g-exceptions">${report.timeReview.map(q=>{
-  const r=report.data.time.find(t=>t.id===q.id)!
-  return `<li><a href="/app/time?edit=${e(q.id)}#${e(q.id)}">${e(nameOf(report.data.people,r.value.personId))} · ${e(nameOf(report.data.tasks,r.value.taskId))} · ${e(r.value.workDate)}</a><span>${q.flags.length?e(q.flags.join('; ')):'Policy checks pass'} · Due ${e(q.dueLocal.replace('T',' '))} ${e(report.agency.timezone)}${q.overdue?' · overdue':''}${q.ageDays===null?'':` · awaiting review ${q.ageDays} whole agency-calendar day(s)`} · ${q.completedLevels}/${q.reviewLevels} reviews</span></li>`
- }).join('')}</ul></section>`
+export function timeReviewSection(report: Report) {
+ const d = report.data
+ if (!d.time.length) return ''
+ const entries = new Map(d.time.map(t => [t.id, t.value]))
+ const current: string[] = [], other: string[] = []
+ for (const q of report.timeReview) {
+  const v = entries.get(q.id)!
+  const submitted = v.status === 'submitted'
+  const stale = submitted && (v.reviewPolicyRevision ?? null) !== (d.timePolicies[0]?.revision ?? null)
+  const reviewer = q.reviewLevels === 1 ? 'Lead or finance' : q.completedLevels ? 'Finance' : 'Lead or delegate'
+  const next = v.durationSeconds === null ? 'Worker to stop timer'
+   : v.status === 'returned' ? 'Worker to correct'
+   : stale ? 'Policy changed · return for resubmission'
+   : q.flags.length ? (submitted ? 'Reviewer to check flags' : 'Worker to resolve flags')
+   : !submitted ? 'Worker to check and submit'
+   : `${reviewer} to review · ${q.completedLevels}/${q.reviewLevels} reviews`
+  const reason = v.status === 'returned' && v.reviewNote ? ` · ${e(v.reviewNote)}` : ''
+  const duration = v.durationSeconds === null ? 'Timer running' : elapsed(v.durationSeconds)
+  const target = v.workDate >= report.from && v.workDate <= report.to ? current : other
+  target.push(`<li><span>${chip(v.status)} ${next}${reason}</span>
+   <a href="/app/time?edit=${e(q.id)}&amp;sheetFrom=${e(v.workDate)}&amp;sheetView=day#${e(q.id)}">${e(nameOf(d.people,v.personId))} · ${e(nameOf(d.engagements,v.engagementId))} · ${e(nameOf(d.tasks,v.taskId))} · ${e(v.workDate)} · ${duration}</a>
+   <span class="g-note">${q.flags.length ? e(q.flags.join(' · ')) : 'No duration or notes flags'} · Due ${e(q.dueLocal.replace('T',' '))} ${e(report.agency.timezone)}${q.overdue?' · overdue':''}${q.ageDays===null?'':` · awaiting review ${q.ageDays} whole agency-calendar day(s)`}</span></li>`)
+ }
+ return `<section class="g-card" id="time-review-queue"><h2>Timesheet policy and reviewer queue</h2>
+  <h3>${period(report.from,report.to)}</h3>${current.length ? `<ul class="g-exceptions">${current.join('')}</ul>` : '<p>No time awaiting action in this period.</p>'}
+  ${other.length ? `<details><summary>Other work dates (${other.length})</summary><ul class="g-exceptions">${other.join('')}</ul></details>` : ''}</section>`
 }

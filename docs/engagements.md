@@ -10,6 +10,12 @@ New engagements use the agency currency saved during setup. Existing engagements
 
 An **Engagement** has a name, a client, a **Responsible lead**, **Assigned people**, the **Agreed scope** and a work timezone. The list on **Engagements** shows each one with its approved hours on the estimate. Open an engagement to see its facts, scope, terms, tasks, milestones and economics on one page.
 
+## How much effort remains?
+
+**Left on estimate** subtracts approved actual time on all dates from the effort in the latest approved terms. A 40-hour estimate with two hours approved leaves 38 hours, even if part of the work was nonbillable. Excess appears as **over estimate**. If no approved estimate is visible, check the terms before quoting a balance.
+
+**Remaining task effort** adds the remaining work on each task and subtask. This forecast changes when the team revises its plan. Recording an hour leaves the forecast unchanged. Select a task's **Recorded time** to check work linked directly to that task across all dates. Subtasks have their own entries. Use [Week in review](/docs/week-in-review) for the week-by-week change.
+
 ## Terms and change orders
 
 **New terms / change order** drafts a version of the engagement's terms: hourly or fixed fee, the budget or fee, the estimated effort, how billable time is rounded, and the reason. **Approve terms** fixes that exact version. An approved version never changes: when the client agrees more work, add a change order as a new version beside it, and approve that.

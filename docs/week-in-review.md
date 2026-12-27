@@ -1,5 +1,20 @@
 **Review** is Gauge’s home page. It reads your records and shows what needs a decision this week. Choose **From** and **Through** and **Review period** to look at another week.
 
+## Read a week as a project lead
+
+1. Find the engagement under **Engagement economics**. **All work dates** shows the balance on the latest approved estimate. Open the engagement to compare it with **Remaining task effort**, the team's forecast.
+2. Read **Selected**, **Previous** and **Change** together. A Monday–Sunday week compares with the week before. For other ranges Gauge uses the same number of calendar days immediately before the start. Change is selected minus previous. Select the previous dates to open that period.
+3. Select an hours figure and expand **Source revisions** to check the entries behind it. For a change, check both sets of work dates. The CSV gives whole seconds. Count each current entry once within a figure. The same entry can support several different figures.
+4. Check the **Timesheet policy and reviewer queue** for the next action. Drafts and returns still need the worker. Submitted entries await the indicated review level. Expand **Other work dates** for older or later work. Open decisions can span periods.
+
+| Reading | What counts |
+| --- | --- |
+| Recorded | Logged time on stopped entries, including drafts, returns and submissions. Running timers have no duration yet. |
+| Approved | The approved part of recorded time, including nonbillable work. |
+| Approved billable | The billable part of approved client work at actual duration, before rounding. Internal projects contribute zero. |
+
+These rows overlap. Never add them together. Each period uses the latest visible revision by **work date**. A later correction can change last week's figure. To see what changed on an entry, open **Review revision history** on [Time](/docs/time).
+
 ## Agent proposals
 
 If you run an agent, the drafts it prepared for you appear first: time drafts, staffing alternatives, billing packets and change orders. Each one shows the evidence it cites. Nothing changes until you choose **Approve exact proposal**; **Decline proposal** asks for a reason. Read [Agents prepare, you approve](/docs/agents).

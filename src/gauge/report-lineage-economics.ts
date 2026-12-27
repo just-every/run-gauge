@@ -1,11 +1,13 @@
 import { vendorCosts } from './vendor-commitments'
-import { sum } from './model'
+import { type Row, sum } from './model'
+import { actualSeconds, effortMeasures, effortRows, inPeriod } from './effort'
 import { Lineage } from './report-lineage-shared'
 
 export function economicLineage(c: Lineage) {
  for (const figure of c.report.economics) {
   const id = String(figure.engagementId), prefix = `economics:${id}:`
-  const time = c.rows('time').filter(r => r.value.engagementId === id && r.value.status === 'approved')
+  const entries = c.rows('time').filter(r => r.value.engagementId === id)
+  const time = entries.filter(r => r.value.status === 'approved')
   const expenses = c.rows('expenses').filter(r => r.value.engagementId === id && r.value.status === 'approved')
   const vendors=vendorCosts(c.report.data).filter(v=>v.commitment.value.engagementId===id),vendorSources=(e:ReturnType<Lineage['evidence']>)=>{for(const v of vendors){c.row(e,'vendorCommitments',v.commitment.id);for(const b of v.bills)c.row(e,'vendorBills',b.id)}}
   const tasks = c.rows('tasks').filter(r => r.value.engagementId === id)
@@ -15,10 +17,43 @@ export function economicLineage(c: Lineage) {
    if (!budget) e.unknown.push(`engagements:${id}: no visible approved budget`)
    c.add(prefix + 'budgetMinor', 'Approved budget', figure.budgetMinor, 'minor', 'Latest approved budget by approvedAt: amountMinor; no currency conversion.', e, figure.currency)
   }
-  const hours = base(); time.forEach(r => c.row(hours, 'time', r.id))
-  c.add(prefix + 'approvedSeconds', 'Approved actual time', figure.approvedSeconds, 'seconds', 'SUM(approved time.durationSeconds) for this engagement; all work dates, actual seconds without billing rounding.', hours)
+  const internal = c.rows('engagements').find(r => r.id === id)?.value.type === 'internal'
+  const evidence = (rows: Row[]) => {
+   const e = base()
+   for (const row of rows) e.sources.push({kind: 'time', ...row})
+   return e
+  }
+  const {current, previous} = figure.comparison
+  const all = effortRows(entries, internal)
+  const now = effortRows(inPeriod(entries, current.from, current.to), internal)
+  const before = effortRows(inPeriod(entries, previous.from, previous.to), internal)
+  const span = (p: typeof current) => `${p.from} through ${p.to}`
+  for (const field of Object.keys(effortMeasures) as (keyof typeof effortMeasures)[]) {
+   const label = effortMeasures[field]
+   const scope = field === 'recordedSeconds' ? 'all stopped' : field === 'approvedSeconds' ? 'approved' : 'approved billable client'
+   const formula = `Sum actual seconds of ${scope} entries once per current visible revision, before billing rounding.`
+   c.add(prefix + field, field === 'approvedSeconds' ? 'Approved actual time' : label + ' time', figure[field], 'seconds', 'All work dates. ' + formula, evidence(all[field]))
+   c.add(prefix + 'current:' + field, label + ' · ' + span(current), current[field], 'seconds', 'Work dates ' + span(current) + '. ' + formula, evidence(now[field]))
+   c.add(prefix + 'previous:' + field, label + ' · ' + span(previous), previous[field], 'seconds', 'Work dates ' + span(previous) + '. ' + formula, evidence(before[field]))
+   c.add(prefix + 'change:' + field, label + ' change', current[field] - previous[field], 'seconds',
+    `Work dates ${span(current)} minus ${span(previous)}. ${formula}`, evidence([...now[field], ...before[field]]))
+  }
+  if (figure.estimateSeconds !== null) {
+   const estimate = base(), balance = evidence(all.approvedSeconds)
+   c.row(estimate, 'budgets', figure.budgetId)
+   c.row(balance, 'budgets', figure.budgetId)
+   c.add(prefix + 'estimateSeconds', 'Agreed estimate', figure.estimateSeconds, 'seconds', 'Estimated effort on the latest approved terms.', estimate)
+   c.add(prefix + 'estimateBalanceSeconds', 'Balance against estimate', figure.estimateBalanceSeconds, 'seconds',
+    'Latest approved estimate minus approved actual seconds on all work dates, including nonbillable time. Negative means over estimate.', balance)
+  }
   const remaining = base(); tasks.forEach(r => c.row(remaining, 'tasks', r.id))
   c.add(prefix + 'remainingSeconds', 'Remaining task effort', figure.remainingSeconds, 'seconds', 'SUM(tasks.remainingSeconds) for this engagement.', remaining)
+  for (const task of tasks) {
+   const rows = all.recordedSeconds.filter(t => t.value.taskId === task.id), e = evidence(rows)
+   c.row(e, 'tasks', task.id)
+   c.add(prefix + 'task:' + task.id, task.value.name + ' · recorded time', actualSeconds(rows), 'seconds',
+    'All work dates. Sum stopped actual seconds linked directly to this task. Each subtask has its own total.', e)
+  }
   if ('costMinor' in figure) {
    // Declared costs keep their own currency: only the engagement-currency bucket is summed here; other buckets are reported apart.
    const own = (r: any) => (r.value.economics.costCurrency ?? r.value.economics.currency) === figure.currency

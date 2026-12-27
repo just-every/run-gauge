@@ -9,10 +9,10 @@ import { fieldInputs } from './ui-custom-fields'
 import { type Actor, finance } from './store'
 import type { Kind, Row, Value } from './model'
 import { escape as e, input as i, amount, duration, area, select as s, choices as c, check, checks, form, decision, table, open } from './ui-forms'
-import { hours, money, day, chip, nameOf, yesNo } from './ui-format'
+import { elapsed, plannedHours, money, day, chip, nameOf, yesNo } from './ui-format'
 import { meter } from './ui-meter'
-import type { Report } from './ui-describe'
-import { economicsCard, estimateOf } from './ui-review'
+import { type Report, engagementPath } from './ui-describe'
+import { economicsCard, estimateBalance } from './ui-review'
 import { pipelineSection } from './ui-pipeline'
 import { phaseFields,phasePicker,phaseBudgetSection } from './ui-budget-phases'
 import { latestBudget } from './budget-caps'
@@ -24,7 +24,7 @@ import { resourceProfileFields } from './ui-resource-profiles'
 import { milestoneDeliverySection } from './ui-milestone-delivery'
 import { activeClients, clientForm, clientMergeForm, clientSearchSection, clientsTable } from './ui-clients'
 
-const termsLine = (b: Row) => `${b.value.mode === 'fixed' ? 'Fixed fee' : 'Hourly'} · ${hours(b.value.effortSeconds)}${b.value.amountMinor === undefined ? '' : ` · ${money(b.value.amountMinor, b.value.currency)}`}`
+const termsLine = (b: Row) => `${b.value.mode === 'fixed' ? 'Fixed fee' : 'Hourly'} · ${plannedHours(b.value.effortSeconds)}${b.value.amountMinor === undefined ? '' : ` · ${money(b.value.amountMinor, b.value.currency)}`}`
 
 export function engagementsSection(a: Actor, report: Report, options: Value, today: string) {
  const d = report.data, edit = (kind: Kind) => d[kind].find(r => r.id === options.edit), v = (kind: Kind) => edit(kind)?.value ?? {}
@@ -39,10 +39,11 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
  const engagementForm = () => form('save:engagements', 'Engagement', i('name', 'Engagement name', x.name) + c('type','Engagement type',['client','internal'],x.type??'client') + c('internalCategory','Internal category',['admin','sales','training','PTO','other'],x.internalCategory??'other') + s('clientId', 'Client', activeClients(d.clients), x.clientId, true) + s('currency', 'Engagement billing currency', currencies.map(id => ({id, revision:'', value:{name:id}})), x.currency, 'Use client default') + s('leadId', 'Responsible lead', d.people, x.leadId) + checks('members', 'Assigned people', d.people, x.members) + area('scope', 'Agreed scope', x.scope) + i('timezone', 'Work timezone', x.timezone ?? report.agency.timezone)+fieldInputs(report,'engagements',x), focus)
  const overspent = new Set(report.exceptions.filter(x => x.type === 'overspend').map(x => x.source.split(':')[1]))
  const reading = (r: Row) => {
-  const econ = report.economics.find(x => x.engagementId === r.id), estimate = econ ? estimateOf(report, econ.budgetId) : null, approved = econ?.approvedSeconds ?? 0
-  const label = estimate === null ? `${hours(approved)} approved` : `${hours(approved)} of ${hours(estimate)}`
+  const econ = report.economics.find(x => x.engagementId === r.id), estimate = econ?.estimateSeconds ?? null, approved = econ?.approvedSeconds ?? 0
+  const label = estimate === null ? `${elapsed(approved)} approved` : `${elapsed(approved)} of ${elapsed(estimate)}`
+  const balance = econ?.estimateBalanceSeconds == null ? '' : `<span class="g-sub">${estimateBalance(econ.estimateBalanceSeconds)}</span>`
   const flags = `${estimate !== null && approved > estimate ? chip('over estimate') : ''}${overspent.has(r.id) ? chip('overspend') : ''}`
-  return `<div class="g-cell-reading"><span class="g-num">${e(label)}</span>${estimate === null ? '' : meter(approved, estimate, `${hours(approved)} approved of ${hours(estimate)}`)}${flags ? `<span class="g-flags">${flags}</span>` : ''}</div>`
+  return `<div class="g-cell-reading"><span class="g-num">${e(label)}${balance}</span>${!estimate ? '' : meter(approved, estimate, `${elapsed(approved)} approved of ${elapsed(estimate)}`)}${flags ? `<span class="g-flags">${flags}</span>` : ''}</div>`
  }
  if (focus) {
   const id = focus.id, own = <T extends Row>(rows: T[]) => rows.filter(r => r.value.engagementId === id)
@@ -53,10 +54,12 @@ export function engagementsSection(a: Actor, report: Report, options: Value, tod
   const taskCard = tasksSection(a,report,options,id)
   const milestoneCard = manager ? `<section class="g-card"><h2>Milestones</h2>${milestones.length ? `<ul class="g-rows">${milestones.map(r => `<li id="${e(r.id)}">${open('engagements', r, r.value.name)}${acceptanceSummary(r.value)}<span class="g-num">due ${e(day(r.value.due))} · ${money(r.value.amountMinor, r.value.currency ?? focus?.value.currency ?? a.currency)} · ${chip(r.value.status)}</span>${r.value.status === 'draft' ? decision('milestone:approve', 'Approve milestone for billing', r) : ''}</li>`).join('')}</ul>` : '<p class="g-empty">No records yet.</p>'}</section>` : ''
   const econ = report.economics.find(r => r.engagementId === id)
-  const economics = econ ? `<section class="g-card g-card--strong"><h2>Engagement economics</h2><div class="g-econ-detail">${economicsCard(report, a, econ, false)}<p class="g-big"><span>Remaining effort</span><strong class="g-num">${hours(econ.remainingSeconds)}</strong></p></div></section>` : ''
+  const economics = econ ? `<section class="g-card g-card--strong"><h2>Engagement economics</h2><div class="g-econ-detail">${economicsCard(report, a, econ, false)}<div class="g-big"><span>Remaining task effort</span>
+   <strong class="g-num"><a href="${e(engagementPath(report,id,'remainingSeconds'))}">${elapsed(econ.remainingSeconds)}</a></strong>
+   <p class="g-note">The team’s forecast across tasks and subtasks. Recording time leaves it unchanged.</p></div></div></section>` : ''
   const forms = (finance(a) ? engagementForm() : '') + (manager ? (x.type==='internal'?taskForm(id):terms(id) + taskForm(id) + milestoneForm(id)) : '')
   return `<nav class="g-crumbs" aria-label="Breadcrumb"><a href="/app/engagements">Engagements</a><span aria-hidden="true">/</span><span aria-current="page">${e(x.name)}</span></nav><div class="g-titlebar"><h1>${e(x.name)}</h1></div>`
-   + `<div class="g-detail-top">${facts}${scope}</div>${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${economics}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
+   + `<div class="g-detail-top">${facts}${scope}</div>${economics}${budgetCard}${manager?phaseBudgetSection(a,report,id):''}${taskCard}${milestoneCard}${manager?milestoneDeliverySection(a,milestones,d.people,today):''}${templateApplySection(a,report,id,today)}${deliveryScheduleSection(a,report,id,{...options,today})}${retainerSection(a,report,id,{...options,today})}${forms ? `<h2 class="g-subhead">Change this engagement</h2><div class="g-forms">${forms}</div>` : ''}`
  }
  let body = '<div class="g-titlebar"><h1>Engagements and agreed work</h1></div>'
  body += table('Engagements', d.engagements, [

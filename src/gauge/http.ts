@@ -31,6 +31,7 @@ import { redact, reports, visible } from './reports'
 import { appPage, historyPage, tabsFor } from './ui'
 import { importCommand } from './imports'
 import { formInput } from './form-input'
+import { savedTimePath } from './ui-timesheets'
 import { reportCsv } from './report-export'
 import { resourceCandidates } from './resource-candidates'
 import { explainRate } from './rate-cards'
@@ -67,7 +68,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
  if((!mutation&&!vendorFileRoute&&!invoiceDocumentRoute&&!historyRoute&&!resourceRoute&&!savedRoute&&!download&&!path.startsWith('/api/gauge/v1/')&&!['/api/gauge/analyst','/api/gauge/accountant','/api/gauge/privacy/journal','/api/gauge/receivables','/api/gauge/receivables.csv','/api/gauge/state','/api/gauge/clients','/api/gauge/report.csv','/api/gauge/rates/explain','/api/gauge/keys/revoke','/api/gauge/audit','/api/gauge/audit/export','/api/gauge/audit/verify','/app/audit'].includes(path)&&!page)||(historyRoute&&!kinds.includes(historyRoute[1] as Kind)))return new Response('Not found',{status:404,headers})
  const env=runtimeBindings(original)
  // A refused page form shows its reason on the page it came from; programs keep the JSON answer.
- let refused:{a:Actor,action:string}|undefined
+ let refused:{a:Actor,action:string,edit?:string}|undefined
  try{
   need(url.origin===env.AUTH_ORIGIN&&(!request.headers.has('host')||request.headers.get('host')===url.host),'Invalid host',403)
   // CONNECT-020: a scoped key can read aggregate state and revoke only itself.
@@ -101,7 +102,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    const reader=request.body?.getReader();const chunks:Uint8Array[]=[];let size=0;if(reader){for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8*1024*1024){await reader.cancel();need(false,'Request too large',413)}chunks.push(value)}}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}const parsed=new Request(request.url,{method:request.method,headers:request.headers,body:bytes})
    let input:any
    if(request.headers.get('content-type')?.includes('application/json'))input=await parsed.json()
-   else { const form=await parsed.formData();if(path==='/app/action')refused={a,action:String(form.get('action')??'')};input=formInput(form);if(input.package)input.package=JSON.parse(input.package);else if(input.manifest){const files:Record<string,string>={},archives:any[]=[];let workbook:undefined|{base64:string};for(const file of form.getAll('files'))if(file instanceof File&&file.size){if(file.name==='time.xlsx'){need(!workbook,'Supply only one time.xlsx');need(file.size<=2*1024*1024,'Workbook is limited to 2 MiB');workbook={base64:Buffer.from(await file.arrayBuffer()).toString('base64')}}else if(file.type==='application/pdf')archives.push({name:file.name,mediaType:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')});else{need(file.name.endsWith('.csv')||['forecast.json','forecast-metadata.json','finance.json'].includes(file.name),'Use CSV, time.xlsx, forecast.json, forecast-metadata.json, finance.json or PDF source files');need(!Object.hasOwn(files,file.name),'Duplicate source filename');files[file.name]=await file.text()}}input.package={manifest:JSON.parse(input.manifest),files,archives,...(workbook?{workbook}:{})}} }
+   else { const form=await parsed.formData();if(path==='/app/action')refused={a,action:String(form.get('action')??''),edit:form.get('action')==='time:save'?String(form.get('id')??''):undefined};input=formInput(form);if(input.package)input.package=JSON.parse(input.package);else if(input.manifest){const files:Record<string,string>={},archives:any[]=[];let workbook:undefined|{base64:string};for(const file of form.getAll('files'))if(file instanceof File&&file.size){if(file.name==='time.xlsx'){need(!workbook,'Supply only one time.xlsx');need(file.size<=2*1024*1024,'Workbook is limited to 2 MiB');workbook={base64:Buffer.from(await file.arrayBuffer()).toString('base64')}}else if(file.type==='application/pdf')archives.push({name:file.name,mediaType:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')});else{need(file.name.endsWith('.csv')||['forecast.json','forecast-metadata.json','finance.json'].includes(file.name),'Use CSV, time.xlsx, forecast.json, forecast-metadata.json, finance.json or PDF source files');need(!Object.hasOwn(files,file.name),'Duplicate source filename');files[file.name]=await file.text()}}input.package={manifest:JSON.parse(input.manifest),files,archives,...(workbook?{workbook}:{})}} }
    const action=String(input.action??'');need(a.role!=='resource-manager'||resourceActions.includes(action),'Resource managers plan permitted staffing only',403);let result:any; if(action==='invite'){need(a.role==='owner','Only the owner invites operators',403);result=await operatorAuth(env).invite(request,{email:input.email,displayName:input.displayName,role:'member'})}else if(action==='providerJob:preview-webhook')result=await previewWebhook(env,a,input);else if(action.startsWith('appkey:'))result=await appKeyCommand(env,a,action,input);else if(action.startsWith('apikey:'))result=await apiKeyCommand(env,a,action,input);else result=publicResult(await command(env,a,action,input))
    if(path.startsWith('/api/'))return Response.json(result,{headers})
    if(action==='providerJob:preview-webhook')return new Response(await appPage(env,a,'access',{webhookPreview:result}),{headers:{...headers,'content-type':'text/html; charset=utf-8'}})
@@ -140,6 +141,10 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    if(action==='target:set')return new Response(null,{status:303,headers:{...headers,location:`/app/capacity?${new URLSearchParams({saved:'1',from:String(input.utilizationFrom??''),utilizationFrom:String(input.utilizationFrom??''),utilizationTo:String(input.utilizationTo??'')})}#performance`}})
    if((action.startsWith('retainer:')||action==='agency:calendar')&&input.engagementId)return new Response(null,{status:303,headers:{...headers,location:`/app/engagements?edit=${encodeURIComponent(input.engagementId)}&saved=1#retainers`}})
    if((action.startsWith('vendor:')||action.startsWith('vendorBill:'))&&result.id){const row=await get(env,action.startsWith('vendorBill:')?'vendorBills':'vendorCommitments',result.id);return new Response(null,{status:303,headers:{...headers,location:'/app/engagements?edit='+encodeURIComponent(row.value.engagementId)+'#vendor-commitments'}})}
+   if (['time:save','time:submit','time:bulk-submit','time:favorite'].includes(action)) {
+    const id = action === 'time:favorite' ? undefined : result.id
+    return new Response(null,{status:303,headers:{...headers,location:savedTimePath(input,id)}})
+   }
    // A form may name the page it sits on (the Staffing panel's approvals): the result shows there.
    const back=typeof input.page==='string'&&tabsFor(a).includes(input.page)?input.page:sectionFor(action)
    return new Response(null,{status:303,headers:{...headers,location:`/app/${back}?saved=1`}})
@@ -190,7 +195,7 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
   return new Response('Not found',{status:404,headers})
  }catch(error){
   const message=error instanceof Fault?error.message:error instanceof Error&&/IMPORT_|NATIVE_EDIT|SOURCE_|PLAN_|RECONCIL|CONFLICT/.test(error.message)?error.message:'Operation refused: data changed, overlaps, dependencies or unavailable storage. Reload and review before retrying.',status=error instanceof Fault?error.status:409
-  if(refused){const section=tabsFor(refused.a).includes(sectionFor(refused.action))?sectionFor(refused.action):'review';return new Response(await appPage(env,refused.a,section,{error:message}),{status,headers:{...headers,'content-type':'text/html; charset=utf-8'}})}
+  if(refused){const section=tabsFor(refused.a).includes(sectionFor(refused.action))?sectionFor(refused.action):'review';return new Response(await appPage(env,refused.a,section,{error:message,edit:refused.edit}),{status,headers:{...headers,'content-type':'text/html; charset=utf-8'}})}
   return Response.json({error:message},{status,headers})
  }
 }

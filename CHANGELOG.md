@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.7 (2026-12-27)
+
+Keep exact time intervals through corrections and distinguish weekly recorded, approved and billable effort, the agreement balance and the task forecast.
+
+No new migrations. Keep rer 0.2.242 and existing installation settings.
+
+To go back, serve v0.1.6 again on the same data and settings. Time entries, approvals and history stay exact. The new weekly comparison and balance disappear until you return. While on v0.1.6, do not edit an entry whose start or end falls in the repeated autumn hour, because its form can shorten the interval.
+
 ## 0.1.6 (2026-12-12)
 
 Business can now check that the active owner matches the installation before opening Gauge.

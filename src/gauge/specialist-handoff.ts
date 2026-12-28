@@ -90,11 +90,22 @@ async function prepare(env:Bindings,a:Actor,tx:Transaction,input:Value) {
    need(Array.isArray(v.lines)&&v.lines.length>0,'Approved packet has no revenue input lines')
    need(v.lines.every((line:Value)=>line.currency===v.currency),'Packet source currencies differ; no implicit FX')
    need(sum(v.lines.map((line:Value)=>signedMoney(line.amountMinor)))===v.totalMinor,'Packet source amounts do not reconcile')
-   for(const [index,line] of v.lines.entries())lines.push({...base,id:`${identity}:${index}`,category:'revenue-input',date:null,personId:null,
-    currency:currency(v.currency),amountMinor:signedMoney(line.amountMinor),durationSeconds:line.durationSeconds==null?null:integer(line.durationSeconds,'Packet actual seconds'),
-    details:{basis:'Approved billing-preparation input; not issued or recognized revenue',kind:line.kind,sourceId:line.sourceId,sourceRevision:line.sourceRevision,
-     rateId:line.rateId??null,budgetId:line.budgetId??null,billRateMinor:line.billRateMinor??null,roundedBillingSeconds:line.roundedBillingSeconds??null,
-     roundingSeconds:line.roundingSeconds??null,correctsPacketId:v.correctsPacketId??null}})
+   // Adjustments retain the original line's project. Older, partial and scheduled
+   // single-project packets can carry the project only on the packet itself.
+   const projectIds=v.engagementIds??[e.id]
+   need(Array.isArray(projectIds)&&projectIds.includes(e.id),`Invalid project list for approved packet ${row.id}`,409)
+   for(const [index,line] of v.lines.entries()){
+    const engagementId=line.engagementId??(projectIds.length===1?e.id:null)
+    need(typeof engagementId==='string'&&engagementId.trim()&&projectIds.includes(engagementId),
+     `Cannot identify the project for packet ${row.id} line ${index+1}`,409)
+    need([line.kind,line.sourceId,line.sourceRevision].every(field=>typeof field==='string'&&field.trim()),
+     `Missing approved source identity for packet ${row.id} line ${index+1}`,409)
+    lines.push({...base,engagementId,id:`${identity}:${index}`,category:'revenue-input',date:null,personId:null,
+     currency:currency(v.currency),amountMinor:signedMoney(line.amountMinor),durationSeconds:line.durationSeconds==null?null:integer(line.durationSeconds,'Packet actual seconds'),
+     details:{basis:'Approved billing-preparation input; not issued or recognized revenue',kind:line.kind,sourceId:line.sourceId,sourceRevision:line.sourceRevision,
+      rateId:line.rateId??null,budgetId:line.budgetId??null,billRateMinor:line.billRateMinor??null,roundedBillingSeconds:line.roundedBillingSeconds??null,
+      roundingSeconds:line.roundingSeconds??null,correctsPacketId:v.correctsPacketId??null}})
+   }
   }
   need(lines.length<=1000,'Prepare at most 1000 output lines per handoff')
  }

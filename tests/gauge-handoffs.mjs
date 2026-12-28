@@ -5,6 +5,7 @@ import {createServer} from 'node:http'
 import {mkdir} from 'node:fs/promises'
 import {chromium} from '@playwright/test'
 import {clientRoleJourney} from './gauge-client-roles.mjs'
+import {handoffProjectsJourney} from './gauge-handoff-projects.mjs'
 import {recordMilestoneAcceptance,harness} from './gauge-harness.mjs'
 
 // BOUNDARY-001: actual built-worker forms/downloads and a test-only network-edge
@@ -51,6 +52,7 @@ try{
  assert.equal(parsed.find(r=>r.sourceId===missing.id).amountKnown,'false');assert.equal(parsed.find(r=>r.sourceId===missing.id).amountMinor,'')
  assert.equal(parsed.filter(r=>r.category==='expense').reduce((n,r)=>n+Number(r.amountMinor),0),1250)
  assert.equal(parsed.filter(r=>r.category==='revenue-input').reduce((n,r)=>n+Number(r.amountMinor),0),13250)
+ assert(parsed.filter(r=>r.category==='revenue-input').every(r=>r.engagementId===project.id))
  assert(parsed.some(r=>r.amountMinor==='-3000'),'Signed adjustment stays a negative input, never positive revenue')
  for(const source of sources)assert(parsed.some(r=>r.sourceId===source.id&&r.sourceRevision===source.revision))
  const labor=handoff.value.controlTotals.find(t=>t.category==='labor');assert.equal(labor.amountMinor,null);assert.equal(labor.knownAmountMinor,5000);assert.equal(labor.unknownAmountCount,1);assert.equal(labor.durationSeconds,7200)
@@ -92,6 +94,7 @@ try{
  await expensePolicyJourney(h,page)
  await revenueScheduleJourney(h,page)
  await clientRoleJourney(h,browser)
+ await handoffProjectsJourney(h)
  console.log('PASS BOUNDARY-001: exact approved labor/expense/revenue input export, unknown and signed reconciliation, real test-receiver acceptance/rejection, honest labels, immutable results, replay and scoped privacy')
 }finally{await browser?.close();if(receiver)await new Promise(resolve=>receiver.close(resolve));await h.dispose()}
 

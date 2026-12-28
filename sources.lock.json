@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "63c4eab741abc6e11ecacb75f73d50c4a61cdffe48a7405b7f7d9de9f9289c46",
+      "sha256": "d1ace7759e65fb311361735cde7ed5406a8907248d1815b2158059c499af0db9",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -2355,7 +2355,7 @@
       "executable": false
     },
     "src/gauge/specialist-handoff.ts": {
-      "sha256": "9525d7d2f91c68ddfc0916d0c5b8b8e3bce83dbfbb6fb357546b057a4604f3d2",
+      "sha256": "95de119a28f047507fdb07b6aeb3e343dedae810e67ec83e112409f90458a5fe",
       "executable": false
     },
     "src/gauge/store.ts": {
@@ -4910,8 +4910,12 @@
       "sha256": "67e5c620c267bddc9957b940a188c03b08396ee7c99b7348d7dbe0111620f2eb",
       "executable": false
     },
+    "tests/gauge-handoff-projects.mjs": {
+      "sha256": "195898a508bb2221d307d51755c64d898991f477bb8f62f69b3b103036978d8b",
+      "executable": false
+    },
     "tests/gauge-handoffs.mjs": {
-      "sha256": "9358ec05e337f9ae156e5068295ea9af0153971c8d91741d1767ff510f866123",
+      "sha256": "bbb239d2ae2946bd7807d6f3d31670a0f09075d33c60038f86023a636480454f",
       "executable": false
     },
     "tests/gauge-harness.mjs": {

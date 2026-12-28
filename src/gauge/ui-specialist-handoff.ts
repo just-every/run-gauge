@@ -1,6 +1,7 @@
 import type { Actor } from './store'
 import { finance } from './store'
-import type { Row, Value } from './model'
+import { handoffDownloads, handoffHeading } from './ui-handoff-download'
+import type { Value } from './model'
 import type { Report } from './ui-describe'
 import { area, check, choices, escape as e, form, input } from './ui-forms'
 import { hours, money, nameOf, when } from './ui-format'
@@ -20,13 +21,13 @@ export function specialistHandoffSection(a:Actor,report:Report):string {
  const fields='<input type="hidden" name="page" value="billing">'+input('recipient','Accountant or payroll recipient')+
   choices('purpose','Specialist purpose',['accounting','payroll','reimbursement'])+area('reason','Preparation and approval reason')+
   `<fieldset class="g-checklist g-checks"><legend>Approved input revisions</legend>${selected.join('')||'<p class="g-empty">Approve time, expenses or billing packets, issue an invoice or record a receipt to prepare inputs.</p>'}</fieldset>`
- const handoffs=d.specialistHandoffs
+ const handoffs=d.specialistHandoffs,download=handoffDownloads(handoffs,d.packets,d.engagements)
  const cards=handoffs.map(r=>{
   const v=r.value,result=v.result
   const rejected=result?.lines.filter((l:Value)=>l.status==='rejected')??[]
   const status=!result?'Awaiting user-recorded receiver result':rejected.length?'User-recorded result with unresolved rejections':'User-recorded result: all inputs accepted'
   const adjustments=v.purpose==='reimbursement'&&result?v.lines.map((line:Value)=>form('handoff:adjust-reimbursement','Adjust reimbursement',`<input type="hidden" name="sourceId" value="${e(line.id)}"><p>${e(line.details.expenseCategory)} · current ${money(line.details.currentReimbursementMinor??line.amountMinor,line.currency)}</p>`+input('correctedMinor','Corrected employee reimbursement (cents)',line.details.currentReimbursementMinor??line.amountMinor,'number')+area('reason','Adjustment reason'),r,'Prepare signed adjustment','g-bare')).join(''):''
-  return `<article class="g-card"><h3>${e(v.recipient)} · ${e(v.purpose)}</h3><p>${e(status)}</p><p>Prepared by finance ${e(when(v.approvedAt,a.timezone))}. ${e(v.reason)}</p>${controlTotals(v.controlTotals)}<div class="g-actions"><a class="g-link" href="/api/gauge/handoffs/${e(r.id)}">Download prepared inputs CSV</a><a class="g-link" href="/api/gauge/history/specialistHandoffs/${e(r.id)}">Review handoff history</a></div>`+
+  return `<article id="handoff-${e(r.id)}" class="g-card g-handoff" tabindex="-1">${handoffHeading(r)}<p>${e(status)}</p><p>Prepared by finance ${e(when(v.approvedAt,a.timezone))}. ${e(v.reason)}</p>${controlTotals(v.controlTotals)}${download(r)}<div class="g-actions"><a class="g-link" href="/api/gauge/history/specialistHandoffs/${e(r.id)}">Review handoff history</a></div>`+
    (result?`<p>${e(receiverNotice)} Recorded ${e(when(result.recordedAt,a.timezone))}.</p><h4>Accepted inputs (${e(result.acceptedCount)})</h4>${controlTotals(result.acceptedTotals)}${rejected.length?`<h4>Unresolved rejected inputs (${e(result.rejectedCount)})</h4>${controlTotals(result.rejectedTotals)}<ul class="g-lines">${rejected.map((l:Value)=>`<li>${e(label(v.lines.find((source:Value)=>source.id===l.id)?.category??''))} · ${e(l.reason)}</li>`).join('')}</ul>`:''}`:
     form('handoff:record-result','Record receiver result','<input type="hidden" name="page" value="billing">'+input('file','Receiver JSON result','','file').replace('type="file"','type="file" accept="application/json,.json"'),r,'Record result','g-bare'))+adjustments+'</article>'
  }).join('')

@@ -299,3 +299,14 @@
 
 /* Keep cash source balances readable beside their expected amounts. */
 #cash-forecast small { font-size: 13px; }
+
+.g-handoff { overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.g-handoff:target { outline: 2px solid var(--g-turquoise-deep); }
+.g-handoff h3 { text-wrap: wrap; }
+.g-handoff h3 span { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; }
+.g-handoff summary { cursor: pointer; color: var(--rer-link); }
+.g-handoff-advice { padding: 12px; border-radius: var(--g-radius-input); background: var(--g-fill); max-width: 80ch; }
+.g-handoff-advice a { color: inherit; }
+.g-handoff-advice strong { display: block; margin-bottom: 4px; }
+.g-handoff-advice.original { background: var(--g-claret-wash); }
+.g-handoff-advice.corrected { background: var(--g-mint-wash); }

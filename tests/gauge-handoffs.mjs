@@ -94,7 +94,7 @@ try{
  await expensePolicyJourney(h,page)
  await revenueScheduleJourney(h,page)
  await clientRoleJourney(h,browser)
- await handoffProjectsJourney(h)
+ await handoffProjectsJourney(h,browser)
  console.log('PASS BOUNDARY-001: exact approved labor/expense/revenue input export, unknown and signed reconciliation, real test-receiver acceptance/rejection, honest labels, immutable results, replay and scoped privacy')
 }finally{await browser?.close();if(receiver)await new Promise(resolve=>receiver.close(resolve));await h.dispose()}
 

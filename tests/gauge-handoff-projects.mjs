@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { chromium } from '@playwright/test'
 import { harness } from './gauge-harness.mjs'
 
 // BOUNDARY-001 / INVOICE-002. The accountant receives only the selected packets.
-export async function handoffProjectsJourney(h) {
+export async function handoffProjectsJourney(h, browser) {
  const {cmd, owner, request, state} = h
  const timezone = 'America/New_York'
  const worker = await cmd('save:people', {name:'Studio designer', timezone})
@@ -64,7 +66,31 @@ export async function handoffProjectsJourney(h) {
   assert.deepEqual([details.kind, details.sourceId, details.sourceRevision, details.correctsPacketId], ['time', entry.id, entry.revision, parent])
   assert.deepEqual([row.currency, Number(row.amountMinor), Number(row.durationSeconds), details.roundedBillingSeconds], ['USD', amount, actual, rounded])
  }
- const isolated = parse(await download(await prepare([second])))
+ const visit=async (path,cookie,check)=>{
+  const context=await browser.newContext({ignoreHTTPSErrors:true})
+  try{
+   await context.addCookies(cookie.split('; ').map(part=>{const at=part.indexOf('=');return {name:part.slice(0,at),value:part.slice(at+1),url:h.origin}}))
+   const page=await context.newPage()
+   for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900})
+    await page.goto(h.origin+'/app/'+path)
+    await check(page,row=>page.locator('#handoff-'+row.id))
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 &&
+     [...document.querySelectorAll('.g-handoff')].every(el=>el.scrollWidth<=el.clientWidth+1)),path+' fits '+width)
+   }
+  }finally{await context.close()}
+ }
+ async function checkDownload(page,link){
+  assert.equal(await link.getAttribute('href'),'/api/gauge/handoffs/'+handoff.id)
+  const [file]=await Promise.all([page.waitForEvent('download'),link.click()])
+  assert.equal(await readFile(await file.path(),'utf8'),artifact)
+ }
+ await visit('review',accountant.cookie,async (page,card)=>{
+  assert.equal(await card(handoff).locator('.g-handoff-advice').count(),0)
+  await checkDownload(page,card(handoff).getByRole('link',{name:new RegExp(handoff.id)}))
+ })
+ const subtotal=await prepare([second])
+ const isolated = parse(await download(subtotal))
  assert.deepEqual(isolated.map(r => [r.engagementId, r.amountMinor]), [[other.id, '-4500']])
  assert.equal(await download(handoff), artifact)
  const after = (await state()).data
@@ -73,6 +99,61 @@ export async function handoffProjectsJourney(h) {
  const stored = after.specialistHandoffs.find(r => r.id === handoff.id).value
  assert.deepEqual(stored.controlTotals.map(t => [t.category, t.currency, t.amountMinor]), [['revenue-input', 'USD', 55500]])
  assert.deepEqual(stored.lines.map(l => l.engagementId), rows.map(r => r.engagementId))
+
+ // Restore a separate header-attributed CSV as if it arrived last, even by
+ // preparation time. Neither ordering nor a receiver result identifies a fix.
+ const old={id:randomUUID(),revision:randomUUID()}, priorExport=structuredClone(stored)
+ priorExport.approvedAt+=60000
+ for(const line of priorExport.lines)line.engagementId=primary.id
+ priorExport.artifact=artifact.replaceAll(handoff.id,old.id).replaceAll(other.id,primary.id)
+ priorExport.artifactHash=createHash('sha256').update(priorExport.artifact).digest('hex')
+ await h.db.prepare('INSERT INTO g_specialistHandoffs(id,revision,data) VALUES(?,?,?)').bind(old.id,old.revision,JSON.stringify(priorExport)).run()
+ assert.equal(await download(old),priorExport.artifact)
+ const result={handoffId:old.id,artifactHash:priorExport.artifactHash,lines:priorExport.lines.map(({id,currency,amountMinor,durationSeconds})=>
+  ({id,currency,amountMinor,durationSeconds,status:'accepted'}))}
+ await cmd('handoff:record-result',{...old,result})
+ await cmd('handoff:record-result',{...handoff,result},owner,409)
+
+ // Same recipient, title and nominal total, separate approved work and companies.
+ const separate=[]
+ for(const currency of ['USD','CAD']){
+  const customer=await cmd('save:clients',{name:'Print studio '+currency,billingCurrency:currency})
+  const job=await cmd('save:engagements',{name:'Packaging',clientId:customer.id,leadId:worker.id,members:[worker.id],scope:'Print',timezone})
+  const cost=await cmd('expense:approve',await cmd('expense:submit',await cmd('expense:save',{
+   engagementId:job.id,personId:worker.id,date:'2026-10-06',description:'Print samples',amountMinor:55500,reimbursable:true})))
+  const source=await cmd('packet:approve',await cmd('packet:create',{engagementId:job.id,title:'Weekly design',sources:['expenses:'+cost.id]}))
+  separate.push({currency,source,file:await prepare([source])})
+ }
+ const payroll=await cmd('handoff:prepare',{purpose:'payroll',recipient:stored.recipient,reason:'Separate purpose',sources:stored.sources})
+ for(const [path,cookie] of [['billing',owner],['review',accountant.cookie]]){
+  await visit(path,cookie,async (page,card)=>{
+    assert.match(await card(old).innerText(),/Original · Do not import/)
+    assert.match(await card(old).innerText(),/all inputs accepted/)
+    assert.match(await card(handoff).innerText(),/Already imported the original/)
+    assert.match(await card(handoff).innerText(),/\$405\.00/)
+    assert.match(await card(handoff).innerText(),/\$150\.00/)
+    assert.equal(await card(handoff).locator('a[href="#handoff-'+old.id+'"]').count(),1)
+    await card(old).locator('a[href="#handoff-'+handoff.id+'"]').click()
+    await checkDownload(page,page.getByRole('link',{name:/Download corrected CSV/}))
+    assert.equal(await card(payroll).count(),path==='billing'?1:0)
+    assert.equal(await card(payroll).locator('.g-handoff-advice').count(),0)
+    assert.equal(await card(subtotal).locator('.g-handoff-advice').count(),0)
+    for(const {currency,source,file} of separate){
+     assert.equal(await card(file).locator('.g-handoff-advice').count(),0)
+     await card(file).locator('summary').click()
+     const text=await card(file).innerText()
+     for(const field of [file.id,source.id,source.revision,currency])assert(text.includes(field))
+    }
+  })
+ }
+ assert.equal(await download(old),priorExport.artifact)
+ assert.equal(await download(handoff),artifact)
+ const copy=await prepare([second])
+ const repeat=await prepare([second,packet,first])
+ const review=await (await request('/app/review',accountant.cookie)).text()
+ assert(review.includes('Same approved inputs')&&review.includes('#handoff-'+copy.id),'Identical preparations have no preferred order')
+ assert(review.includes('#handoff-'+repeat.id),'Reordering the same selection produces another eligible copy')
+ console.log('PASS original and corrected handoffs, receiver recovery, separate companies, currencies and adjustment subtotal at 1440 and 390')
 
  // Partial packets carry only a packet-level project and keep their exact portion price.
  const extra = await time(other, '14:00', '15:00')
@@ -114,5 +195,9 @@ export async function handoffProjectsJourney(h) {
 
 if (import.meta.main) {
  const h = await harness({currency:'USD', timezone:'America/New_York'})
- try { await handoffProjectsJourney(h) } finally { await h.dispose() }
+ let browser
+ try {
+  browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']})
+  await handoffProjectsJourney(h,browser)
+ } finally { await browser?.close(); await h.dispose() }
 }

@@ -1095,7 +1095,7 @@
       "executable": false
     },
     "public/gauge.css": {
-      "sha256": "c313ecc460b3ac6dfa691520b3f6c317b036d3797303d4412a654b9e3223f063",
+      "sha256": "2c3cea7d0d29a437c1b01285329405fd07df844ea098e2e1c77bd96f7a70d0a2",
       "executable": false
     },
     "public/move-in.html": {
@@ -1591,7 +1591,7 @@
       "executable": false
     },
     "src/gauge/accountant.ts": {
-      "sha256": "9233714e96889f8dc8533a022f96c7e1718f0fdb93d691c2548e99c446d9133a",
+      "sha256": "fbc09c32b2c0220a664832fd8c422f0f5f0f85f3ee777b3aaadd5ad39309a16f",
       "executable": false
     },
     "src/gauge/agency-currencies.ts": {
@@ -2534,6 +2534,10 @@
       "sha256": "69b1fd4b4acccdef16aca2310b2b9a3b86e242d422afc053fad83ad10e08f50d",
       "executable": false
     },
+    "src/gauge/ui-handoff-download.ts": {
+      "sha256": "e04cd88c0e1b97e9e19041c5e54d00d7a2f5bcfaac1f1ea2cbb46d6c9f54412b",
+      "executable": false
+    },
     "src/gauge/ui-harvest-history.ts": {
       "sha256": "4a8b806462005c3b22e1b355e3f3e07030eb1739e9a6416d88bf8ef6a9134fda",
       "executable": false
@@ -2707,7 +2711,7 @@
       "executable": false
     },
     "src/gauge/ui-specialist-handoff.ts": {
-      "sha256": "0fe50b57e8de74a63bbb9cbde0b0b2750c7819731c1aa107dad05cead8ef72f4",
+      "sha256": "5219dfcc74f7e27546e071cc5383a6e23428936ad14bb13005ce5606ec28f5e0",
       "executable": false
     },
     "src/gauge/ui-stripe.ts": {
@@ -4911,11 +4915,11 @@
       "executable": false
     },
     "tests/gauge-handoff-projects.mjs": {
-      "sha256": "195898a508bb2221d307d51755c64d898991f477bb8f62f69b3b103036978d8b",
+      "sha256": "b24b6ead142a4804e603e76576bdacc4b670168926e7472ea0d1f59be6317cd1",
       "executable": false
     },
     "tests/gauge-handoffs.mjs": {
-      "sha256": "bbb239d2ae2946bd7807d6f3d31670a0f09075d33c60038f86023a636480454f",
+      "sha256": "447c4d538b722aeb55871152f17080a0870098237bfd5542a78992f144166afd",
       "executable": false
     },
     "tests/gauge-harness.mjs": {

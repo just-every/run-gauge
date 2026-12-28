@@ -137,9 +137,12 @@ export async function handoffProjectsJourney(h, browser) {
     await checkDownload(page,page.getByRole('link',{name:/Download corrected CSV/}))
     assert.equal(await card(payroll).count(),path==='billing'?1:0)
     assert.equal(await card(payroll).locator('.g-handoff-advice').count(),0)
+    if(path==='review')assert(!(await page.content()).includes(payroll.id))
+    else assert.equal(await card(payroll).locator('details a[href="#handoff-'+handoff.id+'"]').count(),3)
     assert.equal(await card(subtotal).locator('.g-handoff-advice').count(),0)
     for(const {currency,source,file} of separate){
      assert.equal(await card(file).locator('.g-handoff-advice').count(),0)
+     assert.equal(await card(file).locator('details a').count(),0)
      await card(file).locator('summary').click()
      const text=await card(file).innerText()
      for(const field of [file.id,source.id,source.revision,currency])assert(text.includes(field))
@@ -154,6 +157,56 @@ export async function handoffProjectsJourney(h, browser) {
  assert(review.includes('Same approved inputs')&&review.includes('#handoff-'+copy.id),'Identical preparations have no preferred order')
  assert(review.includes('#handoff-'+repeat.id),'Reordering the same selection produces another eligible copy')
  console.log('PASS original and corrected handoffs, receiver recovery, separate companies, currencies and adjustment subtotal at 1440 and 390')
+
+ // Another $555 on the same projects. The $525 cutoff and the standalone
+ // +$30 are disjoint, even though each is included in the mixed handoff.
+ const layout=await time(other,'15:00','18:00'), design=await time(primary,'18:00','18:54')
+ const weekly=await cmd('packet:approve',await cmd('packet:create',{engagementId:primary.id,consolidate:true,title:'Weekly design',
+  sources:['time:'+layout.id,'time:'+design.id]}))
+ const discount=await adjust(weekly,layout,39000), extraFee=await adjust(discount,design,16500)
+ const cutoff=await prepare([weekly,discount]), standalone=await prepare([extraFee])
+ const packetsOnly=await prepare([extraFee,weekly,discount])
+ const mixedSources=[weekly,discount,extraFee].map(({id,revision})=>({kind:'packets',id,revision}))
+ const labor={kind:'time',id:layout.id,revision:layout.revision}
+ const mixedFile=recipient=>cmd('handoff:prepare',{purpose:'accounting',recipient,reason:'Approved billing preparation',sources:[labor,...mixedSources]})
+ const mixed=await mixedFile(stored.recipient), renamed=await mixedFile('Bookkeeper')
+ const laborOnly=await cmd('handoff:prepare',{purpose:'accounting',recipient:stored.recipient,reason:'Labor only',sources:[labor]})
+ const bytes=await download(mixed)
+ assert.deepEqual(parse(bytes).filter(r=>r.category==='revenue-input').map(r=>Number(r.amountMinor)),[45000,13500,-6000,3000])
+ for(const [path,cookie] of [['billing',owner],['review',accountant.cookie]]){
+  await visit(path,cookie,async (page,card)=>{
+   for(const file of [mixed,renamed,packetsOnly,cutoff,standalone]){
+    const text=await card(file).innerText()
+    assert.match(text,/in other handoffs.*avoid importing the same work twice/)
+    assert.doesNotMatch(text,/Replacement|Original ·|Same approved inputs/)
+    await card(file).locator('summary').click()
+   }
+   assert.match(await card(cutoff).innerText(),/\$525\.00/)
+   assert.match(await card(mixed).innerText(),/Approved labor/)
+   assert.match(await card(mixed).innerText(),/\$555\.00/)
+   assert.match(await card(mixed).innerText(),/3 packet revisions/)
+   assert.match(await card(mixed).innerText(),/\$390\.00/)
+   assert.match(await card(mixed).innerText(),/\$165\.00/)
+   assert.match(await card(mixed).locator('li').filter({hasText:discount.id}).innerText(),/−\$60\.00/)
+   assert.match(await card(mixed).locator('li').filter({hasText:extraFee.id}).innerText(),/\+\$30\.00/)
+   assert.equal(await card(laborOnly).locator('details a').count(),0)
+   async function compare(file,source,peers){
+    const item=card(file).locator('details li').filter({hasText:source.id})
+    assert((await item.innerText()).includes(source.revision))
+    assert.deepEqual((await item.locator('a').allTextContents()).sort(),peers.map(p=>p.id).sort())
+   }
+   await compare(mixed,labor,[])
+   await compare(mixed,weekly,[cutoff,packetsOnly,renamed])
+   await compare(mixed,discount,[cutoff,packetsOnly,renamed])
+   await compare(mixed,extraFee,[standalone,packetsOnly,renamed])
+   await compare(cutoff,discount,[mixed,packetsOnly,renamed])
+   await compare(standalone,extraFee,[mixed,packetsOnly,renamed])
+   await card(standalone).locator('a[href="#handoff-'+mixed.id+'"]').click()
+   assert.equal(new URL(page.url()).hash,'#handoff-'+mixed.id)
+  })
+ }
+ assert.equal(await download(mixed),bytes)
+ console.log('PASS mixed, reordered, relabeled and standalone packet overlaps in Billing and Accountant')
 
  // Partial packets carry only a packet-level project and keep their exact portion price.
  const extra = await time(other, '14:00', '15:00')

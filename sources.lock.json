@@ -2535,7 +2535,7 @@
       "executable": false
     },
     "src/gauge/ui-handoff-download.ts": {
-      "sha256": "e04cd88c0e1b97e9e19041c5e54d00d7a2f5bcfaac1f1ea2cbb46d6c9f54412b",
+      "sha256": "0607588a5fc9e00eb49355b6a21f2d0e39506d48351883c98bae4d3c76fdbe25",
       "executable": false
     },
     "src/gauge/ui-harvest-history.ts": {
@@ -4915,7 +4915,7 @@
       "executable": false
     },
     "tests/gauge-handoff-projects.mjs": {
-      "sha256": "b24b6ead142a4804e603e76576bdacc4b670168926e7472ea0d1f59be6317cd1",
+      "sha256": "e4117adb99ef6f7f385a9f37b7c1aa33614886a68994c672a9427d05eeae6149",
       "executable": false
     },
     "tests/gauge-handoffs.mjs": {

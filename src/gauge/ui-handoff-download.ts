@@ -41,7 +41,11 @@ function coverage(v:Value) {
  return sha256(canonicalJson([v.purpose,v.recipient,sources,lines]))
 }
 
-function evidence(v:Value,engagements:Row[]) {
+const link=(r:Row)=>`<a href="#handoff-${e(r.id)}">${e(r.id)}</a>`
+const packetKey=(s:Value)=>canonicalJson([s.id,s.revision])
+
+function evidence(row:Row,engagements:Row[],byPacket:Map<string,Row[][]>) {
+ const v=row.value
  if(v.purpose==='reimbursement')return ''
  const projects=new Map<string,{id:string,currency:string,amounts:number[]}>()
  for(const l of v.lines){
@@ -53,13 +57,22 @@ function evidence(v:Value,engagements:Row[]) {
  }
  const split=[...projects.values()].map(({id,currency,amounts})=>
   `<li><strong>${e(currency)} ${money(sum(amounts),currency)}</strong> · ${e(nameOf(engagements,id,id))}</li>`).join('')
- const adjustments=new Set(v.lines.filter((l:Value)=>l.details?.correctsPacketId).map((l:Value)=>l.sourceId))
+ const adjustments=new Map<string,Value>(v.lines.filter((l:Value)=>l.details?.correctsPacketId).map((l:Value)=>[l.sourceId,l]))
+ let shared=0
  const sources=v.sources.map((s:Value)=>{
-  const kind=s.kind==='packets'?(adjustments.has(s.id)?'Packet adjustment':'Billing packet'):s.kind
-  return `<li>${e(kind)} · ${e(s.id)}<br>Revision ${e(s.revision)}</li>`
+  const packet=s.kind==='packets', adjustment=packet&&adjustments.get(s.id)
+  const kind=packet?(adjustment?'Packet adjustment':'Billing packet'):s.kind
+  const groups=packet?byPacket.get(packetKey(s))??[]:[]
+  const own=groups.find(files=>files.includes(row))
+  const peers=own?groups.filter(files=>files!==own).flat():[]
+  if(peers.length)shared++
+  const amount=adjustment&&peers.length?` · ${e(adjustment.currency)} ${adjustment.amountMinor>0?'+':''}${money(adjustment.amountMinor,adjustment.currency)}`:''
+  const overlap=peers.length?`<br>Also in · ${peers.map(link).join(', ')}`:''
+  return `<li>${e(kind)}${amount} · ${e(s.id)}<br>Revision ${e(s.revision)}${overlap}</li>`
  }).join('')
  return (split?`<div>Billing preparation by project<ul class="g-lines">${split}</ul></div>`:'')+
-  `<details><summary>Compare approved sources (${v.sources.length})</summary><ul class="g-lines">${sources}</ul></details>`
+  (shared?`<p><strong>${shared} packet revision${shared===1?' also appears':'s also appear'} in other handoffs.</strong> Check your books to avoid importing the same work twice.</p>`:'')+
+  `<details><summary>Compare approved sources (${v.sources.length})${shared?' and handoff IDs':''}</summary><ul class="g-lines">${sources}</ul></details>`
 }
 
 export function handoffHeading(r:Row) {
@@ -78,7 +91,7 @@ export function handoffDownloads(rows:Row[],packets:Row[],engagements:Row[]=[]) 
   group.push(row)
   groups.set(key,group)
  }
- const link=(r:Row)=>`<a href="#handoff-${e(r.id)}">${e(r.id)}</a>`
+ const byPacket=new Map<string,Row[][]>()
  const recovery='Already imported the original? Match its ID and correct the project split on the existing entries in your books. Do not import both files.'
  for(const group of groups.values()){
   const aligned:Row[]=[], originals:Row[]=[]
@@ -88,6 +101,15 @@ export function handoffDownloads(rows:Row[],packets:Row[],engagements:Row[]=[]) 
     guidance.set(row.id,{tone:'compare',message:'Check with finance before importing. Gauge could not verify this file against the approved inputs.'})
    }else if(status==='original')originals.push(row)
    else aligned.push(row)
+  }
+  // Index only verified files visible here. Within each exact selection the
+  // existing replacement or copy instructions already account for every file.
+  const verified=[...aligned,...originals]
+  for(const source of verified[0]?.value.sources??[]){
+   if(source.kind!=='packets')continue
+   const key=packetKey(source), selections=byPacket.get(key)??[]
+   selections.push(verified)
+   byPacket.set(key,selections)
   }
   for(const row of originals){
    const next=aligned.length?`Use the corrected CSV for ${aligned.map(link).join(' or ')}.`:'Ask finance to prepare the same approved sources again in Billing.'
@@ -105,7 +127,7 @@ export function handoffDownloads(rows:Row[],packets:Row[],engagements:Row[]=[]) 
  return (r:Row)=>{
   const advice=guidance.get(r.id)
   const label=advice?.tone==='corrected'?'Download corrected CSV':advice?.tone==='original'?'Download original CSV for reference':'Download prepared inputs CSV'
-  return (advice?`<p class="g-handoff-advice ${advice.tone}">${advice.message}</p>`:'')+evidence(r.value,engagements)+
+  return (advice?`<p class="g-handoff-advice ${advice.tone}">${advice.message}</p>`:'')+evidence(r,engagements,byPacket)+
    `<div class="g-actions"><a class="g-btn g-btn--${advice?.tone==='corrected'?'primary':'secondary'}" href="/api/gauge/handoffs/${e(r.id)}">${label}<span class="g-hide"> · ${e(r.value.recipient)} · ${e(r.id)}</span></a></div>`
  }
 }

@@ -178,7 +178,14 @@ export function economics(data: Awaited<ReturnType<typeof visible>>,a: Actor,fro
 export async function reports(env: Bindings,a: Actor,from: string,to: string,favoritePersonId?:string,forecastAsOf?:string|null,portfolioOptions:Value={}) {
  const asOf=new Date().toISOString(),forecastDay=forecastAsOf?date(forecastAsOf):workDate(Date.now(),a.timezone)
  const data=await visible(env,a,favoritePersonId),cap=a.role==='resource-manager'?capacity({people:data.people,calendars:await all(env,'calendars'),leave:await all(env,'leave'),staffing:await all(env,'staffing')},from,to).map(c=>({...c,conflicts:c.conflicts.map(x=>({...x,sources:[]})),days:c.days.map(d=>({...d,calendarId:null,leaveSources:[],committedSources:[],tentativeSources:[]}))})):capacity(data,from,to),econ=economics(data,a,from,to),exceptions:any[]=[]
- for(const c of cap){ for(const conflict of c.conflicts)exceptions.push({type:'capacity conflict',personId:c.personId,...conflict});if(c.missingCalendarDays)exceptions.push({type:'availability missing',personId:c.personId,days:c.missingCalendarDays,demand:c.days.filter(d=>d.calendarId===null&&(d.committedSeconds>0||d.tentativeSeconds>0))}) }
+ for (const c of cap) {
+  for (const conflict of c.conflicts) exceptions.push({type:'capacity conflict',personId:c.personId,...conflict})
+  // Resource managers see null calendar IDs even on days with known availability.
+  if (c.missingCalendarDays) {
+   const demand = c.days.filter(d => d.availableSeconds === null && (d.committedSeconds > 0 || d.tentativeSeconds > 0))
+   exceptions.push({type:'availability missing',personId:c.personId,days:c.missingCalendarDays,demand})
+  }
+ }
  for(const e of econ) { if('costMinor' in e && e.budgetMinor!==null && e.knownCostMinor>e.budgetMinor)exceptions.push({type:'overspend',source:`engagements:${e.engagementId}`,amountMinor:e.knownCostMinor-e.budgetMinor,currency:e.currency,incomplete:e.missingCostSources.length>0||e.otherCostCurrencies.length>0}); }
  // Recorded time is a per-person total over every entry, not just those this viewer may open, so every viewer reads the same number; no record is exposed.
  const allTime=['agent','resource-manager'].includes(a.role)?data.time:await all(env,'time')

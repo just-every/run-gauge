@@ -2191,7 +2191,7 @@
       "executable": false
     },
     "src/gauge/reports.ts": {
-      "sha256": "e8e7aed0d6a79872fd3f8413a7277e9261619588b2f7348a6cd3c4b6d63e2b48",
+      "sha256": "2fc9345ea0f1595cc81a5ada0033dbaa36d758e3e75a79d8f5dafa7f9c8cc8c7",
       "executable": false
     },
     "src/gauge/resource-candidates.ts": {
@@ -5035,7 +5035,7 @@
       "executable": false
     },
     "tests/gauge-resources.mjs": {
-      "sha256": "e8e77e5e4a170bd03b52a9add4a8ecfef61cb3a2fbe895a2f5fd05e15bf93a7d",
+      "sha256": "a925f8f45e8f387988d7f21d83ea565f201a27ea073edbe77826b20612ed7a41",
       "executable": false
     },
     "tests/gauge-retainer-close.mjs": {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
+import { runnerImport } from 'vite'
 import { harness } from './gauge-harness.mjs'
 
 // RESOURCE-001: agency-wide qualification and capacity search, then a human's
@@ -208,4 +209,54 @@ try {
  await cmd('grant', { operatorId: lead.id, personId: manager.id, role: 'lead', enabled: false })
  assert.equal((await request(`/api/gauge/resources/${requestId}`, lead.cookie)).status, 403)
  console.log('PASS RESOURCE-001 qualified employee/contractor search, effective costs and privacy, unavailable capacity, filters, stale search refusal, human browser fill, exact replay, racing approvals and 20h demand reconciliation')
+
+ // Reuse the outsider's session with a planning grant for just one person and project.
+ const tuesday = '2026-10-06', wednesday = '2026-10-07'
+ await cmd('grant', { operatorId: outsider.id, personId: unrelated.id, role: 'resource-manager', enabled: true, engagementIds: [engagement.id], planningPeople: [missing.id], reason: 'Plan UX capacity for this project' })
+ const calendar = (date, dailySeconds) => cmd('save:calendars', { personId: missing.id, from: date, to: date, weekdays: '1,2,3,4,5', dailySeconds, timezone: missing.value.timezone })
+ await calendar(from, 8 * hour)
+ await calendar(tuesday, 0)
+ const booking = { personId: missing.id, engagementId: engagement.id, from, to: tuesday, dailySeconds: hour, commitment: 'committed' }
+ await cmd('save:staffing', booking)
+
+ // The scoped state API omits exceptions. Read them from the same report function
+ // using the native session and harness database, and match its capacity to HTTP.
+ const { module: { actor } } = await runnerImport('./src/gauge/store.ts')
+ const { module: { reports } } = await runnerImport('./src/gauge/reports.ts')
+ const session = await (await request('/auth/session', outsider.cookie)).json()
+ const env = { DB: h.db }
+ const planning = async () => {
+  const view = await state(outsider.cookie, from, wednesday)
+  assert.equal(Object.hasOwn(view, 'exceptions'), false)
+  assert(!JSON.stringify(view).includes(privateEngagement.id), 'Competing work contributes hours without disclosing the project')
+  const report = await reports(env, await actor(env, session), view.from, view.to)
+  assert.deepEqual(report.capacity, view.capacity)
+  const [capacity] = view.capacity
+  assert.equal(capacity.personId, missing.id)
+  assert.deepEqual(capacity.conflicts, [{ date: tuesday, seconds: hour, sources: [] }])
+  for (const day of capacity.days) assert.deepEqual([day.calendarId, day.leaveSources, day.committedSources, day.tentativeSources], [null, [], [], []])
+  const exceptions = report.exceptions.filter(e => e.type === 'availability missing')
+  return { capacity, exceptions }
+ }
+ const unbooked = await planning()
+ await cmd('save:staffing', { ...booking, engagementId: privateEngagement.id, from: wednesday, to: wednesday, dailySeconds: 2 * hour, commitment: 'tentative' })
+ const pending = await planning()
+ await cmd('save:staffing', { ...booking, from: wednesday, to: wednesday })
+ const booked = await planning()
+ await calendar(wednesday, 8 * hour)
+ const covered = await planning()
+
+ assert.equal(booked.capacity.missingCalendarDays, 1)
+ assert.deepEqual(booked.capacity.days.map(d => [d.date, d.availableSeconds, d.committedSeconds, d.tentativeSeconds]), [
+  [from, 8 * hour, hour, 0], [tuesday, 0, hour, 0], [wednesday, null, hour, 2 * hour]
+ ])
+ const gap = { type: 'availability missing', personId: missing.id, days: 1 }
+ assert.deepEqual([booked, pending, unbooked, covered].map(({ exceptions }) => exceptions.flatMap(e => e.demand.map(d => d.date))), [[wednesday], [wednesday], [], []])
+ assert.deepEqual(booked.exceptions, [{ ...gap, demand: [booked.capacity.days[2]] }])
+ assert.deepEqual(pending.exceptions, [{ ...gap, demand: [pending.capacity.days[2]] }])
+ assert.deepEqual(unbooked.exceptions, [{ ...gap, demand: [] }])
+ assert.equal(covered.capacity.days[2].availableSeconds, 8 * hour)
+ assert.equal(covered.capacity.missingCalendarDays, 0)
+ assert.deepEqual(covered.exceptions, [])
+ console.log('PASS CAPACITY-001 scoped planning separates zero-capacity conflicts from booked and unbooked calendar gaps')
 } finally { await browser?.close(); await h.dispose() }

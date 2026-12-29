@@ -27,7 +27,7 @@ import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { type Actor, actor, access, finance, fence, get, Transaction } from './store'
 import { need, Fault, kind, kinds, type Kind } from './model'
 import { command, publicResult } from './commands'
-import { redact, reports, visible } from './reports'
+import { missingAvailability, redact, reports, visible } from './reports'
 import { appPage, historyPage, tabsFor } from './ui'
 import { importCommand } from './imports'
 import { formInput } from './form-input'
@@ -181,7 +181,14 @@ export async function gaugeResponse(request:Request,original:Bindings):Promise<R
    return Response.json(report,{headers})
   }
   if(path==='/api/gauge/analyst')return Response.json(await analystAnswer(env,a,Object.fromEntries(url.searchParams)),{headers})
-  if(path==='/api/gauge/state'){const now=new Date(),from=url.searchParams.get('from')??now.toISOString().slice(0,10),to=url.searchParams.get('to')??from;const report=await reports(env,a,from,to,undefined,url.searchParams.get('asOf'),{...customOptions(url,a),portfolioGroup:url.searchParams.get('customProfitGroup')?'custom:'+url.searchParams.get('customProfitGroup'):url.searchParams.get('portfolioGroup'),portfolioClient:url.searchParams.get('portfolioClient'),portfolioProject:url.searchParams.get('portfolioProject'),portfolioTeam:url.searchParams.get('portfolioTeam'),portfolioService:url.searchParams.get('portfolioService'),portfolioLead:url.searchParams.get('portfolioLead'),portfolioPerson:url.searchParams.get('portfolioPerson')});return Response.json(a.role==='resource-manager'?{data:report.data,capacity:report.capacity,resourceDemand:report.resourceDemand,from,to,agency:report.agency}:report,{headers})}
+  if(path==='/api/gauge/state'){
+   const now=new Date(),from=url.searchParams.get('from')??now.toISOString().slice(0,10),to=url.searchParams.get('to')??from
+   const report=await reports(env,a,from,to,undefined,url.searchParams.get('asOf'),{...customOptions(url,a),portfolioGroup:url.searchParams.get('customProfitGroup')?'custom:'+url.searchParams.get('customProfitGroup'):url.searchParams.get('portfolioGroup'),portfolioClient:url.searchParams.get('portfolioClient'),portfolioProject:url.searchParams.get('portfolioProject'),portfolioTeam:url.searchParams.get('portfolioTeam'),portfolioService:url.searchParams.get('portfolioService'),portfolioLead:url.searchParams.get('portfolioLead'),portfolioPerson:url.searchParams.get('portfolioPerson')})
+   return Response.json(a.role === 'resource-manager' ? {
+    data: report.data, capacity: report.capacity, resourceDemand: report.resourceDemand, from, to, agency: report.agency,
+    missingAvailability: missingAvailability(report.exceptions, from, to),
+   } : report, { headers })
+  }
   if(path==='/api/gauge/report.csv'){
    const report=await reports(env,a,url.searchParams.get('from')??'',url.searchParams.get('to')??'',undefined,url.searchParams.get('asOf'),{...customOptions(url,a),portfolioGroup:url.searchParams.get('customProfitGroup')?'custom:'+url.searchParams.get('customProfitGroup'):url.searchParams.get('portfolioGroup'),portfolioClient:url.searchParams.get('portfolioClient'),portfolioProject:url.searchParams.get('portfolioProject'),portfolioTeam:url.searchParams.get('portfolioTeam'),portfolioService:url.searchParams.get('portfolioService'),portfolioLead:url.searchParams.get('portfolioLead'),portfolioPerson:url.searchParams.get('portfolioPerson')})
    need(url.searchParams.get('fingerprint')===report.fingerprint,'Report inputs changed; refresh the report before exporting',409)

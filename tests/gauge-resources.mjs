@@ -8,7 +8,7 @@ import { harness } from './gauge-harness.mjs'
 // RESOURCE-001: agency-wide qualification and capacity search, then a human's
 // approval converts one placeholder into one named, committed allocation.
 const h = await harness(), from = '2026-10-05', to = '2026-10-09', hour = 3600
-let browser
+let browser, server = h
 try {
  const { cmd, request, owner } = h
  const state = async (cookie = owner, start = from, end = to) => {
@@ -50,9 +50,9 @@ try {
 
  browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
  const context = await browser.newContext({ ignoreHTTPSErrors: true }), page = await context.newPage()
- const signIn = async cookie => {
+ const signIn = async (cookie, origin = h.origin) => {
   await context.clearCookies()
-  await context.addCookies(cookie.split('; ').map(part => { const i = part.indexOf('='); return { name: part.slice(0, i), value: part.slice(i + 1), url: h.origin } }))
+  await context.addCookies(cookie.split('; ').map(part => { const i = part.indexOf('='); return { name: part.slice(0, i), value: part.slice(i + 1), url: origin } }))
   // Discard the previous persona's document before navigating to an identical hash URL.
   await page.goto('about:blank')
  }
@@ -213,7 +213,7 @@ try {
  // Reuse the outsider's session with a planning grant for just one person and project.
  const tuesday = '2026-10-06', wednesday = '2026-10-07'
  await cmd('grant', { operatorId: outsider.id, personId: unrelated.id, role: 'resource-manager', enabled: true, engagementIds: [engagement.id], planningPeople: [missing.id], reason: 'Plan UX capacity for this project' })
- const calendar = (date, dailySeconds) => cmd('save:calendars', { personId: missing.id, from: date, to: date, weekdays: '1,2,3,4,5', dailySeconds, timezone: missing.value.timezone })
+ const calendar = (date, dailySeconds, through = date) => server.cmd('save:calendars', { personId: missing.id, from: date, to: through, weekdays: '1,2,3,4,5', dailySeconds, timezone: missing.value.timezone })
  await calendar(from, 8 * hour)
  await calendar(tuesday, 0)
  const booking = { personId: missing.id, engagementId: engagement.id, from, to: tuesday, dailySeconds: hour, commitment: 'committed' }
@@ -236,6 +236,8 @@ try {
   assert.deepEqual(capacity.conflicts, [{ date: tuesday, seconds: hour, sources: [] }])
   for (const day of capacity.days) assert.deepEqual([day.calendarId, day.leaveSources, day.committedSources, day.tentativeSources], [null, [], [], []])
   const exceptions = report.exceptions.filter(e => e.type === 'availability missing')
+  const demand = exceptions.flatMap(e => e.demand.map(({ date, committedSeconds, tentativeSeconds }) => ({ personId: e.personId, date, committedSeconds, tentativeSeconds })))
+  assert.deepEqual(view.missingAvailability, { demand, demandSeconds: demand.reduce((n, d) => n + d.committedSeconds + d.tentativeSeconds, 0) })
   return { capacity, exceptions }
  }
  const unbooked = await planning()
@@ -259,4 +261,146 @@ try {
  assert.equal(covered.capacity.missingCalendarDays, 0)
  assert.deepEqual(covered.exceptions, [])
  console.log('PASS CAPACITY-001 scoped planning separates zero-capacity conflicts from booked and unbooked calendar gaps')
-} finally { await browser?.close(); await h.dispose() }
+
+ // A scoped planner sees competing hours without the private project's identity.
+ const jan = day => '2027-01-' + String(day).padStart(2, '0')
+ const book = (day, hours, commitment = 'committed', engagementId = engagement.id) =>
+  cmd('save:staffing', { ...booking, from: jan(day), to: jan(day), dailySeconds: hours * hour, commitment, engagementId })
+ await calendar(jan(4), 8 * hour)
+ await calendar(jan(5), 0)
+ await calendar(jan(8), 8 * hour, jan(10))
+ for (const [day, hours] of [[1, 6], [4, 6], [5, 2], [6, 1], [8, 4], [9, 2]]) await book(day, hours)
+ await book(6, 1, 'tentative')
+ const hidden = [await book(6, 2, 'committed', privateEngagement.id), await book(7, 2, 'tentative', privateEngagement.id)]
+ await cmd('save:staffing', { ...booking, personId: busy.id, from: jan(6), to: jan(6), dailySeconds: 7 * hour })
+ // Another week in the same board window must not contribute to the first week's worklog.
+ await book(17, 1.5, 'tentative')
+ const saturday = '2027-02-27'
+ await calendar(saturday, 8 * hour)
+ await cmd('save:staffing', { ...booking, from: saturday, to: saturday, dailySeconds: 2 * hour })
+ const privateDate = '2027-04-03'
+ hidden.push(await cmd('save:staffing', { ...booking, engagementId: privateEngagement.id, from: privateDate, to: privateDate, commitment: 'tentative', dailySeconds: 1.25 * hour }))
+ const gaps = [
+  { personId: missing.id, date: jan(6), committedSeconds: 3 * hour, tentativeSeconds: hour },
+  { personId: missing.id, date: jan(7), committedSeconds: 0, tentativeSeconds: 2 * hour },
+ ]
+ const privateValues = [privateEngagement.id, 'Confidential competing work', ...hidden.map(x => x.id), busy.id, busy.value.name, initialRate.id]
+ const checkScope = text => {
+  for (const value of privateValues) assert(!text.includes(value), 'Only scoped people and project sources are disclosed')
+ }
+ const log = page.locator('.g-worklog')
+ const line = date => log.locator(`.g-log-day:has(time[datetime="${date}"])`)
+ const hoursByLabel = text => Object.fromEntries([...text.matchAll(/([\d.]+)\s*h\s+(\w+)/gi)].map(([, value, label]) => [label.toLowerCase(), Number(value)]))
+ const fiveWeeks = async () => {
+  await page.locator('.g-segmented a[href*="view=weeks"]').click()
+  await page.waitForURL(url => url.searchParams.get('view') === 'weeks', { waitUntil: 'load' })
+  await page.evaluate(() => document.fonts.ready)
+ }
+ const plannerState = async (start, end = start) => {
+  const response = await context.request.get(server.origin + `/api/gauge/state?from=${start}&to=${end}`)
+  assert.equal(response.status(), 200)
+  const view = await response.json()
+  checkScope(JSON.stringify(view))
+  for (const field of ['exceptions', 'lineage', 'economics', 'utilization']) assert(!Object.hasOwn(view, field))
+  assert.deepEqual(view.capacity.map(p => p.personId), [missing.id])
+  for (const day of view.capacity[0].days) assert.deepEqual([day.calendarId, day.leaveSources, day.committedSources, day.tentativeSources], [null, [], [], []])
+  return view
+ }
+ const plannerWeek = async corrections => {
+  const view = await plannerState(jan(4), jan(10)), [person] = view.capacity
+  assert.deepEqual([person.committedSeconds, person.tentativeSeconds, demand(view).totalSeconds], [17 * hour, 3 * hour, 16 * hour])
+  const unknown = [6, 2, 0][corrections], booked = [14, 17, 17][corrections], available = [16, 24, 32][corrections]
+  assert.deepEqual(view.missingAvailability, { demand: gaps.slice(corrections), demandSeconds: unknown * hour })
+  assert.deepEqual([person.missingCalendarDays, person.knownAvailableSeconds, person.knownRemainingSeconds], [2 - corrections, available * hour, (available - booked) * hour])
+  assert.deepEqual([person.availableSeconds, person.remainingSeconds], unknown ? [null, null] : [32 * hour, 15 * hour])
+  assert.deepEqual(person.conflicts, [5, 9].map(day => ({ date: jan(day), seconds: 2 * hour, sources: [] })))
+  assert.deepEqual([person.days[1], person.days[5]].map(d => [d.workingDay, d.availableSeconds]), [[true, 0], [false, 0]])
+  for (const width of [1440, 390]) {
+   await page.setViewportSize({ width, height: 1000 })
+   await page.goto(server.origin + '/app/capacity?from=' + jan(4))
+   assert(await log.isVisible())
+   checkScope(await page.content())
+   const summary = log.getByRole('listitem').filter({ hasText: /17\s*h\s+committed/i })
+   assert.deepEqual(hoursByLabel(await summary.locator('b').innerText()), { committed: 17, tentative: 3 })
+   const subtotal = await summary.locator('p > span').innerText()
+   assert.equal(/\bknown\b/i.test(subtotal), !!unknown)
+   assert.deepEqual(hoursByLabel(subtotal), { booked, available, ...(unknown ? { tentative: [0, 1][corrections] } : {}) })
+   assert.equal(Number(subtotal.match(/(\d+)%/)[1]), Math.round(booked / available * 100))
+   const pending = log.locator('b').filter({ hasText: /unknown/i })
+   assert.equal(await pending.count(), unknown ? 1 : 0)
+   if (unknown) assert.equal(Number((await pending.innerText()).match(/\d+/)[0]), unknown)
+   for (const gap of gaps.slice(corrections)) {
+    const text = await line(gap.date).innerText()
+    assert(text.includes(missing.value.name))
+    assert.deepEqual(hoursByLabel(text), { committed: gap.committedSeconds / hour, tentative: gap.tentativeSeconds / hour })
+   }
+   for (const day of [5, 9]) assert.deepEqual(hoursByLabel(await line(jan(day)).innerText()), { over: 2, available: 0 })
+   const dates = await log.locator('time[datetime]').evaluateAll(nodes => nodes.map(n => n.dateTime))
+   assert.deepEqual(dates.sort(), [jan(5), jan(9), ...gaps.slice(corrections).map(g => g.date)].sort())
+   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+   if (process.env.GAUGE_RESOURCE_SHOTS) await log.screenshot({ path: `${process.env.GAUGE_RESOURCE_SHOTS}/planner-${corrections}-${width}.png` })
+   const weekly = await log.innerText()
+   await fiveWeeks()
+   assert.equal(await log.innerText(), weekly, 'Both board modes keep the same week in the worklog')
+  }
+ }
+ await signIn(outsider.cookie)
+ for (const corrections of [0, 1, 2]) {
+  if (corrections) await calendar(gaps[corrections - 1].date, 8 * hour)
+  await plannerWeek(corrections)
+  await server.close()
+  server = await harness({ persistenceDirectory: h.directory })
+  await signIn(await server.login('resource-outsider@example.test'), server.origin)
+  await plannerWeek(corrections)
+ }
+ console.log('PASS CAPACITY-001 planner state and worklog at 1440/390: 17h committed, 3h tentative, 6h → 2h → 0h unknown, Tuesday and Saturday conflicts persist after restart')
+
+ // Each five-week window has just one booking. Opening the weekend itself
+ // must keep its containing week and show the bar in both board modes.
+ for (const [date, column, hours] of [[jan(17), 6, 1.5], [saturday, 5, 2]]) {
+  const view = await plannerState(date)
+  assert.equal(view.missingAvailability.demandSeconds, date === saturday ? 0 : hours * hour)
+  assert.equal(view.capacity[0].conflicts.length, date === saturday ? 1 : 0)
+  for (const width of [1440, 390]) {
+   await page.setViewportSize({ width, height: 1000 })
+   await page.goto(server.origin + '/app/capacity?from=' + date)
+   for (const weeks of [false, true]) {
+    if (weeks) await fiveWeeks()
+    const bar = page.locator('.g-board .g-bar')
+    assert.equal(await bar.count(), 1)
+    assert(await bar.isVisible())
+    assert.equal(Number((await bar.innerText()).match(/([\d.]+)\s*h/)[1]), hours)
+    if (width === 1440) {
+     const head = await page.locator('.g-board .g-col').nth(weeks ? 0 : column).boundingBox(), box = await bar.boundingBox()
+     assert(box.x >= head.x && box.x + box.width <= head.x + head.width + 1, 'The booking sits in its own day or week column')
+    } else assert((await bar.innerText()).includes(date.slice(-2)), 'The mobile card dates the booking')
+    const detail = await line(date).innerText()
+    assert.deepEqual(hoursByLabel(detail), date === saturday ? { over: 2, available: 0 } : { committed: 0, tentative: hours })
+    assert.doesNotMatch(await log.innerText(), /\d%|Infinity|NaN/)
+    if (process.env.GAUGE_RESOURCE_SHOTS) await page.locator('.g-board').screenshot({ path: `${process.env.GAUGE_RESOURCE_SHOTS}/weekend-${date}-${weeks}-${width}.png` })
+   }
+  }
+ }
+ console.log('PASS CAPACITY-001 isolated Sunday tentative gap and Saturday non-working conflict in Week and 5 weeks at 1440/390')
+
+ // Matching bookings on Friday and Monday do not cover the unbooked weekend.
+ await page.setViewportSize({ width: 1440, height: 1000 })
+ await page.goto(server.origin + '/app/capacity?from=' + jan(1))
+ const sat = await page.locator('.g-col').nth(5).boundingBox(), sun = await page.locator('.g-col').nth(6).boundingBox()
+ const spans = await page.locator('.g-board .g-bar').evaluateAll(bars => bars.map(b => b.getBoundingClientRect().toJSON()))
+ assert(spans.some(b => b.right <= sat.x) && spans.some(b => b.left >= sun.x + sun.width))
+ assert(spans.every(b => b.right <= sat.x || b.left >= sun.x + sun.width))
+
+ // Private-only work has no project bar, but its hours still need confirmation.
+ const privateWeek = await plannerState(privateDate)
+ assert.equal(demand(privateWeek).totalSeconds, 0)
+ assert.equal(privateWeek.missingAvailability.demandSeconds, 1.25 * hour)
+ await page.goto(server.origin + '/app/capacity?from=2027-04-05')
+ const empty = await page.locator('.g-bar-none').innerText()
+ await page.goto(server.origin + '/app/capacity?from=' + privateDate)
+ checkScope(await page.content())
+ assert.equal(await page.locator('.g-board .g-bar').count(), 0)
+ assert.notEqual(await page.locator('.g-bar-none').innerText(), empty)
+ assert.deepEqual(hoursByLabel(await line(privateDate).innerText()), { committed: 0, tentative: 1.25 })
+ console.log('PASS CAPACITY-001 private-only bookings contribute exact hours without a project bar or an empty-schedule claim')
+} finally { await browser?.close(); await server.close(); await h.dispose() }

@@ -459,7 +459,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "63c4eab741abc6e11ecacb75f73d50c4a61cdffe48a7405b7f7d9de9f9289c46",
+      "sha256": "4a775003dacaee9ec2a2bde98b0459f6d6b9a78cb723bb0624cdbb71e449c6d0",
       "executable": false
     },
     "artifacts/stripe/billing-1440.png": {
@@ -1083,7 +1083,7 @@
       "executable": false
     },
     "public/gauge-board.css": {
-      "sha256": "838e1f2458bf4ee126b04817f4ac79eea7471653283fcabc4567eafbb92c9546",
+      "sha256": "8cb4a33cdc5170e2aa19927d6fed7867fca677b6c74c1624757476433955002c",
       "executable": false
     },
     "public/gauge-setup.css": {
@@ -1879,7 +1879,7 @@
       "executable": false
     },
     "src/gauge/http.ts": {
-      "sha256": "511ab275f786fdc9c5eb2fc85d53085fcc4d567d980c911bc60c0205784717d1",
+      "sha256": "6aa5487ac7ea95cf39546a15702f39b398601dd0da6d29dffc8dd311d14d29ef",
       "executable": false
     },
     "src/gauge/import-targets.ts": {
@@ -2191,7 +2191,7 @@
       "executable": false
     },
     "src/gauge/reports.ts": {
-      "sha256": "2fc9345ea0f1595cc81a5ada0033dbaa36d758e3e75a79d8f5dafa7f9c8cc8c7",
+      "sha256": "ffd9650e3d22817b76437d7bde65cfd2aa6592546883b0ae686cc87f31300379",
       "executable": false
     },
     "src/gauge/resource-candidates.ts": {
@@ -2431,7 +2431,7 @@
       "executable": false
     },
     "src/gauge/ui-board.ts": {
-      "sha256": "be0a8c4725f9dfa211ba7bf2aebb6f15758e9ebc469625f767dd7f69b6bd5574",
+      "sha256": "63718e56dd57e0945df08e4809965e4a90aa54f3fad541e9b724eb3b10d3f91c",
       "executable": false
     },
     "src/gauge/ui-budget-caps.ts": {
@@ -2643,7 +2643,7 @@
       "executable": false
     },
     "src/gauge/ui-recovery.ts": {
-      "sha256": "38d337e0399008ca00cde78f5bf56395032bd70281d094cc20c008bf9c934957",
+      "sha256": "f010a284d112114ec76d925d1e242ab763ea045ee8517d7539dfdfaabe908073",
       "executable": false
     },
     "src/gauge/ui-report-evidence.ts": {
@@ -4915,7 +4915,7 @@
       "executable": false
     },
     "tests/gauge-harness.mjs": {
-      "sha256": "08caeda31b393ee8b86aaa8a73f9a46258c6f33851b629f687e35123e6ae6f2f",
+      "sha256": "2d30e21f8e8f7a13ad57c253e8b290c07055bfdd64891db5da4a15bc6972190b",
       "executable": false
     },
     "tests/gauge-harvest-history.mjs": {
@@ -5035,7 +5035,7 @@
       "executable": false
     },
     "tests/gauge-resources.mjs": {
-      "sha256": "a925f8f45e8f387988d7f21d83ea565f201a27ea073edbe77826b20612ed7a41",
+      "sha256": "130115a3a87bfcd343b7e924caf6bf5de7b5b325e2eb37d7e005c2042132dc9d",
       "executable": false
     },
     "tests/gauge-retainer-close.mjs": {

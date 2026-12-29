@@ -11,8 +11,8 @@ import { dayName } from './ui-shell'
 const DAY = 86400000
 export const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
-/** The Monday a board starts on: the date's own work week, a weekend opening the coming one. */
-export const mondayOf = (date: string) => shift(date, weekday(date) === 6 ? 2 : weekday(date) === 0 ? 1 : 1 - weekday(date))
+/** Keep every date, including a weekend selected directly, in its Monday–Sunday week. */
+export const mondayOf = (date: string) => shift(date, -((weekday(date) + 6) % 7))
 /** The five weeks the board reads, Monday to the fifth Sunday. */
 export const boardWindow = (date: string): [string, string] => { const m = mondayOf(date); return [m, shift(m, 34)] }
 /** Hours as the board writes them: whole or one decimal ("21.6"). */
@@ -25,8 +25,11 @@ const dates = (from: string, to: string) => { const list = []; for (let d = from
 
 interface Column { from: string; to: string; head: string; sub: string; day: boolean }
 export function columns(monday: string, weeks: boolean): Column[] {
- const days = weeks ? [] : [0, 1, 2, 3, 4].map(n => { const d = shift(monday, n); return { from: d, to: d, head: dayName(d).split(' ')[0]!, sub: md(d), day: true } })
- const later = [0, 1, 2, 3, 4].slice(weeks ? 0 : 1).map(w => ({ from: shift(monday, w * 7), to: shift(monday, w * 7 + 6), head: `Week ${w + 1}`, sub: range(shift(monday, w * 7), shift(monday, w * 7 + 4)), day: false }))
+ const days = weeks ? [] : dates(monday, shift(monday, 6)).map(d => ({ from: d, to: d, head: dayName(d).split(' ')[0]!, sub: md(d), day: true }))
+ const later = [0, 1, 2, 3, 4].slice(weeks ? 0 : 1).map(w => {
+  const from = shift(monday, w * 7), to = shift(from, 6)
+  return { from, to, head: `Week ${w + 1}`, sub: range(from, to), day: false }
+ })
  return [...days, ...later]
 }
 
@@ -37,19 +40,19 @@ interface Segment { start: number; end: number; track: number; kind: Kind; tint:
 /** Allocated seconds and the weeks they fall in, over the dates of `ranges` inside [from, to] that `counts` keeps. */
 function load(a: Allocation, from: string, to: string, counts: (date: string) => boolean = () => true) {
  let seconds = 0; const weeks = new Set<string>(), days: string[] = []
- for (const [f, t] of a.ranges) for (const d of dates(f > from ? f : from, t < to ? t : to)) { if (!counts(d)) continue; seconds += a.dailySeconds; weeks.add(mondayOf(shift(d, weekday(d) === 6 || weekday(d) === 0 ? -2 : 0))); days.push(d) }
+ for (const [f, t] of a.ranges) for (const d of dates(f > from ? f : from, t < to ? t : to)) { if (!counts(d)) continue; seconds += a.dailySeconds; weeks.add(mondayOf(d)); days.push(d) }
  return { seconds, weeks: weeks.size, first: days[0], last: days.at(-1) }
 }
 const amount = (seconds: number, weeks: number) => weeks > 1 ? `${figure(seconds / weeks)} hrs/wk` : `${figure(seconds)} hrs`
 const span = (first?: string, last?: string) => !first ? '' : first === last ? dayName(first) : `${dayName(first)} – ${dayName(last!)}`
 
-/** Same engagement, commitment and daily hours, the next starting by the Monday after the last ends: one bar. */
+/** Merge only contiguous dates. A Friday and the following Monday leave the weekend clear. */
 function merge(rows: Row[]): Allocation[] {
  const sorted = [...rows].sort((x, y) => `${x.value.engagementId}|${x.value.commitment}|${x.value.dailySeconds}|${x.value.from}`.localeCompare(`${y.value.engagementId}|${y.value.commitment}|${y.value.dailySeconds}|${y.value.from}`))
  const out: Allocation[] = []
  for (const r of sorted) {
   const v = r.value, last = out.at(-1)
-  if (last && last.engagementId === v.engagementId && last.commitment === v.commitment && last.dailySeconds === v.dailySeconds && v.from <= shift(last.ranges.at(-1)![1], 3)) last.ranges.push([v.from, v.to])
+  if (last && last.engagementId === v.engagementId && last.commitment === v.commitment && last.dailySeconds === v.dailySeconds && v.from <= shift(last.ranges.at(-1)![1], 1)) last.ranges.push([v.from, v.to])
   else out.push({ engagementId: v.engagementId, commitment: v.commitment, dailySeconds: v.dailySeconds, ranges: [[v.from, v.to]] })
  }
  return out
@@ -68,7 +71,7 @@ export const onLeave = (report: Report, personId: string, date: string) => repor
 /** Committed hours that will be worked over `days`: a date on leave counts none of its committed hours. */
 export const workedCommitted = (report: Report, person: Report['capacity'][number], days: string[]) => person.days.filter(x => days.includes(x.date) && !onLeave(report, person.personId, x.date)).reduce((n, x) => n + x.committedSeconds, 0)
 
-export interface Lane { personId: string; name: string; contractor: boolean; load: string; detail: string; tone: 'ok' | 'alert' | 'unknown'; segments: Segment[] }
+export interface Lane { personId: string; name: string; contractor: boolean; load: string; detail: string; tone: 'ok' | 'alert' | 'unknown'; hasBookings: boolean; segments: Segment[] }
 
 export function lanes(report: Report, cols: Column[], tintOf: (clientId: string) => number, options: { proposal?: Row }): Lane[] {
  const d = report.data, from = cols[0]!.from, to = cols.at(-1)!.to, week = dates(from, shift(from, 6))
@@ -134,7 +137,8 @@ export function lanes(report: Report, cols: Column[], tintOf: (clientId: string)
   const conflicts = person.conflicts.some(c => week.includes(c.date))
   const weekdays = (from: string, to: string) => from === to ? dayName(from).slice(0, 3) : `${dayName(from).slice(0, 3)}–${dayName(to).slice(0, 3)}`
   const detail = away.length ? away.map(r => `${r.value.note} ${weekdays(r.value.from > week[0]! ? r.value.from : week[0]!, r.value.to < week.at(-1)! ? r.value.to : week.at(-1)!)}`).join(', ') : tentative ? `+ ${figure(tentative)} hrs tentative` : ''
-  return { personId: person.personId, name: person.name, contractor: person.contractor, load: !known ? 'Availability unknown' : available || committed ? `${figure(committed)} of ${figure(available)} hrs` : 'No hours this week', detail, tone: !known ? 'unknown' : conflicts || away.length ? 'alert' : 'ok', segments }
+  const hasBookings = person.committedSeconds > 0 || person.tentativeSeconds > 0
+  return { personId: person.personId, name: person.name, contractor: person.contractor, load: !known ? 'Availability unknown' : available || committed ? `${figure(committed)} of ${figure(available)} hrs` : 'No hours this week', detail, tone: !known ? 'unknown' : conflicts || away.length ? 'alert' : 'ok', hasBookings, segments }
  })
 }
 
@@ -154,8 +158,9 @@ export function board(report: Report, cols: Column[], rows: Lane[], today: strin
   const tracks = Math.max(1, ...l.segments.map(s => s.track + 1))
   const cells = cols.map((c, i) => `<span class="g-cell g-at-${i + 1}${i === now ? ' is-today' : ''}" aria-hidden="true"></span>`).join('')
   const bars = l.segments.map(s => `<span class="g-bar g-bar--${s.kind}${s.tint ? ` g-tint-${s.tint}` : ''} g-at-${s.start + 1} g-span-${s.end - s.start + 1} g-track-${s.track + 1}" title="${e(s.title)}"><b>${e(s.name)}</b>${s.amount ? `<span>${e(s.amount)}</span>` : ''}${s.note ? `<em>${e(s.note)}</em>` : ''}<span class="g-bar-when">${e(s.when)}</span></span>`).join('')
-  return `<div class="g-lane g-tracks-${Math.min(tracks, 8)}" role="row"><div class="g-lane-who" role="rowheader"><span class="g-avatar g-tone-${(rows.indexOf(l) % 6) + 1}" aria-hidden="true">${e(initials(l.name))}</span><p><b>${e(l.name)}</b>${l.contractor ? '<span class="g-tag-1099" title="Contractor">1099</span>' : ''}<span class="g-status g-status--${l.tone}" aria-hidden="true"></span><span class="g-load">${e(l.load)}</span>${l.detail ? `<span class="g-load-note${l.tone === 'alert' ? ' is-alert' : ''}">${e(l.detail)}</span>` : ''}</p></div>${cells}${bars}${l.segments.length ? '' : '<span class="g-bar-none">Nothing booked</span>'}</div>`
+  const empty = l.hasBookings ? 'Bookings included in totals only' : 'Nothing booked'
+  return `<div class="g-lane g-tracks-${Math.min(tracks, 8)}" role="row"><div class="g-lane-who" role="rowheader"><span class="g-avatar g-tone-${(rows.indexOf(l) % 6) + 1}" aria-hidden="true">${e(initials(l.name))}</span><p><b>${e(l.name)}</b>${l.contractor ? '<span class="g-tag-1099" title="Contractor">1099</span>' : ''}<span class="g-status g-status--${l.tone}" aria-hidden="true"></span><span class="g-load">${e(l.load)}</span>${l.detail ? `<span class="g-load-note${l.tone === 'alert' ? ' is-alert' : ''}">${e(l.detail)}</span>` : ''}</p></div>${cells}${bars}${l.segments.length ? '' : `<span class="g-bar-none">${empty}</span>`}</div>`
  }
  const launches = flags.length ? `<ul class="g-launches" role="list">${flags.map(f => `<li>${flagIcon}<span>${e(f.client)} · ${e(f.name)} · ${e(f.due)}</span></li>`).join('')}</ul>` : ''
- return `<div class="g-board g-board--${n}" role="table" aria-label="Staffing, ${e(dayName(from))} to ${e(dayName(shift(from, 32)))}">${head}${rows.map(lane).join('')}</div>${launches}`
+ return `<div class="g-board g-board--${n}" role="table" aria-label="Staffing, ${e(dayName(from))} to ${e(dayName(to))}">${head}${rows.map(lane).join('')}</div>${launches}`
 }

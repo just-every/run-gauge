@@ -3,12 +3,12 @@
 // proposes; a person decides. Every row is computed from the records: capacity before and after, the cost against the
 // person the alternative covers for (finance only), and the milestones a new conflict puts at risk.
 import type { Bindings } from '../auth.server'
-import { capacity } from './reports'
+import { capacity, missingAvailability } from './reports'
 import { type Actor, finance } from './store'
 import type { Row } from './model'
 import { canDecide } from './proposals'
 import { escape as e, input as i, form, decision } from './ui-forms'
-import { money, nameOf } from './ui-format'
+import { money, nameOf, period, plannedHours } from './ui-format'
 import { type Report, proposalLabels } from './ui-describe'
 import { agentStrip, dayName } from './ui-shell'
 import { figure, shift, workedCommitted } from './ui-board'
@@ -106,9 +106,43 @@ export async function worklog(env: Bindings, report: Report, zone: string, today
   const v = p.value, outcome = v.status === 'proposed' ? v.availability ?? 'Waiting for a decision' : `${v.status.charAt(0).toUpperCase()}${v.status.slice(1)} by ${names.get(v.decidedBy) ?? 'someone'}${v.choice != null ? ` (option ${letter(v.choice)})` : ''}${v.reason ? `: ${v.reason}` : ''}`
   return `<li><span class="g-log-icon" aria-hidden="true"><img src="/brand/mark.svg" alt="" width="16" height="16"></span><p><b>${e(proposalLabels[v.kind])} · ${e(clientOf(d, v.engagementId))}</b><span>${e(outcome)}</span></p><time datetime="${new Date(v.preparedAt).toISOString()}">${e(stamp(v.preparedAt, zone, today))}</time></li>`
  })
- let committed = 0, available = 0, tentative = 0, people = 0
- // Committed hours on a date someone is on leave are struck on the board, so they are not counted as booked here either.
- for (const c of report.capacity) { const days = c.days.filter(x => week.includes(x.date) && x.availableSeconds !== null); if (!days.length) continue; people++; committed += workedCommitted(report, c, days.map(x => x.date)); for (const x of days) { available += x.availableSeconds!; tentative += x.tentativeSeconds } }
- if (available) rows.push(`<li><span class="g-log-icon g-log-icon--plain" aria-hidden="true">%</span><p><b>Booked ${Math.round(committed / available * 100)}% of available hours</b><span>${figure(committed)} of ${figure(available)} hrs committed across ${people} ${people === 1 ? 'person' : 'people'}${tentative ? `; ${figure(tentative)} hrs tentative` : ''}</span></p><time>Week of ${e(dayName(week[0]!).slice(4))}</time></li>`)
+ // The board reads five weeks. Only the selected week belongs in this summary.
+ const from = week[0]!, to = week.at(-1)!, missing = missingAvailability(report.exceptions, from, to)
+ const load = (committed: number, tentative: number) => `${plannedHours(committed)} committed · ${plannedHours(tentative)} tentative`
+ const dated = (date: string, person: string, text: string) => `<span class="g-log-day"><span><time datetime="${e(date)}">${e(dayName(date))}</time> · ${e(person)}</span><span>${e(text)}</span></span>`
+ const conflicts: string[] = []
+ let committed = 0, tentative = 0, available = 0, booked = 0, knownTentative = 0, people = 0, incomplete = false
+ for (const c of report.capacity) {
+  const days = c.days.filter(x => week.includes(x.date))
+  const known = days.filter(x => x.availableSeconds !== null)
+  if (known.length < days.length) incomplete = true
+  if (known.length) people++
+  // The board strikes commitments on leave. Keep them out of the booked share.
+  booked += workedCommitted(report, c, known.map(x => x.date))
+  for (const day of days) {
+   committed += day.committedSeconds
+   tentative += day.tentativeSeconds
+   if (day.availableSeconds === null) continue
+   available += day.availableSeconds
+   knownTentative += day.tentativeSeconds
+   const conflict = c.conflicts.find(x => x.date === day.date)
+   if (conflict) conflicts.push(dated(day.date, c.name, `${plannedHours(conflict.seconds)} over · ${plannedHours(day.availableSeconds)} available`))
+  }
+ }
+ if (available || committed || tentative) {
+  const share = available ? ` (${Math.round(booked / available * 100)}%)` : ''
+  const subtotal = people ? [
+   ...(incomplete ? ['Known dates only'] : []),
+   `${plannedHours(booked)} booked of ${plannedHours(available)} available${share}`,
+   ...(incomplete ? [`${plannedHours(knownTentative)} tentative`] : []),
+   `${people} ${people === 1 ? 'person' : 'people'}`,
+  ].join(' · ') : 'Availability unknown'
+  rows.push(`<li><span class="g-log-icon" aria-hidden="true">${available ? '%' : 'h'}</span><p><b>${load(committed, tentative)}</b><span>${subtotal}</span></p><time>${period(from, to)}</time></li>`)
+ }
+ if (missing.demand.length) {
+  const lines = missing.demand.map(x => dated(x.date, nameOf(d.people, x.personId), load(x.committedSeconds, x.tentativeSeconds)))
+  rows.push(`<li><span class="g-log-icon" aria-hidden="true">?</span><p><b>Unknown availability · ${plannedHours(missing.demandSeconds)} to confirm</b>${lines.join('')}</p></li>`)
+ }
+ if (conflicts.length) rows.push(`<li><span class="g-log-icon" aria-hidden="true">!</span><p><b>Capacity conflicts</b>${conflicts.join('')}</p></li>`)
  return `<section class="g-worklog" aria-labelledby="g-worklog-title"><h2 id="g-worklog-title">Worklog</h2>${rows.length ? `<ul role="list">${rows.join('')}</ul>` : '<p class="g-empty">No agent proposals yet.</p>'}</section>`
 }

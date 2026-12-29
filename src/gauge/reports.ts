@@ -150,6 +150,17 @@ export function capacity(data: Pick<Awaited<ReturnType<typeof visible>>,'people'
   return {personId:person.id,name:person.value.name,contractor:!!person.value.contractor,availableSeconds:missingCalendarDays?null:available,knownAvailableSeconds:available,committedSeconds:committed,tentativeSeconds:tentative,remainingSeconds:missingCalendarDays?null:available-committed,knownRemainingSeconds:available-knownCommitted,missingCalendarDays,days,conflicts}
  })
 }
+/** Only the booked dates in the requested window, without the report's source records or other exceptions. */
+export function missingAvailability(exceptions: Value[], from: string, to: string) {
+ const demand: { personId: string; date: string; committedSeconds: number; tentativeSeconds: number }[] = []
+ for (const issue of exceptions) {
+  if (issue.type !== 'availability missing') continue
+  for (const { date, committedSeconds, tentativeSeconds } of issue.demand) {
+   if (date >= from && date <= to) demand.push({ personId: issue.personId, date, committedSeconds, tentativeSeconds })
+  }
+ }
+ return { demand, demandSeconds: sum(demand.map(d => d.committedSeconds + d.tentativeSeconds)) }
+}
 export function economics(data: Awaited<ReturnType<typeof visible>>,a: Actor,from: string,to: string) {
  return data.engagements.map(e=>{
   const entries = data.time.filter(r => r.value.engagementId === e.id), internal = e.value.type === 'internal'

@@ -69,13 +69,14 @@ export async function harness({currency='AUD',timezone='Australia/Brisbane',fini
  let owner
  if(!persistenceDirectory){const claim=await post('/auth/bootstrap',{token:vars.SETUP_TOKEN,displayName:'Test owner'});assert.equal(claim.status,303,`owner claim: ${(await claim.text()).slice(0,300)}`);owner=cookieOf(claim)}
  if(beforeLogin)await beforeLogin({request,post})
- if(!mailOff){assert.equal((await post('/auth/magic-link',{email:vars.OWNER_EMAIL})).status,202);owner=await confirmLatest()}
+ const login=async email=>{assert.equal((await post('/auth/magic-link',{email})).status,202);return confirmLatest()}
+ if(!mailOff)owner=await login(vars.OWNER_EMAIL)
  if(finishSetup&&!persistenceDirectory)assert.equal((await request('/setup',owner,{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({confirm:'yes',...(currency===null?{}:{currency}),timezone}).toString()})).status,303)
  const invite=async(name,role='member',email=`${name}@example.test`)=>{const response=await post('/auth/invite',{email,displayName:name,role},owner);assert.equal(response.status,202);const cookie=await confirmLatest(),session=await(await request('/auth/session',cookie)).json();return {cookie,id:session.operator.id}}
  const cmd=async(action,input={},cookie=owner,expected=200)=>{const response=await post('/api/gauge/command',{key:randomUUID(),action,...input},cookie),body=await response.json();assert.equal(response.status,expected,`${action}: ${JSON.stringify(body)}`);return body}
  const state=async(cookie=owner)=>{const r=await request('/api/gauge/state?from=2026-10-01&to=2026-10-31',cookie);assert.equal(r.status,200);return r.json()}
  const database=databaseBinding?await mf.getD1Database('DB'):undefined
- return {logs,mails,providerRequests,providerEdge,scheduled:(time)=>request('/cdn-cgi/local/scheduled'+(time==null?'':'?time='+encodeURIComponent(time))),...(databaseBinding?{db:timestamp===undefined?database:clockDatabase(database,timestamp)}:{}),directory,origin,owner,vars,request,post,cmd,state,invite,close,dispose:async()=>{await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true})}}
+ return {logs,mails,providerRequests,providerEdge,scheduled:(time)=>request('/cdn-cgi/local/scheduled'+(time==null?'':'?time='+encodeURIComponent(time))),...(databaseBinding?{db:timestamp===undefined?database:clockDatabase(database,timestamp)}:{}),directory,origin,owner,vars,request,post,cmd,state,invite,login,close,dispose:async()=>{await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true})}}
  }catch(error){await close();if(!persistenceDirectory)await rm(directory,{recursive:true,force:true});throw error}
 }
 

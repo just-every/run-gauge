@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.9 (2026-12-31)
+
+In Staffing, the worklog lists each person and booked date that needs a calendar, with committed and tentative hours. Known shortfalls appear separately, including bookings on days with zero hours available. The weekly total includes all bookings. The booked percentage uses only dates with known availability.
+
+Open a Saturday or Sunday to see it in its Monday–Sunday week. Both board views include weekends. Resource managers can see competing hours for people on their roster while private project details stay hidden. Their state response now includes missingAvailability.
+
+Back up v0.1.8 and keep rer 0.2.242, local settings and the migration ledger. No migration is required. On a test copy, check Staffing as a resource manager. Ask a calendar editor to fill a missing date. Hours to confirm should fall while the weekly totals and any separate conflicts stay the same.
+
+To return, stop the test copy and run signed v0.1.8 on an isolated copy of the current data with the same settings. Keep later bookings and calendar corrections. The older worklog lacks the breakdown and the state response omits missingAvailability. Check weekend hours in the daily capacity records before planning.
+
 ## 0.1.8 (2026-12-27)
 
 The delivery schedule compares a proposed finish with the approved plan and the original baseline, in working and calendar days. Work is listed by date with links to what it waits for, and repeated names are numbered. Each saved baseline shows its own working days, holidays and dates. A preview opens at the top of the project and changes nothing until you approve it.
